@@ -1,0 +1,273 @@
+/* ===== Polish (v1.6): calmer colors, one card shape, quieter header, Ctrl+K search ===== */
+:root {
+  --radius: 14px;
+}
+
+/* One card shape everywhere */
+.stat,
+.team,
+.tool-card,
+.chart-card,
+.adm-box,
+.adm-nav,
+.dev-card,
+.bw-progress,
+.bw-list li,
+.drop,
+.lp-cat,
+.lp-feature,
+.lp-why,
+.lp-dev,
+.gnav-menu,
+.acct-menu,
+.live-menu {
+  border-radius: var(--radius);
+}
+.stat,
+.tool-card,
+.chart-card,
+.adm-box {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Less purple: icon tiles neutral, purple only on the icon itself and on primary actions */
+.tool-ic {
+  background: var(--bg-3);
+  color: #9aa1ff;
+}
+.tool-card em,
+.lp-more,
+.lp-feature em {
+  color: var(--head);
+}
+.tool-card em svg,
+.lp-more svg,
+.lp-feature em svg {
+  color: #9aa1ff;
+}
+a.tool-card:hover {
+  box-shadow: inset 0 0 0 1px rgba(154, 161, 255, 0.35);
+}
+.hero-kicker {
+  background: var(--bg-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.hero-kicker svg {
+  color: #9aa1ff;
+}
+
+/* Quieter header */
+.gnav {
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  box-shadow: 0 1px 0 var(--line);
+}
+.gnav-links > .gnav-group > button,
+.gnav-all {
+  color: var(--muted);
+  font-weight: 500;
+}
+.gnav-links > .gnav-group > button:hover,
+.gnav-all:hover,
+.gnav-links > .gnav-group > button.on,
+.gnav-all.on {
+  color: var(--head);
+  background: var(--bg-2);
+}
+.gnav-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--muted);
+  font-size: 13px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.gnav-search:hover {
+  color: var(--head);
+}
+@media (max-width: 1200px) {
+  .gnav-search span,
+  .gnav-search kbd {
+    display: none;
+  }
+  .gnav-search {
+    width: 34px;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
+/* Ctrl+K search window */
+.cmdk-back {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 16px 16px;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+  animation: cmdk-fade 0.12s ease;
+}
+@keyframes cmdk-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.cmdk {
+  width: 100%;
+  max-width: 620px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px var(--line);
+}
+.cmdk-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.cmdk-input input {
+  flex: 1;
+  height: 56px;
+  border: 0;
+  background: none;
+  color: var(--head);
+  font-size: 16px;
+  outline: none;
+}
+.cmdk-list {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+.cmdk-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--text);
+  cursor: pointer;
+}
+.cmdk-list li.on {
+  background: var(--bg-2);
+  color: var(--head);
+}
+.cmdk-ic {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--bg-3);
+  color: #9aa1ff;
+}
+.cmdk-name {
+  flex: 1;
+  font-weight: 600;
+}
+.cmdk-hint {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.cmdk-empty {
+  justify-content: center;
+  color: var(--muted) !important;
+  cursor: default !important;
+}
+
+:root[data-theme="light"] .tool-ic,
+:root[data-theme="light"] .cmdk-ic,
+:root[data-theme="light"] .hero-kicker svg,
+:root[data-theme="light"] .tool-card em svg,
+:root[data-theme="light"] .lp-more svg {
+  color: #4752c4;
+}
+:root[data-theme="light"] .cmdk-back {
+  background: rgba(0, 0, 0, 0.25);
+}
+
+/* ===== Black background with a soft violet glow at the top (dark mode only) ===== */
+:root:not([data-theme="light"]) {
+  --bg: #09090c; /* page */
+  --bg-deep: #0c0c10; /* inputs, sunken areas */
+  --bg-2: #121217; /* cards */
+  --bg-3: #1a1a21; /* chips, rows inside cards */
+  --hover: #1e1e26;
+  --line: rgba(255, 255, 255, 0.075);
+  --muted: #9a9cab;
+  --faint: #6c6e7c;
+}
+:root:not([data-theme="light"]) body {
+  background:
+    radial-gradient(
+      ellipse 1100px 520px at 50% 0,
+      rgba(109, 120, 255, 0.3),
+      rgba(109, 120, 255, 0.1) 40%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 620px 400px at 85% 40px,
+      rgba(150, 70, 255, 0.2),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 560px 360px at 12% 20px,
+      rgba(80, 110, 255, 0.14),
+      transparent 70%
+    ),
+    var(--bg);
+  background-repeat: no-repeat;
+}
+:root:not([data-theme="light"]) .lp-hero {
+  background: none;
+}
+:root:not([data-theme="light"]) .gnav {
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+}
+:root:not([data-theme="light"]) .auth-card {
+  background: var(--bg-2);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.6),
+    inset 0 0 0 1px var(--line);
+}
+:root:not([data-theme="light"]) .auth-page {
+  background:
+    radial-gradient(
+      ellipse 1100px 560px at 50% -220px,
+      rgba(109, 120, 255, 0.26),
+      transparent 70%
+    ),
+    var(--bg);
+}
+:root:not([data-theme="light"]) .acct-menu,
+:root:not([data-theme="light"]) .live-menu,
+:root:not([data-theme="light"]) .gnav-menu {
+  background: #14141a;
+  box-shadow:
+    0 18px 50px rgba(0, 0, 0, 0.6),
+    inset 0 0 0 1px var(--line);
+}
+:root:not([data-theme="light"]) .lp-foot {
+  background: transparent;
+}
+:root:not([data-theme="light"]) .detail {
+  background: #0f0f14;
+}

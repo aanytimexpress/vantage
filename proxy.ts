@@ -1,0 +1,42 @@
+import { NextResponse, type NextRequest } from 'next/server'
+
+// Anyone can look around (home page and the tools list). Using any tool, team hours,
+// your profile or the admin panel needs a signed-in account. Pages send people to /login
+// (and back afterwards); APIs answer 401.
+const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/software-library', '/api/software']
+// The Software Library can be browsed without an account. /api/downloads checks sign-in itself,
+// so a signed-out visitor is sent to the login page (and back) instead of getting a JSON error.
+const OPEN_PREFIX = ['/login', '/api/auth/', '/api/cron/', '/software-library/', '/api/software/', '/api/downloads/']
+
+const b64urlToBytes = (value: string) => {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=')
+  return Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+}
+
+// Same check as lib/session.ts (HMAC-SHA256 over the payload, not expired), using Web Crypto.
+async function validSession(raw: string | undefined) {
+  const secret = process.env.AUTH_SECRET
+  if (!raw || !secret) return false
+  const [payload, signature] = raw.split('.')
+  if (!payload || !signature) return false
+  try {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
+    const ok = await crypto.subtle.verify('HMAC', key, b64urlToBytes(signature), new TextEncoder().encode(payload))
+    if (!ok) return false
+    const { uid, exp } = JSON.parse(new TextDecoder().decode(b64urlToBytes(payload))) as { uid?: number; exp?: number }
+    return Boolean(uid) && typeof exp === 'number' && exp > Date.now()
+  } catch { return false }
+}
+
+export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl
+  if (OPEN_EXACT.includes(pathname) || OPEN_PREFIX.some(p => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return NextResponse.next()
+  if (await validSession(request.cookies.get('dx_session')?.value)) return NextResponse.next()
+  if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
+  const login = new URL('/login', request.url)
+  if (pathname !== '/') login.searchParams.set('next', `${pathname}${search}`)
+  return NextResponse.redirect(login)
+}
+
+// Skip Next.js internals and files with an extension (logo, icons, images).
+export const config = { matcher: ['/((?!_next/|.*\\.[a-zA-Z0-9]+$).*)'] }

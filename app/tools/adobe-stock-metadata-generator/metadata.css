@@ -1,0 +1,456 @@
+/* Adobe Stock metadata generator */
+.md.head {
+  align-items: flex-end;
+}
+.md-tabs {
+  flex: none;
+}
+.md-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+}
+.md-alert {
+  align-items: center;
+}
+.md-alert .btn {
+  margin-left: auto;
+  text-decoration: none;
+}
+.md-rules {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg-deep);
+}
+.md-rules p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.md-rules svg {
+  color: #57d38c;
+}
+.md-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.md-bar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.md-bar b.ok {
+  color: #57d38c;
+  font-weight: 700;
+}
+.md-bar b.bad {
+  color: #f87171;
+  font-weight: 700;
+}
+.md-track {
+  margin-top: 10px;
+}
+.md-exporthint {
+  margin-top: 8px;
+}
+.md-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.md-item {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 18px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.md-item.failed {
+  box-shadow: inset 0 0 0 1px rgba(242, 63, 67, 0.35);
+}
+.md-left {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+}
+.md-left img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 10px;
+  background: var(--bg-deep);
+}
+.md-left strong {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--head);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.md-select {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--blurple);
+}
+.md-right {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+}
+.md-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(242, 63, 67, 0.12);
+  color: #fca5a5;
+  font-size: 13px;
+}
+.md-skel {
+  display: grid;
+  gap: 10px;
+}
+.md-skel .skel {
+  height: 40px;
+}
+.md-skel .skel:last-child {
+  height: 110px;
+}
+.md-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.md-field-head span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.md-field-head em {
+  color: var(--faint);
+  font-size: 12px;
+  font-style: normal;
+}
+.md-field-head em.warn {
+  color: var(--yellow);
+}
+.md-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.md-title input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-deep);
+  color: var(--head);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.md-kw {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-deep);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.md-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.md-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 4px 0 6px;
+  border-radius: 8px;
+  background: var(--bg-3);
+  color: var(--text);
+  font-size: 13px;
+  cursor: grab;
+}
+.md-chip.pri {
+  background: rgba(109, 120, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(139, 147, 255, 0.45);
+  color: var(--head);
+}
+.md-chip em {
+  color: var(--faint);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 700;
+}
+.md-chip.pri em {
+  color: #a5adff;
+}
+.md-grip {
+  color: var(--faint);
+}
+.md-chip-text {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: text;
+}
+.md-chip input {
+  width: 140px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-2);
+  color: var(--head);
+  font-size: 13px;
+}
+.md-chip-x {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--faint);
+}
+.md-chip-x:hover {
+  background: rgba(242, 63, 67, 0.18);
+  color: #f87171;
+}
+.md-add {
+  display: flex;
+  gap: 8px;
+}
+.md-add input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--bg-2);
+  color: var(--head);
+  font-size: 13px;
+}
+.md-actions {
+  margin-top: 2px;
+}
+.md-hlist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 12px;
+  padding: 14px;
+}
+.md-hitem {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg-3);
+}
+.md-hmeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.md-hmeta strong {
+  overflow: hidden;
+  color: var(--head);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.md-hmeta span {
+  flex: none;
+  color: var(--faint);
+  font-size: 12px;
+}
+.md-htitle {
+  margin: 0;
+  color: var(--head);
+  font-weight: 700;
+}
+.md-hkw {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.md-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 120;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--head);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 600;
+  transform: translateX(-50%);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  animation: md-in 0.18s ease;
+}
+@keyframes md-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+:root[data-theme="light"] .md-chip.pri em {
+  color: #4752c4;
+}
+@media (max-width: 860px) {
+  .md-item {
+    grid-template-columns: 1fr;
+  }
+  .md-left {
+    grid-template-columns: 96px 1fr;
+    align-items: center;
+  }
+  .md-left img {
+    grid-row: span 3;
+  }
+  .md-hlist {
+    grid-template-columns: 1fr;
+  }
+  .md-title {
+    flex-wrap: wrap;
+  }
+}
+
+/* ZIP template folders */
+.md-left strong svg {
+  flex: none;
+  color: #9aa1ff;
+}
+.md-left strong:has(svg) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.md-files {
+  max-width: 100%;
+  color: var(--faint);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.md-exporthint svg {
+  vertical-align: -2px;
+}
+.md-written {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(35, 165, 90, 0.12);
+  color: #57d38c;
+  font-size: 12.5px;
+}
+.md-written svg {
+  flex: none;
+}
+
+/* Drop area: calmer, with the accepted formats as small chips instead of one long line */
+.md .drop {
+  gap: 14px;
+  padding: 38px 24px;
+  border: 1px dashed color-mix(in srgb, var(--line) 100%, transparent);
+  border-radius: 16px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-2) 92%, transparent),
+    var(--bg-2)
+  );
+}
+.md .drop:hover,
+.md .drop.over,
+.md .drop:focus-visible {
+  border-color: #8b93ff;
+  background: color-mix(in srgb, #6d78ff 7%, var(--bg-2));
+}
+.md .drop > svg {
+  display: block;
+  box-sizing: content-box;
+  width: 22px;
+  height: 22px;
+  padding: 13px;
+  border-radius: 50%;
+  background: color-mix(in srgb, #6d78ff 14%, transparent);
+}
+.md .drop strong {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.md .drop span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0;
+}
+.md .drop span b {
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: var(--bg-3);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.md .drop em {
+  color: var(--faint);
+  font-size: 12.5px;
+  font-style: normal;
+}
