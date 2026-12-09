@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, ArrowLeft, CheckCircle2, Copy, Database, ExternalLink, Globe, Hash, KeyRound, LayoutDashboard, RefreshCw, Stethoscope, XCircle, Loader2, Pencil, Plus, Save, Search, Trash2, UserPlus, Users, UsersRound, X } from 'lucide-react'
+import { Activity, ArrowLeft, CheckCircle2, Copy, Database, Download, ExternalLink, Globe, Hash, KeyRound, LayoutDashboard, RefreshCw, Stethoscope, XCircle, Loader2, Pencil, Plus, Save, Search, Trash2, UserPlus, Users, UsersRound, X } from 'lucide-react'
 import AccountButton, { roleLabel } from '@/components/AccountButton'
 import { Face } from '@/components/LiveUsers'
 import TeamFace from '@/components/TeamFace'
@@ -122,7 +122,8 @@ function Overview({ me, users, scans, team, go, isSuper, online }: { me: User; u
     ['Blocked', users.filter(u => u.status === 'blocked').length, 'users'], ['Team members', team.length, 'team'], ['Saved months', scans.length, 'scans'],
   ]
   return <>
-    <section className="head"><div><h1>Welcome, {me.name.split(' ')[0]}</h1><p>You’re signed in as {roleLabel[me.role].toLowerCase()}.{isSuper ? ' You can change everything on the site from here.' : ' Only the super admin can change roles, the team list and site content.'}</p></div></section>
+    <section className="head"><div><h1>Welcome, {me.name.split(' ')[0]}</h1><p>You’re signed in as {roleLabel[me.role].toLowerCase()}.{isSuper ? ' You can change everything on the site from here.' : ' Only the super admin can change roles, the team list and site content.'}</p></div>
+      {isSuper && <a className="btn ghost" href="/api/admin/backup" download title="Accounts, tools, Software Library, team hours, settings and more, as one JSON file"><Download size={16} aria-hidden="true" /> Download backup</a>}</section>
     <section className="adm-cards">{cards.map(([label, value, target]) => <button key={label} className="stat" onClick={() => go(target)}><span>{label}</span><strong>{value}</strong></button>)}</section>
     <section className="adm-box">
       <h2><span className="live-dot" aria-hidden="true" /> Online now · {online.users.length + online.guests}</h2>

@@ -8,6 +8,8 @@ const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '
 // so a signed-out visitor is sent to the login page (and back) instead of getting a JSON error.
 // Guests can look at team hours (the page and its saved data). Scanning Discord (POST) still needs an account.
 const OPEN_GET = ['/work-hours', '/api/discord/team']
+// The data backup checks for the super admin or the backup key itself (see app/api/admin/backup).
+const OPEN_SELF_CHECKED = ['/api/admin/backup']
 // ReelFly (Chrome extension) premium: payment callbacks from BDGate and the extension's license checks.
 const OPEN_PREFIX = ['/login', '/api/auth/', '/api/cron/', '/software-library/', '/api/software/', '/api/downloads/', '/api/reelfly/', '/reelfly/premium', '/reelfly/privacy']
 
@@ -34,6 +36,7 @@ async function validSession(raw: string | undefined) {
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
   if ((request.method === 'GET' || request.method === 'HEAD') && OPEN_GET.includes(pathname)) return NextResponse.next()
+  if (OPEN_SELF_CHECKED.includes(pathname)) return NextResponse.next()
   if (OPEN_EXACT.includes(pathname) || OPEN_PREFIX.some(p => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return NextResponse.next()
   if (await validSession(request.cookies.get('dx_session')?.value)) return NextResponse.next()
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
