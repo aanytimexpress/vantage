@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
+  Image,
   LayoutGrid,
   Menu,
   Package,
@@ -117,6 +118,12 @@ export default function GlobalNav() {
             </div>
           ))}
           <Link
+            href="/portfolio"
+            className={`gnav-all${path?.startsWith("/portfolio") ? " on" : ""}`}
+          >
+            <Image size={15} aria-hidden="true" /> Portfolio
+          </Link>
+          <Link
             href="/software-library"
             className={`gnav-all${path?.startsWith("/software-library") ? " on" : ""}`}
           >
@@ -146,6 +153,9 @@ export default function GlobalNav() {
         <div className="gnav-drawer">
           <Link href="/tools" className="gnav-all">
             <LayoutGrid size={15} aria-hidden="true" /> All tools
+          </Link>
+          <Link href="/portfolio" className="gnav-all">
+            <Image size={15} aria-hidden="true" /> Portfolio
           </Link>
           <Link href="/software-library" className="gnav-all">
             <Package size={15} aria-hidden="true" /> Software Library
