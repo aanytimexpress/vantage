@@ -1,0 +1,13 @@
+/* About, Privacy and Terms: one calm reading column */
+.legal { max-width: 720px; margin: 0 auto; padding: 56px var(--gutter, 24px) 80px; color: var(--text); font-size: 16px; line-height: 1.7; }
+.legal h1 { margin: 0 0 8px; color: var(--head); font-family: var(--font-display); font-size: clamp(32px, 4vw, 44px); letter-spacing: -.02em; }
+.legal .legal-date { margin: 0 0 32px; color: var(--faint); font-size: 14px; }
+.legal h2 { margin: 36px 0 8px; color: var(--head); font-size: 20px; }
+.legal p, .legal ul { margin: 0 0 14px; }
+.legal ul { padding-left: 20px; }
+.legal a { color: #8b93ff; }
+.legal .legal-dev { display: flex; gap: 20px; align-items: center; margin: 24px 0; }
+.legal .legal-dev img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; }
+.legal .legal-dev strong { display: block; color: var(--head); font-size: 18px; }
+.legal .legal-dev span { color: var(--muted); font-size: 14px; }
+:root[data-theme="light"] .legal a { color: #4752c4; }

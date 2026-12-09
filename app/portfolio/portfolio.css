@@ -1,150 +1,54 @@
-/* Portfolio gallery — uses the site theme variables from globals.css */
-.pf-hero { padding: 8px 0 24px; }
-.pf-kicker {
-  color: var(--blurple);
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  margin-bottom: 10px;
-}
-.pf-hero h1 {
-  font-family: var(--font-display);
-  color: var(--head);
-  font-size: clamp(30px, 5vw, 46px);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  margin-bottom: 12px;
-}
-.pf-hero h1 span { color: var(--blurple); }
-.pf-lead { color: var(--muted); font-size: 16px; max-width: 62ch; }
-.pf-stats {
-  display: flex;
-  gap: 32px;
-  margin-top: 20px;
-  flex-wrap: wrap;
-}
-.pf-stats dd {
-  font-family: var(--font-display);
-  color: var(--head);
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-.pf-stats dt { color: var(--muted); font-size: 13px; }
+/* Portfolio: hero, theme filters, image grid and a full-screen viewer */
+.pf { width: 100%; max-width: 1280px; margin: 0 auto; padding: 48px 32px 80px; }
 
-.pf-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: var(--bg);
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 20px;
-}
-.pf-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: 6px;
-  background: var(--bg-deep);
-  color: var(--muted);
-  margin-bottom: 10px;
-}
-.pf-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  outline: none;
-}
-.pf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.pf-chip {
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg-2);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-}
-.pf-chip span { color: var(--faint); font-weight: 700; margin-left: 2px; }
-.pf-chip:hover { background: var(--hover); }
-.pf-chip.on { background: var(--blurple); border-color: var(--blurple); color: #fff; }
-.pf-chip.on span { color: rgba(255, 255, 255, 0.75); }
-.pf-count { color: var(--muted); font-size: 13px; margin-top: 10px; }
+.pf-hero { max-width: 760px; margin-bottom: 32px; }
+.pf-kicker { margin: 0 0 10px; color: #8b93ff; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.pf-hero h1 { margin: 0 0 14px; color: var(--head); font-family: var(--font-display); font-size: clamp(32px, 5vw, 52px); line-height: 1.08; letter-spacing: -.025em; }
+.pf-hero h1 span { color: #8b93ff; }
+.pf-lead { color: var(--muted); font-size: 17px; line-height: 1.65; }
+.pf-stats { display: flex; gap: 28px; margin: 24px 0 0; }
+.pf-stats div { display: flex; flex-direction: column-reverse; }
+.pf-stats dd { margin: 0; color: var(--head); font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1.1; }
+.pf-stats dt { color: var(--faint); font-size: 13px; }
 
-.pf-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 16px;
-}
-.pf-card {
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--bg-2);
-  text-align: left;
-  transition: transform 0.15s, border-color 0.15s;
-}
-.pf-card:hover { transform: translateY(-2px); border-color: var(--blurple); }
-.pf-card img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
-.pf-card-body { display: block; padding: 10px 12px 12px; }
-.pf-card-body strong {
-  display: block;
-  color: var(--head);
-  font-size: 14px;
-  font-weight: 700;
-}
-.pf-card-body em { color: var(--muted); font-size: 12px; font-style: normal; }
-.pf-empty { color: var(--muted); padding: 32px 0; }
-.pf-note { color: var(--muted); font-size: 13px; margin-top: 28px; max-width: 70ch; }
+.pf-filters { display: flex; gap: 8px; margin: 0 0 24px; padding: 4px 0; overflow-x: auto; scrollbar-width: none; }
+.pf-filters::-webkit-scrollbar { display: none; }
+.pf-filters button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-2); color: var(--text); font-size: 14px; font-weight: 600; transition: background .15s, border-color .15s, color .15s; }
+.pf-filters button:hover { background: var(--hover); }
+.pf-filters button i { color: var(--faint); font-size: 12px; font-style: normal; }
+.pf-filters button.on { border-color: var(--blurple); background: var(--blurple); color: #fff; }
+.pf-filters button.on i { color: rgba(255, 255, 255, .75); }
 
-.pf-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(0, 0, 0, 0.8);
+.pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.pf-grid button { position: relative; display: block; width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: var(--bg-2); aspect-ratio: 3 / 2; }
+.pf-grid img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
+.pf-grid span { position: absolute; inset: auto 0 0; padding: 28px 14px 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .7)); color: #fff; font-size: 14px; font-weight: 600; text-align: left; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; }
+.pf-grid button:hover img { transform: scale(1.04); }
+.pf-grid button:hover span, .pf-grid button:focus-visible span { opacity: 1; transform: none; }
+
+.pf-box { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 56px 72px; background: rgba(8, 8, 10, .92); animation: pf-in .18s ease; }
+.pf-box figure { display: flex; flex-direction: column; gap: 12px; max-width: 100%; max-height: 100%; margin: 0; }
+.pf-box img { display: block; max-width: 100%; max-height: calc(100vh - 160px); border-radius: 8px; object-fit: contain; background: center / cover no-repeat; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+.pf-box figcaption { display: flex; justify-content: space-between; gap: 16px; color: #e6e7ea; font-size: 15px; }
+.pf-box figcaption span { color: #9a9ca5; font-variant-numeric: tabular-nums; }
+.pf-close, .pf-nav { position: absolute; display: grid; place-items: center; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .08); color: #fff; transition: background .15s; }
+.pf-close:hover, .pf-nav:hover { background: rgba(255, 255, 255, .18); }
+.pf-close { top: 14px; right: 14px; width: 42px; height: 42px; }
+.pf-nav { top: 50%; width: 48px; height: 48px; transform: translateY(-50%); }
+.pf-nav.prev { left: 14px; }
+.pf-nav.next { right: 14px; }
+@keyframes pf-in { from { opacity: 0; } }
+
+:root[data-theme="light"] .pf-kicker, :root[data-theme="light"] .pf-hero h1 span { color: #4752c4; }
+
+@media (max-width: 640px) {
+  .pf { padding: 32px 16px 56px; }
+  .pf-filters { margin: 0 0 20px; }
+  .pf-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pf-grid button { border-radius: 8px; }
+  .pf-grid span { display: none; }
+  .pf-box { padding: 56px 8px 72px; }
+  .pf-nav { top: auto; bottom: 14px; transform: none; }
+  .pf-nav.prev { left: calc(50% - 60px); }
+  .pf-nav.next { right: calc(50% - 60px); }
 }
-.pf-lb-in {
-  width: min(960px, 100%);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-}
-.pf-lb-in > img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
-.pf-lb-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 12px 16px;
-}
-.pf-lb-bar strong { display: block; color: var(--head); font-size: 15px; }
-.pf-lb-bar em { color: var(--muted); font-size: 12px; font-style: normal; }
-.pf-lb-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pf-lb-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--bg-3);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-}
-.pf-lb-actions button:hover { background: var(--hover); }

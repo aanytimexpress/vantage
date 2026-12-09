@@ -1,8 +1,9 @@
 # vantage
 
-The source code of the BAPPI.ONLINE website (Next.js 16, React 19), recovered
-file by file from the Vercel production deployment 44B3jhJym (10 Nov 2026)
-after the original Claude chat history was lost. The site was previously
+The source code of the BAPPI.ONLINE website (Next.js 16, React 19). Updated on
+9 Dec 2026 to match the live production deployment exactly (every file checked
+by hash), including the /portfolio gallery. Portfolio images live on the
+`portfolio-assets` branch. The site was previously
 linked to the private repo `shahadat-40/vantage`; this copy lives here so the
 code is never lost again.
 

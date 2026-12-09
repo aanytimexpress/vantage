@@ -1,1332 +1,908 @@
-"use client";
+'use client'
 
-import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  CheckCircle2,
-  Copy,
-  Download,
-  FolderArchive,
-  GripVertical,
-  History,
-  Loader2,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Settings2,
-  Sparkles,
-  Tags,
-  Trash2,
-  UploadCloud,
-  X,
-  XCircle,
-} from "lucide-react";
-import { track } from "@/lib/track";
-import { cleanKeywords, findBrand } from "@/lib/adobe-metadata";
-import {
-  describeArt,
-  readArtInfo,
-  TEMPLATE_EXT,
-  writeJpegMeta,
-  writeTemplateMeta,
-} from "@/lib/stock-files";
-import type JSZip from "jszip";
-import "../tools.css";
-import "./metadata.css";
+import Link from 'next/link'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, GripVertical, History, Loader2, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from 'lucide-react'
+import { track } from '@/lib/track'
+import { addKeywords, AI_TAGS, categoryName, cleanKeywords, findBrand, MAX_KEYWORDS, tidyKeywords, uniqueKeywords } from '@/lib/adobe-metadata'
+import { ADOBE, describeArt, jpegSize, readArtInfo, TEMPLATE_EXT, writeJpegMeta, writeTemplateMeta } from '@/lib/stock-files'
+import type JSZip from 'jszip'
+import '../tools.css'
+import './metadata.css'
 
-const TOOL = "adobe-stock-metadata-generator";
-const MAX_KW = 49;
-const TYPES = ["image/jpeg", "image/png", "image/webp"];
-type Status = "pending" | "processing" | "done" | "failed";
+const TOOL = 'adobe-stock-metadata-generator'
+const MAX_KW = MAX_KEYWORDS
+const TYPES = ['image/jpeg', 'image/png', 'image/webp']
+type Status = 'pending' | 'processing' | 'done' | 'failed'
 // A template folder from a ZIP: the template file, its JPG previews, and the size/pages line for Comments.
-type Bundle = {
-  zipId: string;
-  folder: string;
-  ait: string | null;
-  images: string[];
-  comment: string;
-  written?: string;
-};
-type Item = {
-  id: string;
-  file: File;
-  thumb: string;
-  image?: string;
-  status: Status;
-  title: string;
-  keywords: string[];
-  templateType: string;
-  error?: string;
-  busy?: "" | "all" | "title" | "keywords";
-  selected: boolean;
-  bundle?: Bundle;
-};
-const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+// fileMb, thumb and prev feed the Adobe Stock checks: template size, and the Thumbnail.jpg / Preview1.jpg sizes (null = missing).
+// dir: where Thumbnail.jpg / Preview1.jpg belong (the template's folder). autoComment: what was read from the file.
+type Bundle = { zipId: string; folder: string; dir: string; ait: string | null; images: string[]; comment: string; autoComment: string; written?: string; fileMb?: number; thumb?: [number, number] | null; prev?: [number, number] | null; thumbPath?: string; prevPath?: string }
+type Item = { id: string; file: File; thumb: string; image?: string; hash?: string; category?: number; reused?: 'server' | 'local'; manual?: boolean; status: Status; title: string; keywords: string[]; templateType: string; error?: string; note?: string; busy?: '' | 'all' | 'title' | 'keywords'; selected: boolean; bundle?: Bundle }
+const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+const dirOf = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+const IMG_EXT = /\.(jpe?g|png|webp)$/i
+const stemOf = (path: string) => baseName(path).replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+const under = (dir: string, parent: string) => parent === '' || dir === parent || dir.startsWith(parent + '/')
+type Unit = { label: string; dir: string; stem: string; templates: string[]; images: string[] }
+// Works out which preview images belong to which template file, whatever the folder layout:
+// one folder per template, previews in a sub-folder ("Template/Preview/1.jpg"), previews in a sibling folder
+// ("Pack/Files/x.ait" + "Pack/Previews/x.jpg"), or many templates side by side in one folder (matched by
+// file name). The same template saved twice (x.ai + x.ait) counts once. Images that match no template become
+// image-only items, one per folder.
+function groupTemplates(paths: string[], fallback: string): Unit[] {
+  const units: Unit[] = []
+  for (const t of paths.filter(p => TEMPLATE_EXT.test(p))) {
+    const dir = dirOf(t), stem = stemOf(t)
+    let u = units.find(x => x.dir === dir && x.stem === stem)
+    if (!u) units.push(u = { label: '', dir, stem, templates: [], images: [] })
+    u.templates.push(t)
+  }
+  const byName = (img: string, list: Unit[]) => {
+    const s = stemOf(img)
+    const hits = list.filter(u => u.stem && (s.startsWith(u.stem) || u.stem.startsWith(s) || s.includes(u.stem)))
+    return hits.length ? hits.sort((a, b) => b.stem.length - a.stem.length)[0] : null
+  }
+  const loose = new Map<string, string[]>()
+  for (const img of paths.filter(p => IMG_EXT.test(p))) {
+    const dir = dirOf(img)
+    let pick: Unit | null = null
+    // 1. A template in this folder or a parent folder (the nearest one wins).
+    const around = units.filter(u => under(dir, u.dir))
+    if (around.length) {
+      const near = Math.max(...around.map(u => u.dir.length))
+      const nearest = around.filter(u => u.dir.length === near)
+      pick = nearest.length === 1 ? nearest[0] : byName(img, nearest)
+    } else {
+      // 2. A template in a sibling folder: climb until a parent holds templates.
+      for (let parent = dirOf(dir); ; parent = dirOf(parent)) {
+        const below = units.filter(u => under(u.dir, parent))
+        if (below.length) { pick = below.length === 1 ? below[0] : byName(img, below); break }
+        if (!parent) break
+      }
+    }
+    if (pick) pick.images.push(img)
+    else loose.set(dir, [...(loose.get(dir) ?? []), img])
+  }
+  const sameDir = (u: Unit) => units.filter(x => x.dir === u.dir).length > 1
+  for (const u of units) u.label = (u.dir || fallback) + (sameDir(u) ? ` / ${baseName(u.templates[0]).replace(/\.[^.]+$/, '')}` : '')
+  const out = [...units]
+  for (const [dir, images] of loose) out.push({ label: dir || fallback, dir, stem: '', templates: [], images })
+  return out.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+}
+// Reads every file inside a dropped folder (Chrome, Edge, Firefox and Safari all support this API).
+async function readEntry(entry: FileSystemEntry, prefix = ''): Promise<{ path: string; file: File }[]> {
+  if (entry.isFile) return [{ path: prefix + entry.name, file: await new Promise<File>((ok, fail) => (entry as FileSystemFileEntry).file(ok, fail)) }]
+  if (!entry.isDirectory) return []
+  const reader = (entry as FileSystemDirectoryEntry).createReader()
+  const children: FileSystemEntry[] = []
+  for (;;) { const batch = await new Promise<FileSystemEntry[]>((ok, fail) => reader.readEntries(ok, fail)); if (!batch.length) break; children.push(...batch) }
+  return (await Promise.all(children.map(c => readEntry(c, prefix + entry.name + '/')))).flat()
+}
 // A file name Windows and Adobe Stock both accept: no \ / : * ? " < > | and no dot or space at the end.
-const safeName = (s: string) =>
-  s
-    .replace(/[\\/:*?"<>|]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/[. ]+$/, "")
-    .slice(0, 120);
+const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120)
 // The template file is renamed to the title (the extension is kept); until there is a title it keeps its own name.
 const aitName = (i: Item) => {
-  const file = baseName(i.bundle!.ait!);
-  const dot = file.lastIndexOf(".");
-  const ext = dot > 0 ? file.slice(dot) : "";
-  const name = safeName(i.title);
-  return (name || (dot > 0 ? file.slice(0, dot) : file)) + ext;
-};
-// The name Adobe Stock sees: the template file for a folder, otherwise the image itself.
-const nameOf = (i: Item) => (i.bundle?.ait ? aitName(i) : i.file.name);
-const isZip = (f: File) => /\.zip$/i.test(f.name) || /zip/.test(f.type);
-const downloadBlob = (name: string, blob: Blob) => {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-};
-type Config = {
-  configured: boolean;
-  maxUploadMb: number;
-  maxBatch: number;
-  concurrency: number;
-  isAdmin: boolean;
-};
-type Saved = {
-  id: number;
-  filename: string;
-  title: string;
-  keywords: string[];
-  templateType: string;
-  createdAt: string;
-};
-
-// Shrinks the preview before sending: the AI only needs ~1600px to read a design, and it keeps requests small.
-async function prepare(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1568 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+  const file = baseName(i.bundle!.ait!)
+  const dot = file.lastIndexOf('.')
+  const ext = dot > 0 ? file.slice(dot) : ''
+  const name = safeName(i.title)
+  return (name || (dot > 0 ? file.slice(0, dot) : file)) + ext
 }
-const csvCell = (v: string) => `"${v.replaceAll('"', '""')}"`;
-const download = (name: string, text: string, type: string) => {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
-};
+// The name Adobe Stock sees: the template file for a folder, otherwise the image itself.
+const nameOf = (i: Item) => i.bundle?.ait ? aitName(i) : i.file.name
+const isZip = (f: File) => /\.zip$/i.test(f.name) || /zip/.test(f.type)
+const downloadBlob = (name: string, blob: Blob) => {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
+type Config = { configured: boolean; maxUploadMb: number; maxBatch: number; concurrency: number; isAdmin: boolean; usedToday?: number }
+type Saved = { id: number; filename: string; title: string; keywords: string[]; templateType: string; category: number | null; createdAt: string }
 
-function KeywordEditor({
-  keywords,
-  onChange,
-}: {
-  keywords: string[];
-  onChange: (k: string[]) => void;
-}) {
-  const [draft, setDraft] = useState("");
-  const [editing, setEditing] = useState<number | null>(null);
-  const [editText, setEditText] = useState("");
-  const drag = useRef<number | null>(null);
+// Shrinks the preview before sending: 1024px is plenty for the AI to read a design, and smaller images are
+// answered faster and use less of the AI provider's limit.
+async function prepare(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale)
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return canvas.toDataURL('image/jpeg', 0.9).split(',')[1]
+}
+// Adobe Stock's Thumbnail.jpg / Preview1.jpg made from the user's own image. The whole design always stays
+// visible: when its shape differs from Adobe's size, the free space is filled with a soft, blurred copy of
+// the same image instead of plain bars. Preview height follows the design (1536-6144 px at 2048 px wide).
+async function adobeJpeg(src: Blob, kind: 'thumbnail' | 'preview'): Promise<Uint8Array> {
+  const bmp = await createImageBitmap(src)
+  const w = kind === 'thumbnail' ? ADOBE.thumbnail.w : ADOBE.preview.w
+  const h = kind === 'thumbnail' ? ADOBE.thumbnail.h : Math.min(ADOBE.preview.maxH, Math.max(ADOBE.preview.minH, Math.round(w * bmp.height / bmp.width)))
+  const canvas = document.createElement('canvas')
+  canvas.width = w; canvas.height = h
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h)
+  const fit = Math.min(w / bmp.width, h / bmp.height)
+  const dw = bmp.width * fit, dh = bmp.height * fit
+  if (Math.abs(dw - w) > 2 || Math.abs(dh - h) > 2) {
+    const cover = Math.max(w / bmp.width, h / bmp.height)
+    ctx.filter = 'blur(48px) saturate(1.1)'
+    ctx.drawImage(bmp, (w - bmp.width * cover) / 2, (h - bmp.height * cover) / 2, bmp.width * cover, bmp.height * cover)
+    ctx.filter = 'none'
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(0, 0, w, h)
+  }
+  ctx.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh)
+  bmp.close()
+  const blob = await new Promise<Blob>((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error('JPEG')), 'image/jpeg', 0.92))
+  return new Uint8Array(await blob.arrayBuffer())
+}
+const sizeOk = (d: [number, number] | null | undefined, kind: 'thumbnail' | 'preview') => !!d && (kind === 'thumbnail'
+  ? d[0] === ADOBE.thumbnail.w && d[1] === ADOBE.thumbnail.h
+  : d[0] === ADOBE.preview.w && d[1] >= ADOBE.preview.minH && d[1] <= ADOBE.preview.maxH)
+const csvCell = (v: string) => `"${v.replaceAll('"', '""')}"`
+const download = (name: string, text: string, type: string) => {
+  const url = URL.createObjectURL(new Blob([text], { type }))
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 3000)
+}
+
+// ---- Saved in this browser: options, presets and finished results (by image fingerprint), so a page
+// reload or adding the same design again never needs the AI a second time.
+// makeImages: build Adobe's Thumbnail.jpg / Preview1.jpg at the right size when missing or wrong.
+// adobeZips: also put one upload-ready ZIP per template (template + Thumbnail.jpg + Preview1.jpg) in the download.
+type Opts = { hint: string; aiMade: boolean; aiLast: boolean; reuse: boolean; avoid: string; makeImages: boolean; adobeZips: boolean }
+const DEFAULT_OPTS: Opts = { hint: '', aiMade: false, aiLast: true, reuse: true, avoid: '', makeImages: true, adobeZips: true }
+type Cached = { title: string; keywords: string[]; category?: number; templateType: string; comment?: string; at: number }
+const OPTS_KEY = 'bappi-asm-opts', PRESETS_KEY = 'bappi-asm-presets', CACHE_KEY = 'bappi-asm-cache'
+const load = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as T : fallback } catch { return fallback } }
+const save = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage full or blocked: nothing to do */ } }
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
+const fingerprint = async (file: File) => { try { return hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())) } catch { return undefined } }
+const wordList = (text: string) => [...new Set(text.split(/[,\n;]+/).map(w => w.trim().toLowerCase()).filter(Boolean))]
+// Share of the smaller keyword list that also appears in the other one (1 = one list contains the other).
+const overlap = (a: string[], b: string[]) => { if (!a.length || !b.length) return 0; const B = new Set(b); return a.filter(k => B.has(k)).length / Math.min(a.length, b.length) }
+
+// ---- English / Bangla
+const TEXT = {
+  en: {
+    lead: 'AI keywords, title and category for your Adobe Stock templates.',
+    work: 'Workspace', history: 'My history', s1: 'Add templates', s2: 'Generate with AI', s3: 'Download',
+    drop: 'Drop folders, ZIPs or files here', more: 'Add more templates', moreHint: 'Folder, ZIP or files', pickFiles: 'Choose files or ZIP', pickFolder: 'Choose a folder',
+    jpgHead: 'What goes into each JPG', jpgTags: 'the AI keywords, up to 40', jpgComments: 'size and page count from the template file', jpgNote: 'Title and Subject are left empty. The template file is renamed to the AI title.',
+    options: 'Options', note: 'Note for the AI (optional)', noteHint: 'Used only if it matches what’s in the image.', aiMade: 'Made with generative AI', aiLast: 'Put AI tags last',
+    reuse: 'Reuse earlier results', avoid: 'Never use these words', avoidHint: 'Comma separated. Removed from every result.',
+    presets: 'Presets', savePreset: 'Save as preset', presetName: 'Preset name', noPresets: 'No presets yet',
+    templates: 'Templates', ready: 'Ready', waiting: 'Waiting', inProgress: 'In progress', failed: 'Failed', usedToday: 'AI used today',
+    selectAll: 'Select all ready', bulk: 'Edit many at once', addKw: 'Add keywords to selected', removeKw: 'Remove a keyword from selected', find: 'Find', replaceWith: 'Replace with', apply: 'Apply',
+    kwHead: 'Keywords', commentsHead: 'Comments', titleHead: 'Title', category: 'Category',
+    waitText: 'Ready for AI', manual: 'Write manually', saveEdits: 'Save to my history',
+    reusedServer: 'From your history', reusedLocal: 'Restored', manualBadge: 'Written by hand',
+    dupTitle: 'Same title as', dupKw: 'Keywords almost the same as', generate: 'Generate', stop: 'Stop', retry: 'Retry failed', zip: 'Download ZIP', export: 'Export', clear: 'Remove everything',
+    waitingAi: 'waiting for AI', readyDl: 'ready to download', generating: 'Generating…', edit: 'Edit', cancel: 'Cancel', saveBtn: 'Save', search: 'Search titles, keywords, files…', del: 'Delete', delAll: 'Delete all',
+  },
+} as const
+
+
+function KeywordEditor({ keywords, onChange }: { keywords: string[]; onChange: (k: string[]) => void }) {
+  const [draft, setDraft] = useState('')
+  const [editing, setEditing] = useState<number | null>(null)
+  const [editText, setEditText] = useState('')
+  const drag = useRef<number | null>(null)
+  const [msg, setMsg] = useState('')
+  // Adobe Stock keywords are single words: anything typed or pasted is split into words. New words always
+  // get in; on a full list the last keywords make room. Anything left out is explained under the box.
   const add = (text: string) => {
-    // Adobe Stock keywords are single words: anything typed or pasted is split into words.
-    onChange(
-      cleanKeywords([...keywords, ...text.split(/[,\n;]+/)], true, MAX_KW),
-    );
-    setDraft("");
-  };
-  const move = (from: number, to: number) => {
-    if (from === to) return;
-    const next = [...keywords];
-    const [k] = next.splice(from, 1);
-    next.splice(to, 0, k);
-    onChange(next);
-  };
+    if (!text.trim()) return
+    const r = addKeywords(keywords, text, MAX_KW)
+    if (r.added.length) onChange(r.keywords)
+    setDraft('')
+    setMsg([
+      r.added.length ? `Added: ${r.added.join(', ')}` : '',
+      r.dropped.length ? `Removed to stay at ${MAX_KW}: ${r.dropped.join(', ')}` : '',
+      ...r.skipped.map(x => `“${x.word}” not added (${x.reason})`),
+    ].filter(Boolean).join(' · '))
+  }
+  const move = (from: number, to: number) => { if (from === to) return; const next = [...keywords]; const [k] = next.splice(from, 1); next.splice(to, 0, k); onChange(next) }
   const saveEdit = () => {
-    if (editing === null) return;
+    if (editing === null) return
     // An edited keyword that turns into several words replaces the old one with each word, in place.
-    const words = cleanKeywords([editText], true);
-    const next = [
-      ...keywords.slice(0, editing),
-      ...words,
-      ...keywords.slice(editing + 1),
-    ];
-    onChange(cleanKeywords(next, true, MAX_KW));
-    setEditing(null);
-  };
-  return (
-    <div className="md-kw">
-      <div className="md-chips">
-        {keywords.map((k, i) => (
-          <span
-            key={`${k}-${i}`}
-            className={`md-chip${i < 10 ? " pri" : ""}`}
-            draggable={editing !== i}
-            onDragStart={() => {
-              drag.current = i;
-            }}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={() => {
-              if (drag.current !== null) move(drag.current, i);
-              drag.current = null;
-            }}
-          >
-            <GripVertical size={12} aria-hidden="true" className="md-grip" />
-            <em>{i + 1}</em>
-            {editing === i ? (
-              <input
-                autoFocus
-                value={editText}
-                onChange={(e) => setEditText(e.target.value)}
-                onBlur={saveEdit}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") saveEdit();
-                  if (e.key === "Escape") setEditing(null);
-                }}
-                aria-label={`Edit keyword ${i + 1}`}
-              />
-            ) : (
-              <button
-                className="md-chip-text"
-                onDoubleClick={() => {
-                  setEditing(i);
-                  setEditText(k);
-                }}
-                title="Double-click to edit, drag to reorder"
-              >
-                {k}
-              </button>
-            )}
-            <button
-              className="md-chip-x"
-              onClick={() => onChange(keywords.filter((_, j) => j !== i))}
-              aria-label={`Remove ${k}`}
-            >
-              ×<X size={12} />
-            </button>
-          </span>
-        ))}
-      </div>
-      <div className="md-add">
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === ",") {
-              e.preventDefault();
-              add(draft);
-            }
-          }}
-          onPaste={(e) => {
-            const t = e.clipboardData.getData("text");
-            if (/[,\n;]/.test(t)) {
-              e.preventDefault();
-              add(t);
-            }
-          }}
-          placeholder={
-            keywords.length >= MAX_KW
-              ? "Keyword limit reached"
-              : "Add keywords (Enter or comma)"
-          }
-          disabled={keywords.length >= MAX_KW}
-          aria-label="Add keyword"
-        />
-        <button
-          className="tl-copy"
-          onClick={() => add(draft)}
-          disabled={!draft.trim() || keywords.length >= MAX_KW}
-        >
-          <Plus size={13} /> Add
-        </button>
-      </div>
+    const words = cleanKeywords([editText], false, 99)
+    const next = [...keywords.slice(0, editing), ...words, ...keywords.slice(editing + 1)]
+    onChange(uniqueKeywords(next).slice(0, MAX_KW)); setEditing(null)
+  }
+  return <div className="md-kw">
+    <div className="md-chips">
+      {keywords.map((k, i) => <span key={`${k}-${i}`} className={`md-chip${i < 10 ? ' pri' : ''}`} draggable={editing !== i}
+        onDragStart={() => { drag.current = i }} onDragOver={e => e.preventDefault()} onDrop={() => { if (drag.current !== null) move(drag.current, i); drag.current = null }}>
+        <GripVertical size={12} aria-hidden="true" className="md-grip" />
+        <em>{i + 1}</em>
+        {editing === i
+          ? <input autoFocus value={editText} onChange={e => setEditText(e.target.value)} onBlur={saveEdit} onKeyDown={e => { if (e.key === 'Enter') saveEdit(); if (e.key === 'Escape') setEditing(null) }} aria-label={`Edit keyword ${i + 1}`} />
+          : <button className="md-chip-text" onDoubleClick={() => { setEditing(i); setEditText(k) }} title="Double-click to edit, drag to reorder">{k}</button>}
+        <button className="md-chip-x" onClick={() => onChange(keywords.filter((_, j) => j !== i))} aria-label={`Remove ${k}`}><X size={12} /></button>
+      </span>)}
     </div>
-  );
+    <div className="md-add">
+      <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(draft) } }} onPaste={e => { const t = e.clipboardData.getData('text'); if (/[,\n;]/.test(t)) { e.preventDefault(); add(t) } }} placeholder={keywords.length >= MAX_KW ? `Add keywords (list is full: the last ones make room)` : 'Add keywords (Enter or comma)'} aria-label="Add keyword" />
+      <button className="tl-copy" onClick={() => add(draft)} disabled={!draft.trim()}><Plus size={13} /> Add</button>
+    </div>
+    {msg && <p className="md-kwmsg" role="status">{msg}</p>}
+  </div>
 }
 
 export default function AdobeMetadataGenerator() {
-  const [config, setConfig] = useState<Config | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
-  const [hint, setHint] = useState("");
-  const [aiMade, setAiMade] = useState(false);
-  const [running, setRunning] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const [tab, setTab] = useState<"work" | "history">("work");
-  const [history, setHistory] = useState<Saved[] | null>(null);
-  const [toast, setToast] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-  const itemsRef = useRef<Item[]>([]);
-  const stop = useRef(false);
-  itemsRef.current = items;
+  const [config, setConfig] = useState<Config | null>(null)
+  const [items, setItems] = useState<Item[]>([])
+  const [hint, setHint] = useState('')
+  const [aiMade, setAiMade] = useState(false)
+  const [aiLast, setAiLast] = useState(DEFAULT_OPTS.aiLast)
+  const [reuse, setReuse] = useState(DEFAULT_OPTS.reuse)
+  const [avoid, setAvoid] = useState('')
+  const [makeImages, setMakeImages] = useState(DEFAULT_OPTS.makeImages)
+  const [adobeZips, setAdobeZips] = useState(DEFAULT_OPTS.adobeZips)
+  const [presets, setPresets] = useState<Record<string, Opts>>({})
+  const [presetName, setPresetName] = useState('')
+  const [bulk, setBulk] = useState({ add: '', remove: '', find: '', replace: '' })
+  const [showBulk, setShowBulk] = useState(false)
+  const [editing, setEditing] = useState<{ id: number; title: string; keywords: string; category: number | null } | null>(null)
+  const t = (k: keyof typeof TEXT.en) => TEXT.en[k]
+  const [running, setRunning] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [tab, setTab] = useState<'work' | 'history'>('work')
+  const [history, setHistory] = useState<Saved[] | null>(null)
+  const [toast, setToast] = useState('')
+  const [filter, setFilter] = useState<'all' | 'attention' | 'ready' | 'waiting'>('all')
+  const [openKw, setOpenKw] = useState<Set<string>>(new Set())
+  const [query, setQuery] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
+  const itemsRef = useRef<Item[]>([])
+  const stop = useRef(false)
+  itemsRef.current = items
 
+  const loadConfig = () => fetch('/api/tools/adobe-metadata').then(r => r.json()).then(setConfig).catch(() => setConfig(c => c ?? { configured: false, maxUploadMb: 20, maxBatch: 200, concurrency: 3, isAdmin: false }))
+  useEffect(() => { track(TOOL, 'open'); void loadConfig() }, [])
+  // Options and presets come back from this browser.
+  const loaded = useRef(false)
   useEffect(() => {
-    track(TOOL, "open");
-    fetch("/api/tools/adobe-metadata")
-      .then((r) => r.json())
-      .then(setConfig)
-      .catch(() =>
-        setConfig({
-          configured: false,
-          maxUploadMb: 20,
-          maxBatch: 200,
-          concurrency: 3,
-          isAdmin: false,
-        }),
-      );
-  }, []);
+    const o = { ...DEFAULT_OPTS, ...load<Partial<Opts>>(OPTS_KEY, {}) }
+    setHint(o.hint); setAiMade(o.aiMade); setAiLast(o.aiLast); setReuse(o.reuse); setAvoid(o.avoid); setMakeImages(o.makeImages); setAdobeZips(o.adobeZips)
+    setPresets(load(PRESETS_KEY, {}))
+    loaded.current = true
+  }, [])
+  const opts: Opts = { hint, aiMade, aiLast, reuse, avoid, makeImages, adobeZips }
+  useEffect(() => { if (loaded.current) save(OPTS_KEY, opts) }, [hint, aiMade, aiLast, reuse, avoid, makeImages, adobeZips]) // eslint-disable-line react-hooks/exhaustive-deps
+  const applyPreset = (name: string) => { const o = presets[name]; if (!o) return; setHint(o.hint); setAiMade(o.aiMade); setAiLast(o.aiLast); setReuse(o.reuse); setAvoid(o.avoid); say(`${name} ✓`) }
+  const savePreset = () => { const name = presetName.trim(); if (!name) return; const next = { ...presets, [name]: opts }; setPresets(next); save(PRESETS_KEY, next); setPresetName(''); say(`${name} ✓`) }
+  const deletePreset = (name: string) => { const next = { ...presets }; delete next[name]; setPresets(next); save(PRESETS_KEY, next) }
+  // Finished results are kept in this browser by image fingerprint (newest 500), so a reload loses nothing:
+  // add the same files again and they come back ready, with any hand edits.
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(""), 2200);
-    return () => clearTimeout(t);
-  }, [toast]);
-  const say = (text: string) => setToast(text);
-  const copy = (text: string, what: string) => {
-    navigator.clipboard?.writeText(text).then(
-      () => say(`${what} copied`),
-      () => say("Copy failed"),
-    );
-  };
-  const update = (id: string, changes: Partial<Item>) =>
-    setItems((c) => c.map((i) => (i.id === id ? { ...i, ...changes } : i)));
+    const done = items.filter(i => i.status === 'done' && i.hash)
+    if (!done.length) return
+    const timer = setTimeout(() => {
+      const cache = load<Record<string, Cached>>(CACHE_KEY, {})
+      for (const i of done) cache[i.hash!] = { title: i.title, keywords: i.keywords, category: i.category, templateType: i.templateType, comment: i.bundle?.comment, at: Date.now() }
+      const keep = Object.entries(cache).sort((a, b) => b[1].at - a[1].at).slice(0, 500)
+      save(CACHE_KEY, Object.fromEntries(keep))
+    }, 800)
+    return () => clearTimeout(timer)
+  }, [items])
+  // Fingerprints new items; one already finished in this browser is restored at once.
+  const identify = async (list: Item[]) => {
+    const cache = load<Record<string, Cached>>(CACHE_KEY, {})
+    for (const it of list) {
+      const hash = await fingerprint(it.file)
+      const hit = hash && reuse ? cache[hash] : undefined
+      setItems(c => c.map(i => i.id !== it.id ? i : hit && i.status === 'pending'
+        ? { ...i, hash, status: 'done', reused: 'local', title: hit.title, keywords: tidyKeywords(hit.keywords), category: hit.category, templateType: hit.templateType, bundle: i.bundle ? { ...i.bundle, comment: i.bundle.comment || hit.comment || '' } : undefined }
+        : { ...i, hash }))
+    }
+  }
+  // Options stay open until the first templates are added, then fold away to give the list room.
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2200); return () => clearTimeout(t) }, [toast])
+  const say = (text: string) => setToast(text)
+  const copy = (text: string, what: string) => { navigator.clipboard?.writeText(text).then(() => say(`${what} copied`), () => say('Copy failed')) }
+  // Keywords are made unique on every change, whatever produced them (AI, reuse, typing, bulk edit).
+  const update = (id: string, changes: Partial<Item>) => setItems(c => c.map(i => i.id === id ? { ...i, ...changes, ...(changes.keywords ? { keywords: uniqueKeywords(changes.keywords).slice(0, MAX_KW) } : {}) } : i))
 
   // Opens a ZIP of template folders. Each folder becomes one item: its preview is analysed by the AI, its
   // template file gives the page size and page count for Comments, and everything is written back on export.
-  const zips = useRef(new Map<string, { zip: JSZip; name: string }>());
-  const [zipBusy, setZipBusy] = useState("");
-  const addZip = async (file: File) => {
-    setZipBusy(`Opening ${file.name}…`);
-    try {
-      const { default: JSZipLib } = await import("jszip");
-      const zip = await JSZipLib.loadAsync(file);
-      const zipId = crypto.randomUUID();
-      zips.current.set(zipId, { zip, name: file.name });
-      const groups = new Map<string, string[]>();
-      zip.forEach((path, entry) => {
-        if (entry.dir || /(^|\/)(__MACOSX|\.)/.test(path)) return;
-        const dir = path.includes("/")
-          ? path.slice(0, path.lastIndexOf("/"))
-          : "";
-        groups.set(dir, [...(groups.get(dir) ?? []), path]);
-      });
-      const accepted: Item[] = [];
-      const skipped: string[] = [];
-      for (const [dir, paths] of [...groups.entries()].sort((a, b) =>
-        a[0].localeCompare(b[0], undefined, { numeric: true }),
-      )) {
-        const folder = dir || file.name.replace(/\.zip$/i, "");
-        const pics = paths.filter((p) => /\.(jpe?g|png|webp)$/i.test(p));
-        const preview =
-          pics.find((p) => /preview/i.test(baseName(p))) ??
-          pics.find((p) => !/thumb/i.test(baseName(p))) ??
-          pics[0];
-        if (!preview) {
-          skipped.push(`${folder}: no preview image`);
-          continue;
-        }
-        if (
-          itemsRef.current.length + accepted.length >=
-          (config?.maxBatch ?? 200)
-        ) {
-          skipped.push(`${folder}: batch limit is ${config?.maxBatch ?? 200}`);
-          continue;
-        }
-        const ait = paths.find((p) => TEMPLATE_EXT.test(p)) ?? null;
-        setZipBusy(`Reading ${folder}…`);
-        let comment = "";
-        if (ait) {
-          const info = readArtInfo(await zip.file(ait)!.async("uint8array"));
-          comment = info ? describeArt(info) : "";
-        }
-        const ext = preview.split(".").pop()!.toLowerCase();
-        const blob = await zip.file(preview)!.async("blob");
-        const img = new File([blob], baseName(preview), {
-          type:
-            ext === "png"
-              ? "image/png"
-              : ext === "webp"
-                ? "image/webp"
-                : "image/jpeg",
-        });
-        accepted.push({
-          id: crypto.randomUUID(),
-          file: img,
-          thumb: URL.createObjectURL(img),
-          status: "pending",
-          title: "",
-          keywords: [],
-          templateType: "",
-          selected: true,
-          bundle: {
-            zipId,
-            folder,
-            ait,
-            images: pics.filter((p) => /\.jpe?g$/i.test(p)),
-            comment,
-          },
-        });
+  const zips = useRef(new Map<string, { zip: JSZip; name: string }>())
+  const [zipBusy, setZipBusy] = useState('')
+  // Every way of adding templates ends up here as one ZIP-like source: a real ZIP (ZIPs inside it are opened
+  // too), a dropped or chosen folder, or loose template files with their previews.
+  const openSource = async (zip: JSZip, name: string) => {
+    const zipId = crypto.randomUUID()
+    zips.current.set(zipId, { zip, name })
+    const paths: string[] = []
+    zip.forEach((path, entry) => { if (!entry.dir && !/(^|\/)(__MACOSX|\.)/.test(path)) paths.push(path) })
+    const accepted: Item[] = []
+    const skipped: string[] = []
+    for (const unit of groupTemplates(paths, name.replace(/\.zip$/i, ''))) {
+      const folder = unit.label
+      const pics = unit.images
+      // The AI looks at Adobe's Preview1.jpg when there is one, then any preview, then any image that isn't the thumbnail.
+      const preview = pics.find(p => baseName(p) === ADOBE.preview.name) ?? pics.find(p => /preview/i.test(baseName(p))) ?? pics.find(p => !/thumb/i.test(baseName(p))) ?? pics[0]
+      if (!preview) { skipped.push(`${folder}: no preview image`); continue }
+      if (itemsRef.current.length + accepted.length >= (config?.maxBatch ?? 200)) { skipped.push(`${folder}: batch limit is ${config?.maxBatch ?? 200}`); continue }
+      // Prefer the template formats Adobe Stock asks for (.ait, .indt, .psdt) over a working copy of the same design.
+      const ait = unit.templates.find(p => /\.(ait|indt|psdt)$/i.test(p)) ?? unit.templates[0] ?? null
+      setZipBusy(`Reading ${folder}…`)
+      let comment = '', fileMb: number | undefined
+      if (ait) {
+        const bytes = await zip.file(ait)!.async('uint8array')
+        fileMb = bytes.length / 1048576
+        const info = await readArtInfo(bytes, ait).catch(() => null)
+        comment = info ? describeArt(info) : ''
       }
-      setItems((c) => [...c, ...accepted]);
-      say(
-        `${accepted.length} template folder${accepted.length === 1 ? "" : "s"} added${skipped.length ? `, ${skipped.length} skipped (${skipped[0]})` : ""}`,
-      );
-    } catch {
-      say(`${file.name} could not be opened as a ZIP`);
-    } finally {
-      setZipBusy("");
+      const dims = async (name: string) => { const p = pics.find(x => baseName(x) === name); return p ? jpegSize(await zip.file(p)!.async('uint8array')) ?? [0, 0] as [number, number] : null }
+      const thumb = await dims(ADOBE.thumbnail.name), prev = await dims(ADOBE.preview.name)
+      const ext = preview.split('.').pop()!.toLowerCase()
+      const blob = await zip.file(preview)!.async('blob')
+      const img = new File([blob], baseName(preview), { type: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg' })
+      accepted.push({ id: crypto.randomUUID(), file: img, thumb: URL.createObjectURL(img), status: 'pending', title: '', keywords: [], templateType: '', selected: true,
+        bundle: { zipId, folder, dir: dirOf(ait ?? preview), ait, images: pics.filter(p => /\.jpe?g$/i.test(p)), comment, autoComment: comment, fileMb, thumb, prev, thumbPath: pics.find(x => baseName(x) === ADOBE.thumbnail.name), prevPath: pics.find(x => baseName(x) === ADOBE.preview.name) } })
     }
-  };
+    setItems(c => [...c, ...accepted])
+    void identify(accepted)
+    const noSize = accepted.filter(i => i.bundle?.ait && !i.bundle.comment).length
+    say(`${accepted.length} template${accepted.length === 1 ? '' : 's'} added${skipped.length ? `, ${skipped.length} skipped (${skipped[0]})` : ''}${noSize ? ` · ${noSize} without a size, please type it` : ''}`)
+  }
+  // Opens ZIPs that sit inside the ZIP, so their folders are read like any other (up to 3 levels deep).
+  const expandInner = async (zip: JSZip, depth = 0) => {
+    if (depth > 2) return
+    const { default: JSZipLib } = await import('jszip')
+    for (const entry of Object.values(zip.files).filter(e => !e.dir && /\.zip$/i.test(e.name) && !/(^|\/)__MACOSX/.test(e.name))) {
+      try {
+        const inner = await JSZipLib.loadAsync(await entry.async('uint8array'))
+        await expandInner(inner, depth + 1)
+        const base = entry.name.replace(/\.zip$/i, '')
+        for (const e of Object.values(inner.files)) if (!e.dir) zip.file(`${base}/${e.name}`, await e.async('uint8array'), { date: e.date })
+        zip.remove(entry.name)
+      } catch { /* not a ZIP after all: leave it as a file */ }
+    }
+  }
+  const addZip = async (file: File) => {
+    setZipBusy(`Opening ${file.name}…`)
+    try {
+      const { default: JSZipLib } = await import('jszip')
+      const zip = await JSZipLib.loadAsync(file)
+      await expandInner(zip)
+      await openSource(zip, file.name)
+    } catch { say(`${file.name} could not be opened as a ZIP`) }
+    finally { setZipBusy('') }
+  }
+  // A folder (dropped or chosen) or loose template files: packed into an in-memory ZIP (nothing is uploaded),
+  // so the export gives back the same folders with the metadata written in.
+  const addFiles = async (list: { path: string; file: File }[], name: string) => {
+    setZipBusy(`Reading ${name}…`)
+    try {
+      const { default: JSZipLib } = await import('jszip')
+      const zip = new JSZipLib()
+      const zipsInside: { path: string; file: File }[] = []
+      for (const { path, file } of list) {
+        if (/\.zip$/i.test(path)) zipsInside.push({ path, file })
+        else zip.file(path, file, { date: new Date(file.lastModified) })
+      }
+      for (const z of zipsInside) {
+        try {
+          const inner = await JSZipLib.loadAsync(z.file)
+          await expandInner(inner)
+          const base = z.path.replace(/\.zip$/i, '')
+          for (const e of Object.values(inner.files)) if (!e.dir) zip.file(`${base}/${e.name}`, await e.async('uint8array'), { date: e.date })
+        } catch { say(`${z.file.name} could not be opened as a ZIP`) }
+      }
+      await openSource(zip, name)
+    } catch { say(`${name} could not be read`) }
+    finally { setZipBusy('') }
+  }
+  const addDropped = async (data: DataTransfer) => {
+    const entries = [...data.items].map(i => i.kind === 'file' ? i.webkitGetAsEntry?.() : null).filter(Boolean) as FileSystemEntry[]
+    const folders = entries.filter(e => e.isDirectory)
+    if (!folders.length) { add(data.files); return }
+    // Folders are read with their sub-folders; loose files dropped next to them are added as usual.
+    const files = [...data.files].filter((_, i) => !entries[i]?.isDirectory)
+    for (const f of folders) {
+      const list = await readEntry(f)
+      await addFiles(list.map(x => ({ path: x.path, file: x.file })), f.name)
+    }
+    if (files.length) add(files)
+  }
+  const addFolderInput = (files: FileList) => {
+    const list = [...files].map(f => ({ path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, file: f }))
+    const root = list[0]?.path.split('/')[0] || 'Folder'
+    void addFiles(list, root)
+  }
 
   const add = (all: FileList | File[]) => {
-    const files = [...all].filter((f) => !isZip(f));
-    for (const z of [...all].filter(isZip)) void addZip(z);
-    if (!files.length) return;
-    const maxBytes = (config?.maxUploadMb ?? 20) * 1024 * 1024;
-    const room = (config?.maxBatch ?? 200) - itemsRef.current.length;
-    const skipped: string[] = [];
-    const accepted: Item[] = [];
-    for (const file of files) {
-      if (!TYPES.includes(file.type)) {
-        skipped.push(`${file.name}: not JPG, PNG or WebP`);
-        continue;
-      }
-      if (file.size > maxBytes) {
-        skipped.push(`${file.name}: over ${config?.maxUploadMb ?? 20} MB`);
-        continue;
-      }
-      if (
-        itemsRef.current.some(
-          (i) => i.file.name === file.name && i.file.size === file.size,
-        ) ||
-        accepted.some(
-          (i) => i.file.name === file.name && i.file.size === file.size,
-        )
-      ) {
-        skipped.push(`${file.name}: already added`);
-        continue;
-      }
-      if (accepted.length >= room) {
-        skipped.push(`${file.name}: batch limit is ${config?.maxBatch ?? 200}`);
-        continue;
-      }
-      accepted.push({
-        id: crypto.randomUUID(),
-        file,
-        thumb: URL.createObjectURL(file),
-        status: "pending",
-        title: "",
-        keywords: [],
-        templateType: "",
-        selected: true,
-      });
+    let files = [...all].filter(f => !isZip(f))
+    for (const z of [...all].filter(isZip)) void addZip(z)
+    // Template files chosen together with their previews: treated like one folder, so sizes are read and the
+    // metadata goes into the files.
+    if (files.some(f => TEMPLATE_EXT.test(f.name))) {
+      void addFiles(files.filter(f => TEMPLATE_EXT.test(f.name) || IMG_EXT.test(f.name)).map(f => ({ path: f.name, file: f })), 'Templates')
+      files = []
     }
-    setItems((c) => [...c, ...accepted]);
-    if (skipped.length)
-      say(
-        `Skipped ${skipped.length}: ${skipped[0]}${skipped.length > 1 ? "…" : ""}`,
-      );
-  };
+    if (!files.length) return
+    const maxBytes = (config?.maxUploadMb ?? 20) * 1024 * 1024
+    const room = (config?.maxBatch ?? 200) - itemsRef.current.length
+    const skipped: string[] = []
+    const accepted: Item[] = []
+    for (const file of files) {
+      if (!TYPES.includes(file.type)) { skipped.push(`${file.name}: not JPG, PNG or WebP`); continue }
+      if (file.size > maxBytes) { skipped.push(`${file.name}: over ${config?.maxUploadMb ?? 20} MB`); continue }
+      if (itemsRef.current.some(i => i.file.name === file.name && i.file.size === file.size) || accepted.some(i => i.file.name === file.name && i.file.size === file.size)) { skipped.push(`${file.name}: already added`); continue }
+      if (accepted.length >= room) { skipped.push(`${file.name}: batch limit is ${config?.maxBatch ?? 200}`); continue }
+      accepted.push({ id: crypto.randomUUID(), file, thumb: URL.createObjectURL(file), status: 'pending', title: '', keywords: [], templateType: '', selected: true })
+    }
+    setItems(c => [...c, ...accepted])
+    void identify(accepted)
+    if (skipped.length) say(`Skipped ${skipped.length}: ${skipped[0]}${skipped.length > 1 ? '…' : ''}`)
+  }
 
-  const call = useCallback(
-    async (item: Item, mode: "all" | "title" | "keywords") => {
-      const image = item.image ?? (await prepare(item.file));
-      if (!item.image) update(item.id, { image });
-      for (let wait = 0; ; wait++) {
-        const res = await fetch("/api/tools/adobe-metadata", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            filename: nameOf(item),
-            image,
-            mime: "image/jpeg",
-            mode,
-            hint,
-            aiMade,
-            currentTitle: item.title,
-            currentKeywords: item.keywords,
-          }),
-        });
-        const body = await res.json().catch(() => ({}));
-        if (res.status === 429 && wait < 6) {
-          await new Promise((r) => setTimeout(r, 10000));
-          continue;
-        }
-        if (!res.ok) throw new Error(body.error ?? "The AI request failed.");
-        return body as {
-          title?: string;
-          keywords?: string[];
-          templateType?: string;
-        };
+  const call = useCallback(async (item: Item, mode: 'all' | 'title' | 'keywords') => {
+    const image = item.image ?? await prepare(item.file)
+    if (!item.image) update(item.id, { image })
+    // When the AI is busy or over its per-minute limit, wait and try again (longer each time) instead of
+    // failing. The item shows a countdown note meanwhile. A used-up daily limit stops the whole run.
+    for (let wait = 0; ; wait++) {
+      // A dropped connection or a server that timed out (no JSON answer) is treated like a busy AI: wait, try again.
+      const res = await fetch('/api/tools/adobe-metadata', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: nameOf(item), image, mime: 'image/jpeg', mode, hint, aiMade, aiLast, avoid: wordList(avoid), imageHash: itemsRef.current.find(i => i.id === item.id)?.hash ?? item.hash, reuse: reuse && item.status !== 'done', currentTitle: item.title, currentKeywords: item.keywords }) })
+        .catch(() => new Response('{}', { status: 599 }))
+      const body = await res.json().catch(() => ({}))
+      if (body.code === 'daily_quota') { stop.current = true; throw new Error(body.error) }
+      const retryable = res.status === 429 || res.status === 503 || (!body.error && res.status >= 500)
+      if (retryable && wait < 8 && !stop.current) {
+        const secs = Math.min(90, Number(body.retryAfter) || 10 * (wait + 1)) + wait * 5
+        for (let left = secs; left > 0 && !stop.current; left--) { update(item.id, { note: `AI is busy, trying again in ${left}s (attempt ${wait + 2})` }); await new Promise(r => setTimeout(r, 1000)) }
+        update(item.id, { note: undefined }); continue
       }
-    },
-    [hint, aiMade],
-  );
+      update(item.id, { note: undefined })
+      if (!res.ok) throw new Error(body.error ?? 'The AI did not answer in time. Press Retry failed to try again.')
+      return body as { title?: string; keywords?: string[]; templateType?: string; category?: number; reused?: boolean }
+    }
+  }, [hint, aiMade, aiLast, avoid, reuse])
 
   const run = async (ids?: string[]) => {
-    if (running) return;
-    const queue = itemsRef.current
-      .filter((i) =>
-        ids
-          ? ids.includes(i.id)
-          : i.status === "pending" || i.status === "failed",
-      )
-      .map((i) => i.id);
-    if (!queue.length) return;
-    stop.current = false;
-    setRunning(true);
-    queue.forEach((id) => update(id, { status: "pending", error: undefined }));
-    let next = 0,
-      ok = 0,
-      bad = 0;
+    if (running) return
+    const queue = itemsRef.current.filter(i => ids ? ids.includes(i.id) : i.status === 'pending' || i.status === 'failed').map(i => i.id)
+    if (!queue.length) return
+    stop.current = false; setRunning(true)
+    queue.forEach(id => update(id, { status: 'pending', error: undefined }))
+    let next = 0, ok = 0, bad = 0
     const lane = async () => {
       while (!stop.current && next < queue.length) {
-        const id = queue[next++];
-        const item = itemsRef.current.find((i) => i.id === id);
-        if (!item || item.status === "processing") continue;
-        update(id, { status: "processing", busy: "all" });
+        const id = queue[next++]
+        const item = itemsRef.current.find(i => i.id === id)
+        if (!item || item.status === 'processing') continue
+        update(id, { status: 'processing', busy: 'all' })
         try {
-          const r = await call(item, "all");
-          ok++;
-          update(id, {
-            status: "done",
-            busy: "",
-            title: r.title ?? "",
-            keywords: r.keywords ?? [],
-            templateType: r.templateType ?? "",
-          });
-        } catch (e) {
-          bad++;
-          update(id, {
-            status: "failed",
-            busy: "",
-            error: e instanceof Error ? e.message : "Failed",
-          });
-        }
+          const r = await call(item, 'all')
+          ok++; update(id, { status: 'done', busy: '', title: r.title ?? '', keywords: tidyKeywords(r.keywords ?? []), templateType: r.templateType ?? '', category: r.category, reused: r.reused ? 'server' : undefined, manual: false })
+        } catch (e) { bad++; update(id, { status: 'failed', busy: '', error: e instanceof Error ? e.message : 'Failed' }) }
       }
-    };
-    await Promise.all(
-      Array.from(
-        { length: Math.min(config?.concurrency ?? 3, queue.length) },
-        lane,
-      ),
-    );
-    setRunning(false);
-    if (ok) track(TOOL, "complete", ok);
-    if (bad) track(TOOL, "fail", bad);
-    say(
-      stop.current
-        ? "Stopped. Finished images are kept."
-        : `Done: ${ok} ready${bad ? `, ${bad} failed` : ""}`,
-    );
-    setHistory(null);
-  };
-  const regenerate = async (item: Item, mode: "all" | "title" | "keywords") => {
-    update(item.id, { busy: mode, error: undefined });
-    try {
-      const r = await call(item, mode);
-      update(item.id, {
-        busy: "",
-        status: "done",
-        ...(mode !== "keywords" && r.title ? { title: r.title } : {}),
-        ...(mode !== "title" && r.keywords ? { keywords: r.keywords } : {}),
-        ...(r.templateType ? { templateType: r.templateType } : {}),
-      });
-      say(
-        mode === "title"
-          ? "New title ready"
-          : mode === "keywords"
-            ? "New keywords ready"
-            : "New metadata ready",
-      );
-    } catch (e) {
-      update(item.id, {
-        busy: "",
-        error: e instanceof Error ? e.message : "Failed",
-      });
-      say("That didn’t work");
     }
-  };
-  const remove = (id: string) =>
-    setItems((c) => {
-      const gone = c.find((i) => i.id === id);
-      if (gone) URL.revokeObjectURL(gone.thumb);
-      return c.filter((i) => i.id !== id);
-    });
-  const clear = () => {
-    if (running) return;
-    items.forEach((i) => URL.revokeObjectURL(i.thumb));
-    setItems([]);
-  };
+    await Promise.all(Array.from({ length: Math.min(config?.concurrency ?? 3, queue.length) }, lane))
+    setRunning(false)
+    if (ok) track(TOOL, 'complete', ok)
+    if (bad) track(TOOL, 'fail', bad)
+    say(stop.current ? 'Stopped. Finished images are kept.' : `Done: ${ok} ready${bad ? `, ${bad} failed` : ''}`)
+    setHistory(null)
+    void loadConfig()
+  }
+  const regenerate = async (item: Item, mode: 'all' | 'title' | 'keywords') => {
+    update(item.id, { busy: mode, error: undefined })
+    try {
+      const r = await call(item, mode)
+      update(item.id, { busy: '', status: 'done', reused: undefined, manual: false, ...(mode !== 'keywords' && r.title ? { title: r.title } : {}), ...(mode !== 'title' && r.keywords ? { keywords: tidyKeywords(r.keywords) } : {}), ...(r.templateType ? { templateType: r.templateType } : {}), ...(r.category ? { category: r.category } : {}) })
+      say(mode === 'title' ? 'New title ready' : mode === 'keywords' ? 'New keywords ready' : 'New metadata ready')
+    } catch (e) { update(item.id, { busy: '', error: e instanceof Error ? e.message : 'Failed' }); say('That didn’t work') }
+  }
+  const remove = (id: string) => setItems(c => { const gone = c.find(i => i.id === id); if (gone) URL.revokeObjectURL(gone.thumb); return c.filter(i => i.id !== id) })
+  const clear = () => { if (running) return; items.forEach(i => URL.revokeObjectURL(i.thumb)); setItems([]) }
 
-  const ready = items.filter((i) => i.status === "done");
-  const chosen = ready.filter((i) => i.selected);
-  const exportRows = chosen.length ? chosen : ready;
-  const stamp = new Date().toISOString().slice(0, 10);
-  const exportCsv = () =>
-    download(
-      `BAPPI-AdobeStock-Metadata-${stamp}.csv`,
-      "\uFEFF" +
-        [
-          "Filename,Title,Keywords",
-          ...exportRows.map((i) =>
-            [nameOf(i), i.title, i.keywords.join(" ")].map(csvCell).join(","),
-          ),
-        ].join("\r\n"),
-      "text/csv;charset=utf-8",
-    );
-  const exportJson = () =>
-    download(
-      `BAPPI-AdobeStock-Metadata-${stamp}.json`,
-      JSON.stringify(
-        exportRows.map((i) => ({
-          filename: nameOf(i),
-          title: i.title,
-          keywords: i.keywords,
-          ...(i.bundle ? { comments: i.bundle.comment } : {}),
-        })),
-        null,
-        2,
-      ),
-      "application/json",
-    );
-  const exportTxt = () =>
-    download(
-      `BAPPI-AdobeStock-Metadata-${stamp}.txt`,
-      exportRows
-        .map(
-          (i) =>
-            `${nameOf(i)}\nTitle: ${i.title}\nKeywords: ${i.keywords.join(", ")}${i.bundle?.comment ? "\nComments: ${i.bundle.comment}" : ""}`,
-        )
-        .join("\n\n"),
-      "text/plain;charset=utf-8",
-    );
+  const ready = items.filter(i => i.status === 'done')
+  const chosen = ready.filter(i => i.selected)
+  const exportRows = (chosen.length ? chosen : ready).map(i => ({ ...i, keywords: uniqueKeywords(i.keywords).slice(0, MAX_KW) }))
+  const stamp = new Date().toISOString().slice(0, 10)
+  // Adobe Stock's own CSV layout (Contributor portal > Upload CSV): Filename, Title, Keywords, Category, Releases.
+  const csvText = () => ['Filename,Title,Keywords,Category,Releases', ...exportRows.map(i => [nameOf(i), i.title, i.keywords.join(', '), i.category ? String(i.category) : '', ''].map(csvCell).join(','))].join('\r\n')
+  const exportCsv = () => download(`BAPPI-AdobeStock-${stamp}.csv`, csvText(), 'text/csv;charset=utf-8')
+  const exportJson = () => download(`BAPPI-AdobeStock-Metadata-${stamp}.json`, JSON.stringify(exportRows.map(i => ({ filename: nameOf(i), title: i.title, keywords: i.keywords, category: i.category ?? null, categoryName: categoryName(i.category) || null, ...(i.bundle ? { comments: i.bundle.comment } : {}) })), null, 2), 'application/json')
+  const exportTxt = () => download(`BAPPI-AdobeStock-Metadata-${stamp}.txt`, exportRows.map(i => `${nameOf(i)}\nTitle: ${i.title}\nKeywords: ${i.keywords.join(', ')}${i.category ? `\nCategory: ${i.category} ${categoryName(i.category)}` : ''}${i.bundle?.comment ? `\nComments: ${i.bundle.comment}` : ''}`).join('\n\n'), 'text/plain;charset=utf-8')
 
-  // Rebuilds each uploaded ZIP with the same folders and files. JPGs get Title, Tags and Comments (what
-  // Windows shows in Properties > Details, plus XMP for Adobe), and the template file is renamed to its title.
-  const bundles = exportRows.filter((i) => i.bundle);
+  // One ZIP with just the files: everything uploaded goes in side by side, each keeping only its own folders.
+  // No extra wrapper folders, no CSV and no Adobe upload ZIPs are added.
+  // JPGs get Tags, a 5-star Rating and Comments (what Windows shows in Properties > Details, plus XMP for Adobe),
+  // and no Title or Subject. Each template file is renamed to its title, with the title and keywords inside.
+  const bundles = exportRows.filter(i => i.bundle)
   const exportZip = async () => {
-    const byZip = new Map<string, Item[]>();
-    for (const i of bundles)
-      byZip.set(i.bundle!.zipId, [...(byZip.get(i.bundle!.zipId) ?? []), i]);
-    let aitSkipped = 0,
-      jpgFailed = 0;
+    const byZip = new Map<string, Item[]>()
+    for (const i of bundles) byZip.set(i.bundle!.zipId, [...(byZip.get(i.bundle!.zipId) ?? []), i])
+    const singles = exportRows.filter(i => !i.bundle)
+    let aitSkipped = 0, jpgFailed = 0, made = 0
     try {
-      for (const [zipId, list] of byZip) {
-        const src = zips.current.get(zipId);
-        if (!src) continue;
-        const { default: JSZipLib } = await import("jszip");
-        const out = new JSZipLib();
-        const byPath = new Map<string, Item>();
-        for (const i of list) {
-          i.bundle!.images.forEach((p) => byPath.set(p, i));
-          if (i.bundle!.ait) byPath.set(i.bundle!.ait, i);
-        }
-        const entries = Object.values(src.zip.files).filter((e) => !e.dir);
-        for (const [n, entry] of entries.entries()) {
-          setZipBusy(`Writing ${src.name}: ${n + 1} of ${entries.length}`);
-          const it = byPath.get(entry.name);
-          let bytes = await entry.async("uint8array");
-          let path = entry.name;
-          if (it && /\.jpe?g$/i.test(entry.name)) {
-            try {
-              bytes = writeJpegMeta(
-                bytes,
-                it.title,
-                it.keywords,
-                it.bundle!.comment,
-              ) as Uint8Array<ArrayBuffer>;
-            } catch {
-              jpgFailed++;
-            }
-          } else if (it && entry.name === it.bundle!.ait) {
-            // The template file is renamed to the title; the metadata also goes inside it where there is room.
-            const renamed = aitName(it);
-            path =
-              entry.name.slice(0, entry.name.lastIndexOf("/") + 1) + renamed;
-            const next = writeTemplateMeta(bytes, it.title, it.keywords);
-            if (next) bytes = next.bytes as Uint8Array<ArrayBuffer>;
-            else aitSkipped++;
-            update(it.id, {
-              bundle: {
-                ...it.bundle!,
-                written: `Saved as ${renamed}${next ? `, with the title${next.keywords ? ` and ${next.keywords} keywords` : ""} inside` : ""}`,
-              },
-            });
-          }
-          out.file(path, bytes, { date: entry.date });
-        }
-        setZipBusy(`Packing ${src.name}…`);
-        const blob = await out.generateAsync({
-          type: "blob",
-          compression: "STORE",
-        });
-        downloadBlob(src.name.replace(/\.zip$/i, "") + " - metadata.zip", blob);
+      const { default: JSZipLib } = await import('jszip')
+      const out = new JSZipLib()
+      // Two uploads can hold a file with the same path; the second becomes "name (2).ext" instead of replacing it.
+      const taken = new Set<string>()
+      const put = (path: string, bytes: Uint8Array, date?: Date) => {
+        const dot = path.lastIndexOf('.'), slash = path.lastIndexOf('/')
+        const [stem, ext] = dot > slash ? [path.slice(0, dot), path.slice(dot)] : [path, '']
+        let p = path, k = 2
+        while (taken.has(p.toLowerCase())) p = `${stem} (${k++})${ext}`
+        taken.add(p.toLowerCase())
+        out.file(p, bytes, date ? { date } : undefined)
       }
-      track(TOOL, "complete", bundles.length);
-      say(
-        `ZIP ready: ${bundles.length} folder${bundles.length === 1 ? "" : "s"}, template files renamed to their title${aitSkipped ? ` · ${aitSkipped} template file had no room for metadata inside` : ""}${jpgFailed ? ` · ${jpgFailed} JPG could not be written` : ""}`,
-      );
-    } catch {
-      say("The ZIP could not be built. Try fewer folders at a time.");
-    } finally {
-      setZipBusy("");
+      const tagJpeg = (bytes: Uint8Array, it: Item, comment: string) => { try { return writeJpegMeta(bytes, uniqueKeywords(it.keywords).slice(0, MAX_KW), comment) } catch { jpgFailed++; return bytes } }
+      for (const [zipId, list] of byZip) {
+        const src = zips.current.get(zipId)
+        if (!src) continue
+        const byPath = new Map<string, Item>()
+        for (const i of list) { i.bundle!.images.forEach(p => byPath.set(p, i)); if (i.bundle!.ait) byPath.set(i.bundle!.ait, i) }
+        const entries = Object.values(src.zip.files).filter(e => !e.dir && !/(^|\/)(__MACOSX|\.)/.test(e.name))
+        for (const [n, entry] of entries.entries()) {
+          setZipBusy(`Writing ${src.name}: ${n + 1} of ${entries.length}`)
+          // A JPG not linked to a template still belongs to the template in its folder (or a parent folder).
+          const it = byPath.get(entry.name) ?? (/\.jpe?g$/i.test(entry.name) ? list.filter(i => !i.bundle!.dir || entry.name.startsWith(i.bundle!.dir + '/')).sort((a, b) => b.bundle!.dir.length - a.bundle!.dir.length)[0] : undefined)
+          let bytes: Uint8Array = await entry.async('uint8array')
+          let path = entry.name
+          if (it) {
+            const b = it.bundle!
+            const kind = entry.name === b.thumbPath ? 'thumbnail' : entry.name === b.prevPath ? 'preview' : null
+            if (kind && makeImages && !sizeOk(kind === 'thumbnail' ? b.thumb : b.prev, kind)) { bytes = await adobeJpeg(new Blob([bytes as BlobPart]), kind); made++ }
+            if (/\.jpe?g$/i.test(entry.name)) bytes = tagJpeg(bytes, it, b.comment)
+            if (entry.name === b.ait) {
+              const renamed = aitName(it)
+              path = entry.name.slice(0, entry.name.lastIndexOf('/') + 1) + renamed
+              const next = writeTemplateMeta(bytes, it.title, it.keywords, entry.name)
+              if (next) bytes = next.bytes; else aitSkipped++
+              update(it.id, { bundle: { ...b, written: `Saved as ${renamed}${next ? `, with the title${next.keywords ? ` and ${next.keywords} keywords` : ''} inside` : ''}` } })
+            }
+          }
+          // Any other JPG: its old tags are still removed, so nothing from before ends up in the download.
+          else if (/\.jpe?g$/i.test(entry.name)) { try { bytes = writeJpegMeta(bytes, [], '') } catch { jpgFailed++ } }
+          put(path, bytes, entry.date)
+        }
+        // Thumbnail.jpg / Preview1.jpg the folder didn't have: made from the preview image, next to the template.
+        if (makeImages) for (const it of list) {
+          const b = it.bundle!, dir = b.dir ? b.dir + '/' : ''
+          for (const kind of ['thumbnail', 'preview'] as const) {
+            if (kind === 'thumbnail' ? b.thumbPath : b.prevPath) continue
+            setZipBusy(`Making ${ADOBE[kind].name} for ${b.folder}…`)
+            const bytes = tagJpeg(await adobeJpeg(it.file, kind), it, b.comment)
+            put(dir + ADOBE[kind].name, bytes)
+            made++
+          }
+        }
+      }
+      if (singles.length) {
+        for (const i of singles) {
+          let bytes: Uint8Array = new Uint8Array(await i.file.arrayBuffer())
+          if (/\.jpe?g$/i.test(i.file.name) || i.file.type === 'image/jpeg') bytes = tagJpeg(bytes, i, '')
+          put(i.file.name, bytes, new Date(i.file.lastModified))
+        }
+      }
+      setZipBusy('Packing the ZIP…')
+      const blob = await out.generateAsync({ type: 'blob', compression: 'STORE' })
+      downloadBlob(`BAPPI-AdobeStock-${stamp}.zip`, blob)
+      track(TOOL, 'complete', exportRows.length)
+      say([`ZIP ready: ${exportRows.length} item${exportRows.length === 1 ? '' : 's'}`,
+        made ? `${made} Adobe image${made === 1 ? '' : 's'} made` : '',
+        aitSkipped ? `${aitSkipped} template file had no room for metadata inside` : '',
+        jpgFailed ? `${jpgFailed} JPG could not be written` : ''].filter(Boolean).join(' · '))
+    } catch { say('The ZIP could not be built. Try fewer folders at a time.') }
+    finally { setZipBusy('') }
+  }
+
+  // Adobe Stock's rules for each item. bad = Adobe refuses it, warn = should be fixed, info = handled at export.
+  type Check = { level: 'bad' | 'warn' | 'info'; text: string }
+  const checksOf = (i: Item): Check[] => {
+    const out: Check[] = []
+    const b = i.bundle
+    if (b) {
+      if (!b.ait) out.push({ level: 'warn', text: 'No template file (.ait, .psdt or .indt) in this folder' })
+      else if (!ADOBE.formats.test(b.ait)) out.push({ level: 'bad', text: `Adobe Stock only accepts .ait, .psdt or .indt. Save ${baseName(b.ait)} as a template` })
+      if (b.fileMb && b.fileMb > ADOBE.maxFileMb) out.push({ level: 'bad', text: `Template file is ${Math.round(b.fileMb)} MB; the limit is ${ADOBE.maxFileMb} MB` })
+      if (b.ait && !b.comment) out.push({ level: 'warn', text: 'Size and page count not found: type them in Comments' })
+      for (const kind of ['thumbnail', 'preview'] as const) {
+        const d = kind === 'thumbnail' ? b.thumb : b.prev, r = ADOBE[kind]
+        const want = kind === 'thumbnail' ? `${ADOBE.thumbnail.w} x ${ADOBE.thumbnail.h} px` : `${ADOBE.preview.w} px wide, ${ADOBE.preview.minH}–${ADOBE.preview.maxH} px tall`
+        if (sizeOk(d, kind)) continue
+        const problem = d ? `${r.name} is ${d[0]} x ${d[1]} px` : `${r.name} is missing`
+        out.push(makeImages ? { level: 'info', text: `${problem}: a ${want} one is made in the download` } : { level: 'warn', text: `${problem} (Adobe asks for ${want}, exact name)` })
+      }
     }
-  };
+    if (i.status === 'done') {
+      if (!i.title.trim()) out.push({ level: 'bad', text: 'Title is empty' })
+      else if (i.title.length > ADOBE.titleMax) out.push({ level: 'bad', text: `Title is over ${ADOBE.titleMax} characters` })
+      else if (i.title.length > ADOBE.titleIdeal) out.push({ level: 'warn', text: `Title is ${i.title.length} characters; Adobe advises under ${ADOBE.titleIdeal}` })
+      const brand = findBrand(i.title) ?? i.keywords.map(k => findBrand(k)).find(Boolean)
+      if (brand) out.push({ level: 'bad', text: `Brand name “${brand}” is not allowed` })
+      if (i.keywords.length < 10) out.push({ level: 'warn', text: `Only ${i.keywords.length} keywords; add more relevant ones (up to ${MAX_KW})` })
+    }
+    return out
+  }
+  const needsWork = (i: Item) => i.status === 'failed' || checksOf(i).some(c => c.level !== 'info')
 
-  const loadHistory = () => {
-    setTab("history");
-    if (!history)
-      fetch("/api/tools/adobe-metadata/history")
-        .then((r) => r.json())
-        .then((d) => setHistory(d.items ?? []))
-        .catch(() => setHistory([]));
-  };
-  const deleteSaved = async (id: number | "all") => {
-    if (id === "all" && !window.confirm("Delete all of your saved metadata?"))
-      return;
-    await fetch(`/api/tools/adobe-metadata/history?id=${id}`, {
-      method: "DELETE",
-    });
-    setHistory((h) =>
-      id === "all" ? [] : (h ?? []).filter((x) => x.id !== id),
-    );
-    say("Deleted");
-  };
+  // ---- Manual work: write metadata yourself, save it, and edit many items at once.
+  const writeManually = (item: Item) => update(item.id, { status: 'done', manual: true, selected: true, error: undefined, title: item.title, keywords: item.keywords })
+  const saveToHistory = async (item: Item) => {
+    const res = await fetch('/api/tools/adobe-metadata/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: nameOf(item), imageHash: item.hash, title: item.title, keywords: item.keywords, category: item.category ?? null, templateType: item.templateType }) })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) { say(body.error ?? 'That didn’t save'); return }
+    say(body.updated ? 'Updated in My history' : 'Saved to My history'); setHistory(null)
+  }
+  const targetsOf = () => { const sel = items.filter(i => i.status === 'done' && i.selected); return sel.length ? sel : items.filter(i => i.status === 'done') }
+  const applyBulk = (kind: 'add' | 'remove' | 'replace') => {
+    const ids = new Set(targetsOf().map(i => i.id))
+    const add = wordList(bulk.add), remove = wordList(bulk.remove), from = bulk.find.trim().toLowerCase(), to = bulk.replace.trim().toLowerCase()
+    if ((kind === 'add' && !add.length) || (kind === 'remove' && !remove.length) || (kind === 'replace' && !from)) return
+    setItems(c => c.map(i => {
+      if (!ids.has(i.id)) return i
+      let k = i.keywords
+      const ai = k.includes(AI_TAGS[1])
+      if (kind === 'add') k = addKeywords(k, add, MAX_KW).keywords
+      if (kind === 'remove') k = k.filter(w => !remove.includes(w))
+      if (kind === 'replace') k = k.flatMap(w => w !== from ? [w] : ai && AI_TAGS.includes(to) ? [] : cleanKeywords([to], false, 99))
+      const title = kind === 'replace' && from ? i.title.replace(new RegExp(`\\b${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), m => to && m[0] === m[0].toUpperCase() ? to[0].toUpperCase() + to.slice(1) : to).replace(/\s+/g, ' ').trim() : i.title
+      return { ...i, keywords: uniqueKeywords(k).slice(0, MAX_KW), title }
+    }))
+    say(`${ids.size} ✓`)
+  }
+  const saveEdit = async () => {
+    if (!editing) return
+    const keywords = tidyKeywords(editing.keywords.split(/[,\n;]+/))
+    const res = await fetch('/api/tools/adobe-metadata/history', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: editing.id, title: editing.title, keywords, category: editing.category }) })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) { say(body.error ?? 'That didn’t save'); return }
+    setHistory(h => (h ?? []).map(x => x.id === editing.id ? { ...x, title: editing.title.trim(), keywords, category: editing.category } : x)); setEditing(null); say('Saved')
+  }
+  // Two designs in one batch with the same title, or nearly the same keywords, look like duplicates to
+  // Adobe Stock reviewers: point them out.
+  const dupOf = (item: Item) => {
+    if (item.status !== 'done') return null
+    for (const o of items) {
+      if (o.id === item.id || o.status !== 'done') continue
+      const name = o.bundle?.folder ?? o.file.name
+      if (item.title && o.title.trim().toLowerCase() === item.title.trim().toLowerCase()) return `${t('dupTitle')} ${name}`
+      if (item.keywords.length >= 10 && overlap(item.keywords, o.keywords) >= 0.85) return `${t('dupKw')} ${name}`
+    }
+    return null
+  }
 
-  const c = {
-    total: items.length,
-    done: ready.length,
-    working: items.filter((i) => i.status === "processing").length,
-    waiting: items.filter((i) => i.status === "pending").length,
-    failed: items.filter((i) => i.status === "failed").length,
-  };
-  const pct = c.total ? Math.round(((c.done + c.failed) / c.total) * 100) : 0;
+  const loadHistory = () => { setTab('history'); if (!history) fetch('/api/tools/adobe-metadata/history').then(r => r.json()).then(d => setHistory(d.items ?? [])).catch(() => setHistory([])) }
+  const deleteSaved = async (id: number | 'all') => {
+    if (id === 'all' && !window.confirm('Delete all of your saved metadata?')) return
+    await fetch(`/api/tools/adobe-metadata/history?id=${id}`, { method: 'DELETE' })
+    setHistory(h => id === 'all' ? [] : (h ?? []).filter(x => x.id !== id)); say('Deleted')
+  }
 
-  return (
-    <main className="home">
-      <div className="home-wrap tool-page md">
-        <section className="head">
-          <div>
-            <p className="crumb">Stock Contributor Tools</p>
-            <h1>
-              <Tags size={26} aria-hidden="true" /> Adobe Stock Template
-              Metadata Generator
-            </h1>
-            <p>
-              Upload previews of your own design templates. AI looks at each
-              design and writes an Adobe Stock title and up to 49 keywords, most
-              important first.
-            </p>
-          </div>
-          <div className="tl-seg md-tabs">
-            <button
-              className={tab === "work" ? "on" : ""}
-              onClick={() => setTab("work")}
-            >
-              <Sparkles size={14} /> Workspace
-            </button>
-            <button
-              className={tab === "history" ? "on" : ""}
-              onClick={loadHistory}
-            >
-              <History size={14} /> My history
-            </button>
-          </div>
-        </section>
+  const c = { total: items.length, done: ready.length, working: items.filter(i => i.status === 'processing').length, waiting: items.filter(i => i.status === 'pending').length, failed: items.filter(i => i.status === 'failed').length }
+  const pct = c.total ? Math.round(((c.done + c.failed) / c.total) * 100) : 0
 
-        {config && !config.configured && (
-          <div className="alert md-alert" role="alert">
-            <AlertTriangle size={17} aria-hidden="true" />
-            <div>
-              <strong>AI isn't set up yet</strong>
-              <p>
-                {config.isAdmin
-                  ? "Add an API key for Claude, OpenAI or Gemini to start generating."
-                  : "Ask the admin to connect an AI provider. You can add images now."}
-              </p>
+  const step = !items.length ? 1 : ready.length && !running && !(c.waiting + c.failed) ? 3 : 2
+  const q = query.trim().toLowerCase()
+  const shown = (history ?? []).filter(h => !q || h.title.toLowerCase().includes(q) || h.filename.toLowerCase().includes(q) || h.keywords.some(k => k.includes(q)) || h.templateType.toLowerCase().includes(q))
+  const attention = items.filter(needsWork).length
+  const waitingAll = items.filter(i => i.status !== 'done').length
+  const visible = items.filter(i => filter === 'all' ? true : filter === 'attention' ? needsWork(i) : filter === 'ready' ? i.status === 'done' : i.status !== 'done')
+  const presetNames = Object.keys(presets)
+  const toggleKw = (id: string) => setOpenKw(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next })
+  const pickers = <>
+    <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,.zip,application/zip,.ait,.ai,.indt,.indd,.psdt,.psd,.psb" multiple hidden onChange={e => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
+    <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: '', directory: '' }} onChange={e => { if (e.target.files?.length) addFolderInput(e.target.files); e.target.value = '' }} />
+  </>
+  const dropZone = (big: boolean) => <div className={`md2-drop${big ? ' big' : ''}${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); void addDropped(e.dataTransfer) }}>
+    <span className="md2-drop-icon"><UploadCloud size={big ? 26 : 20} aria-hidden="true" /></span>
+    <strong>{big ? 'Drop your template folders or ZIPs here' : 'Drop folders or ZIPs'}</strong>
+    <em title={`Any layout works: one folder per template, folders inside folders, ZIPs inside a ZIP, or loose template files with their previews. Up to ${config?.maxBatch ?? 200} items.`}>Any layout works · ZIPs inside ZIPs too</em>
+    <span className="md2-drop-btns">
+      <button type="button" className="md2-btn" onClick={() => folderInput.current?.click()}><FolderOpen size={14} /> Choose folder</button>
+      <button type="button" className="md2-btn" onClick={() => input.current?.click()}><FileImage size={14} /> Choose files or ZIP</button>
+    </span>
+  </div>
+  const sw = (on: boolean, set: (v: boolean) => void, label: string, hint?: string, sub = false) =>
+    <label className={`md2-switch${sub ? ' sub' : ''}`}><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} /><i aria-hidden="true" /><span>{label}{hint && <small>{hint}</small>}</span></label>
+
+  return <main className="home">
+    <div className="home-wrap tool-page md md2">
+      <header className="md2-head">
+        <div>
+          <p className="crumb">Stock Contributor Tools</p>
+          <h1><Tags size={24} aria-hidden="true" /> Adobe Stock Metadata</h1>
+          <p>Titles, keywords and Adobe Stock checks for your design templates, written straight into your files.</p>
+        </div>
+        <div className="md2-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'work'} className={tab === 'work' ? 'on' : ''} onClick={() => setTab('work')}><Sparkles size={14} /> Workspace</button>
+          <button role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'on' : ''} onClick={loadHistory}><History size={14} /> My history</button>
+        </div>
+      </header>
+
+      {config && !config.configured && <div className="alert md-alert" role="alert"><AlertTriangle size={17} aria-hidden="true" /><div><strong>AI isn’t set up yet</strong><p>{config.isAdmin ? 'Add an API key for Claude, OpenAI or Gemini to start generating.' : 'Ask the admin to connect an AI provider. You can add templates now and write metadata by hand.'}</p></div>{config.isAdmin && <Link className="btn primary sm" href="/admin/ai"><Settings2 size={14} /> AI settings</Link>}</div>}
+
+      {tab === 'history' ? <section className="md2-card md2-history">
+        <div className="md2-hbar"><span className="md2-count">{history ? `${q ? `${shown.length} of ` : ''}${history.length} saved` : 'Loading…'}</span>
+          <div className="md-hsearch"><Search size={14} aria-hidden="true" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search')} aria-label={t('search')} /></div>
+          {!!history?.length && <button className="md2-btn danger" onClick={() => deleteSaved('all')}><Trash2 size={14} /> {t('delAll')}</button>}</div>
+        {!history ? <p className="none"><Loader2 className="spin" size={16} /> Loading…</p> : !history.length ? <p className="none">Nothing saved yet. Generated metadata appears here.</p>
+          : !shown.length ? <p className="none">Nothing matches “{query}”.</p>
+          : <div className="md-hlist">{shown.map(h => <article key={h.id} className="md-hitem">
+            <div className="md-hmeta"><strong title={h.filename}>{h.filename}</strong><span>{new Date(h.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })}</span></div>
+            <div className="md-htags">{h.templateType && <span className="lp-tag">{h.templateType}</span>}{h.category && <span className="lp-tag">{h.category}. {categoryName(h.category)}</span>}</div>
+            {editing?.id === h.id ? <div className="md-hedit">
+              <input value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value.slice(0, 200) })} aria-label="Title" />
+              <textarea value={editing.keywords} onChange={e => setEditing({ ...editing, keywords: e.target.value })} rows={4} aria-label="Keywords" />
+              <div className="adm-actions"><button className="tl-copy primary" onClick={saveEdit}><Save size={13} /> {t('saveBtn')}</button><button className="tl-copy" onClick={() => setEditing(null)}>{t('cancel')}</button></div>
+            </div> : <>
+              <p className="md-htitle">{h.title}</p>
+              <p className="md-hkw">{h.keywords.join(', ')}</p>
+              <div className="adm-actions"><button className="tl-copy" onClick={() => copy(h.title, 'Title')}><Copy size={13} /> Title</button><button className="tl-copy" onClick={() => copy(h.keywords.join(', '), 'Keywords')}><Copy size={13} /> Keywords</button><button className="tl-copy" onClick={() => setEditing({ id: h.id, title: h.title, keywords: h.keywords.join(', '), category: h.category })}><Pencil size={13} /> {t('edit')}</button><button className="tl-copy" onClick={() => deleteSaved(h.id)}><Trash2 size={13} /> {t('del')}</button></div>
+            </>}
+          </article>)}</div>}
+      </section> : <div className={`md2-grid${items.length ? '' : ' empty'}`}>
+        {pickers}
+        <aside className="md2-side">
+          {items.length > 0 && <section className="md2-card">{dropZone(false)}</section>}
+
+          <section className="md2-card">
+            <h2><SlidersHorizontal size={15} aria-hidden="true" /> Settings</h2>
+            <label className="md2-field"><span>Note for the AI <small>optional</small></span><input type="text" value={hint} onChange={e => setHint(e.target.value)} maxLength={300} placeholder="e.g. real estate agency" title={t('noteHint')} /></label>
+            <label className="md2-field"><span>Never use these words</span><input type="text" value={avoid} onChange={e => setAvoid(e.target.value)} maxLength={600} placeholder="free, cheap, vintage" title={t('avoidHint')} /></label>
+            <div className="md2-switches">
+              {sw(aiMade, setAiMade, 'Made with generative AI', 'Adds the tags Adobe requires')}
+              {aiMade && sw(aiLast, setAiLast, 'Put AI tags last', undefined, true)}
+              {sw(reuse, setReuse, 'Reuse earlier results', 'Same design, no new AI call')}
+              {sw(makeImages, setMakeImages, 'Make Thumbnail & Preview', 'Adobe sizes, from your preview image')}
             </div>
-            {config.isAdmin && (
-              <Link className="btn primary sm" href="/admin/ai">
-                <Settings2 size={14} /> AI settings
-              </Link>
-            )}
-          </div>
-        )}
-
-        {tab === "history" ? (
-          <section className="team md-history">
-            <div className="team-bar">
-              <span className="adm-count">
-                {history ? `${history.length} saved` : "Loading…"}
-              </span>
-              {!!history?.length && (
-                <button
-                  className="btn ghost sm danger"
-                  onClick={() => deleteSaved("all")}
-                >
-                  <Trash2 size={14} /> Delete all
-                </button>
-              )}
+            <div className="md2-presets">
+              <span>Presets</span>
+              <div className="md-presets">{presetNames.length ? presetNames.map(n => <span key={n} className="md-preset"><button onClick={() => applyPreset(n)}>{n}</button><button className="md-chip-x" onClick={() => deletePreset(n)} aria-label={`Delete ${n}`}><X size={12} /></button></span>) : <em>None yet</em>}</div>
+              <div className="md2-inline"><input value={presetName} onChange={e => setPresetName(e.target.value.slice(0, 40))} onKeyDown={e => { if (e.key === 'Enter') savePreset() }} placeholder="Name these settings" aria-label="Preset name" /><button className="md2-btn" onClick={savePreset} disabled={!presetName.trim()}><Save size={13} /> Save</button></div>
             </div>
-            {!history ? (
-              <p className="none">
-                <Loader2 className="spin" size={16} /> Loading…
-              </p>
-            ) : !history.length ? (
-              <p className="none">
-                Nothing saved yet. Generated metadata appears here.
-              </p>
-            ) : (
-              <div className="md-hlist">
-                {history.map((h) => (
-                  <article key={h.id} className="md-hitem">
-                    <div className="md-hmeta">
-                      <strong title={h.filename}>{h.filename}</strong>
-                      <span>
-                        {new Date(h.createdAt).toLocaleString("en-GB", {
-                          day: "numeric",
-                          month: "short",
-                          hour: "numeric",
-                          minute: "2-digit",
-                          hour12: true,
-                        })}
-                        {h.templateType ? ` · ${h.templateType}` : ""}
-                      </span>
-                    </div>
-                    <p className="md-htitle">{h.title}</p>
-                    <p className="md-hkw">{h.keywords.join(", ")}</p>
-                    <div className="adm-actions">
-                      <button
-                        className="tl-copy"
-                        onClick={() => copy(h.title, "Title")}
-                      >
-                        <Copy size={13} /> Title
-                      </button>
-                      <button
-                        className="tl-copy"
-                        onClick={() => copy(h.keywords.join(", "), "Keywords")}
-                      >
-                        <Copy size={13} /> Keywords
-                      </button>
-                      <button
-                        className="tl-copy"
-                        onClick={() => deleteSaved(h.id)}
-                      >
-                        <Trash2 size={13} /> Delete
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
           </section>
-        ) : (
-          <div className="tl-layout">
-            <aside className="adm-box tl-controls">
-              <h2>Settings</h2>
-              <label className="tl-row">
-                <span>Note for the AI (optional)</span>
-                <input
-                  type="text"
-                  value={hint}
-                  onChange={(e) => setHint(e.target.value)}
-                  maxLength={300}
-                  placeholder="e.g. real estate agency, editable PSD"
-                />
-                <em>Used only if it matches what's in the image.</em>
-              </label>
-              <label className="tl-check">
-                <input
-                  type="checkbox"
-                  checked={aiMade}
-                  onChange={(e) => setAiMade(e.target.checked)}
-                />{" "}
-                These designs were made with generative AI
-              </label>
-              <p className="adm-hint">
-                When this is on, "ai" and "generative ai" are added as the first
-                two tags. Off by default, so no AI keywords are added.
-              </p>
-              <div className="md-rules">
-                <p>
-                  <Check size={13} /> One title, ideally under 70 characters
-                </p>
-                <p>
-                  <Check size={13} /> Up to 49 keywords
-                </p>
-                <p>
-                  <Check size={13} /> First 10 are the most important
-                </p>
-                <p>
-                  <Check size={13} /> Brand and company names are removed
-                </p>
-                {aiMade && (
-                  <p>
-                    <Check size={13} /> "ai" and "generative ai" added as the
-                    first tags
-                  </p>
-                )}
+
+          <section className="md2-card md2-rulecard">
+            <h2><ShieldCheck size={15} aria-hidden="true" /> Adobe Stock package</h2>
+            <ul className="md2-rules">
+              <li><b>Template</b><span>.ait, .psdt or .indt · max {ADOBE.maxFileMb} MB</span></li>
+              <li><b>{ADOBE.thumbnail.name}</b><span>{ADOBE.thumbnail.w} x {ADOBE.thumbnail.h} px</span></li>
+              <li><b>{ADOBE.preview.name}</b><span>{ADOBE.preview.w} px wide · {ADOBE.preview.minH}–{ADOBE.preview.maxH} px tall</span></li>
+              <li><b>Title</b><span>under {ADOBE.titleIdeal} characters, no brands</span></li>
+              <li><b>Keywords</b><span>up to {MAX_KW}, one word each</span></li>
+            </ul>
+            <p>JPGs get Tags, a 5-star rating and Comments (size and pages). The template file is renamed to its title.</p>
+          </section>
+        </aside>
+
+        <section className="md2-main">
+          {!items.length ? <div className="md2-start">
+            {dropZone(true)}
+            <ol className="md2-steps">
+              <li><b>1</b><span><strong>Add</strong>Folders or ZIPs with your template files and preview images</span></li>
+              <li><b>2</b><span><strong>Generate</strong>AI writes the title and up to {MAX_KW} keywords; size and pages are read from the file</span></li>
+              <li><b>3</b><span><strong>Download</strong>One ZIP with all your files, metadata written in</span></li>
+            </ol>
+          </div> : <>
+            <div className="md2-bar">
+              <div className="md2-progress">
+                <p>{running ? <><Loader2 className="spin" size={14} /> Generating {c.done + c.failed} of {c.total}</> : step === 3 ? <><CheckCircle2 size={14} className="ok" /> All {c.done} ready to download</> : <>{c.total} template{c.total === 1 ? '' : 's'} · {c.done} ready{c.failed ? ` · ${c.failed} failed` : ''}</>}
+                  {config?.usedToday !== undefined && <span className="md2-used" title={config.isAdmin ? 'Everyone, today (Bangladesh time)' : 'You, today'}><Gauge size={13} /> {config.usedToday} AI today</span>}</p>
+                <div className="md2-track"><i style={{ width: `${pct}%` }} /></div>
               </div>
-            </aside>
-
-            <div className="tl-main">
-              <div
-                className={`drop${dragging ? " over" : ""}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragging(false);
-                  add(e.dataTransfer.files);
-                }}
-                onClick={() => input.current?.click()}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ")
-                    input.current?.click();
-                }}
-              >
-                <UploadCloud size={30} aria-hidden="true" />
-                <strong>Drop your templates here, or click to choose</strong>
-                <span>
-                  <b>ZIP of template folders</b>
-                  <b>.ait</b>
-                  <b>.indt</b>
-                  <b>.psdt</b>
-                  <b>JPG</b>
-                  <b>PNG</b>
-                  <b>WebP</b>
-                </span>
-                <em>
-                  One folder per template (template file + Preview1.jpg +
-                  Thumbnail.jpg), or single preview images up to{" "}
-                  {config?.maxUploadMb ?? 20} MB. Up to{" "}
-                  {config?.maxBatch ?? 200} items.
-                </em>
-                <input
-                  ref={input}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,.zip,application/zip"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    if (e.target.files) add(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-              </div>
-
-              {items.length > 0 && (
-                <>
-                  <section className="md-bar">
-                    <div className="md-bar-left">
-                      <label className="tl-check">
-                        <input
-                          type="checkbox"
-                          checked={
-                            ready.length > 0 && ready.every((i) => i.selected)
-                          }
-                          onChange={(e) =>
-                            setItems((cur) =>
-                              cur.map((i) =>
-                                i.status === "done"
-                                  ? { ...i, selected: e.target.checked }
-                                  : i,
-                              ),
-                            )
-                          }
-                        />{" "}
-                        Select all ready
-                      </label>
-                      <span className="adm-count">
-                        {c.total} images · <b className="ok">{c.done} ready</b>
-                        {c.working ? ` · ${c.working} working` : ""}
-                        {c.waiting ? ` · ${c.waiting} waiting` : ""}
-                        {c.failed ? (
-                          <>
-                            {" "}
-                            · <b className="bad">{c.failed} failed</b>
-                          </>
-                        ) : (
-                          ""
-                        )}
-                      </span>
-                    </div>
-                    <div className="adm-actions">
-                      {running ? (
-                        <button
-                          className="btn ghost"
-                          onClick={() => {
-                            stop.current = true;
-                          }}
-                        >
-                          <X size={15} /> Stop
-                        </button>
-                      ) : (
-                        <button
-                          className="btn primary"
-                          disabled={
-                            !config?.configured || !(c.waiting + c.failed)
-                          }
-                          onClick={() => run()}
-                        >
-                          <Sparkles size={15} /> Generate{" "}
-                          {c.waiting + c.failed
-                            ? ` ${c.waiting + c.failed}`
-                            : ""}
-                        </button>
-                      )}
-                      {c.failed > 0 && !running && (
-                        <button
-                          className="btn ghost"
-                          onClick={() =>
-                            run(
-                              items
-                                .filter((i) => i.status === "failed")
-                                .map((i) => i.id),
-                            )
-                          }
-                        >
-                          <RotateCcw size={15} /> Retry failed
-                        </button>
-                      )}
-                      {items.some((i) => i.bundle) && (
-                        <button
-                          className="btn primary"
-                          disabled={!bundles.length || !!zipBusy || running}
-                          onClick={exportZip}
-                        >
-                          {zipBusy && !running ? (
-                            <Loader2 className="spin" size={15} />
-                          ) : (
-                            <FolderArchive size={15} />
-                          )}{" "}
-                          Download ZIP
-                        </button>
-                      )}
-                      <button
-                        className="btn ghost"
-                        disabled={!ready.length}
-                        onClick={exportCsv}
-                      >
-                        <Download size={15} /> CSV
-                      </button>
-                      <button
-                        className="btn ghost"
-                        disabled={!ready.length}
-                        onClick={exportJson}
-                      >
-                        JSON
-                      </button>
-                      <button
-                        className="btn ghost"
-                        disabled={!ready.length}
-                        onClick={exportTxt}
-                      >
-                        TXT
-                      </button>
-                      <button
-                        className="btn ghost"
-                        disabled={running}
-                        onClick={clear}
-                      >
-                        <Trash2 size={15} /> Clear
-                      </button>
-                    </div>
-                  </section>
-                  {running && (
-                    <div className="bw-track md-track">
-                      <span style={{ width: `${pct}%` }} />
-                    </div>
-                  )}
-                  {zipBusy && (
-                    <p className="adm-hint md-exporthint">
-                      <Loader2 className="spin" size={13} /> {zipBusy}
-                    </p>
-                  )}
-                  {ready.length > 0 && (
-                    <p className="adm-hint md-exporthint">
-                      Exports{" "}
-                      {chosen.length
-                        ? `the ${chosen.length} selected`
-                        : "all ${ready.length} ready"}{" "}
-                      image${exportRows.length === 1 ? "" : "s"}. CSV columns:
-                      Filename, Title, Keywords.
-                    </p>
-                  )}
-
-                  <div className="md-list">
-                    {items.map((item) => (
-                      <article
-                        key={item.id}
-                        className={`md-item ${item.status}`}
-                      >
-                        <div className="md-left">
-                          {item.status === "done" && (
-                            <input
-                              type="checkbox"
-                              className="md-select"
-                              checked={item.selected}
-                              onChange={(e) =>
-                                update(item.id, { selected: e.target.checked })
-                              }
-                              aria-label={`Select ${item.file.name} for export`}
-                            />
-                          )}
-                          <img src={item.thumb} alt="" />
-                          {item.bundle ? (
-                            <>
-                              <strong title={item.bundle.folder}>
-                                <FolderArchive size={13} /> {item.bundle.folder}
-                              </strong>
-                              <span className="md-files">
-                                {item.bundle.ait ? aitName(item) : null}
-                                {item.bundle.images
-                                  .map((p) => baseName(p))
-                                  .filter(Boolean)
-                                  .join(", ")}
-                              </span>
-                            </>
-                          ) : (
-                            <strong title={item.file.name}>
-                              {item.file.name}
-                            </strong>
-                          )}
-                          {item.templateType && (
-                            <span className="lp-tag">{item.templateType}</span>
-                          )}
-                          <span className={`bw-state ${item.status}`}>
-                            {item.status === "processing" ? (
-                              <>
-                                <Loader2 className="spin" size={14} /> Looking
-                                at the design…
-                              </>
-                            ) : item.status === "done" ? (
-                              <>
-                                <CheckCircle2 size={14} /> Ready
-                              </>
-                            ) : item.status === "failed" ? (
-                              <>
-                                <XCircle size={14} /> Failed
-                              </>
-                            ) : (
-                              "Waiting"
-                            )}
-                          </span>
-                          {!running && item.status !== "processing" && (
-                            <button
-                              className="tl-copy"
-                              onClick={() => remove(item.id)}
-                            >
-                              <X size={13} /> Remove
-                            </button>
-                          )}
-                        </div>
-                        <div className="md-right">
-                          {item.error && (
-                            <p className="md-error">{item.error}</p>
-                          )}
-                          {item.status === "pending" && !item.error && (
-                            <p className="adm-hint">Waiting to be generated.</p>
-                          )}
-                          {item.status === "processing" && (
-                            <div className="md-skel">
-                              <span className="skel" />
-                              <span className="skel" />
-                              <span className="skel" />
-                            </div>
-                          )}
-                          {(item.status === "done" ||
-                            (item.status === "failed" && item.title)) && (
-                            <>
-                              <div className="md-field-head">
-                                <span>Title</span>
-                                <em
-                                  className={
-                                    item.title.length > 70 ||
-                                    findBrand(item.title)
-                                      ? "warn"
-                                      : ""
-                                  }
-                                >
-                                  {findBrand(item.title)
-                                    ? `Remove "${findBrand(item.title)}": brand names are not allowed`
-                                    : `${item.title.length} characters${item.title.length > 70 ? " · over 70" : ""}`}
-                                </em>
-                              </div>
-                              <div className="md-title">
-                                <input
-                                  value={item.title}
-                                  onChange={(e) =>
-                                    update(item.id, {
-                                      title: e.target.value.slice(0, 200),
-                                    })
-                                  }
-                                  aria-label="Title"
-                                />
-                                <button
-                                  className="tl-copy"
-                                  onClick={() => copy(item.title, "Title")}
-                                >
-                                  <Copy size={13} /> Copy
-                                </button>
-                                <button
-                                  className="tl-copy"
-                                  disabled={!!item.busy || !config?.configured}
-                                  onClick={() => regenerate(item, "title")}
-                                >
-                                  {item.busy === "title" ? (
-                                    <Loader2 className="spin" size={13} />
-                                  ) : (
-                                    <RefreshCw size={13} />
-                                  )}{" "}
-                                  New title
-                                </button>
-                              </div>
-                              <div className="md-field-head">
-                                <span>Keywords</span>
-                                <em
-                                  className={
-                                    item.keywords.length > MAX_KW ? "warn" : ""
-                                  }
-                                >
-                                  {item.keywords.length} / {MAX_KW} · first 10
-                                  are highlighted
-                                </em>
-                              </div>
-                              <KeywordEditor
-                                keywords={item.keywords}
-                                onChange={(k) =>
-                                  update(item.id, {
-                                    keywords: k.slice(0, MAX_KW),
-                                  })
-                                }
-                              />
-                              {item.bundle?.written && (
-                                <p className="md-written">
-                                  <Check size={13} /> {item.bundle.written}
-                                </p>
-                              )}
-                              {item.bundle?.ait && (
-                                <p className="adm-hint">
-                                  The template file will be saved as{" "}
-                                  <b>{aitName(item)}</b>. Preview and thumbnail
-                                  keep their names.
-                                </p>
-                              )}
-                              {item.bundle && (
-                                <>
-                                  <div className="md-field-head">
-                                    <span>Comments</span>
-                                    <em>
-                                      {item.bundle.ait
-                                        ? "Size and pages read from the template file"
-                                        : "No template file (.ait, .indt or .psdt) in this folder"}
-                                    </em>
-                                  </div>
-                                  <div className="md-title">
-                                    <input
-                                      value={item.bundle.comment}
-                                      onChange={(e) =>
-                                        update(item.id, {
-                                          bundle: {
-                                            ...item.bundle!,
-                                            comment: e.target.value.slice(
-                                              0,
-                                              200,
-                                            ),
-                                          },
-                                        })
-                                      }
-                                      placeholder="e.g. 1080 x 1080 px, 12 Pages"
-                                      aria-label="Comments"
-                                    />
-                                  </div>
-                                </>
-                              )}
-                              <div className="adm-actions md-actions">
-                                <button
-                                  className="tl-copy"
-                                  onClick={() =>
-                                    copy(item.keywords.join(", "), "Keywords")
-                                  }
-                                >
-                                  <Copy size={13} /> Copy keywords
-                                </button>
-                                <button
-                                  className="tl-copy"
-                                  onClick={() =>
-                                    copy(
-                                      `${item.title}\n${item.keywords.join(", ")}`,
-                                      "Title and keywords",
-                                    )
-                                  }
-                                >
-                                  <Copy size={13} /> Copy both
-                                </button>
-                                <button
-                                  className="tl-copy"
-                                  disabled={!!item.busy || !config?.configured}
-                                  onClick={() => regenerate(item, "keywords")}
-                                >
-                                  {item.busy === "keywords" ? (
-                                    <Loader2 className="spin" size={13} />
-                                  ) : (
-                                    <RefreshCw size={13} />
-                                  )}{" "}
-                                  New keywords
-                                </button>
-                                <button
-                                  className="tl-copy"
-                                  disabled={!!item.busy || !config?.configured}
-                                  onClick={() => regenerate(item, "all")}
-                                >
-                                  {item.busy === "all" ? (
-                                    <Loader2 className="spin" size={13} />
-                                  ) : (
-                                    <Sparkles size={13} />
-                                  )}{" "}
-                                  Regenerate all
-                                </button>
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </article>
-                    ))}
+              <div className="md2-actions">
+                {running ? <button className="btn ghost" onClick={() => { stop.current = true }}><X size={15} /> Stop</button>
+                  : c.waiting + c.failed > 0 && <button className="btn primary" disabled={!config?.configured} onClick={() => run()}><Sparkles size={15} /> Generate {c.waiting + c.failed}</button>}
+                {c.failed > 0 && !running && <button className="btn ghost" onClick={() => run(items.filter(i => i.status === 'failed').map(i => i.id))}><RotateCcw size={15} /> Retry failed</button>}
+                {ready.length > 0 && <button className={`btn ${step === 3 ? 'primary' : 'ghost'}`} disabled={!exportRows.length || !!zipBusy || running} onClick={exportZip} title="One ZIP with all your files, metadata written in">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <FolderArchive size={15} />} Download ZIP</button>}
+                <details className="md-menu md2-menu">
+                  <summary className={`btn ghost${!ready.length ? ' disabled' : ''}`} onClick={e => { if (!ready.length) e.preventDefault() }} title="More downloads"><Download size={15} /> <ChevronDown size={14} /></summary>
+                  <div onClick={e => (e.currentTarget.parentElement as HTMLDetailsElement).open = false}>
+                    <button onClick={exportCsv}><b>Adobe Stock CSV</b><span>Filename, Title, Keywords, Category</span></button>
+                    <button onClick={exportJson}><b>JSON</b><span>Everything, with comments</span></button>
+                    <button onClick={exportTxt}><b>TXT</b><span>Easy to read and copy</span></button>
                   </div>
-                </>
-              )}
+                </details>
+                <button className="btn ghost" disabled={running} onClick={clear} title="Remove everything" aria-label="Remove everything"><Trash2 size={15} /></button>
+              </div>
             </div>
-          </div>
-        )}
-        {toast && (
-          <div className="md-toast" role="status">
-            <Check size={15} /> {toast}
-          </div>
-        )}
-      </div>
-    </main>
-  );
+            {zipBusy && <p className="md2-busy"><Loader2 className="spin" size={13} /> {zipBusy}</p>}
+
+            <div className="md2-filters">
+              <div className="md2-seg" role="tablist" aria-label="Show">
+                {([['all', 'All', items.length], ['attention', 'Needs attention', attention], ['ready', 'Ready', ready.length], ['waiting', 'Not generated', waitingAll]] as const).map(([k, label, n]) =>
+                  <button key={k} role="tab" aria-selected={filter === k} className={`${filter === k ? 'on' : ''}${k === 'attention' && n ? ' warn' : ''}`} onClick={() => setFilter(k)}>{label} <em>{n}</em></button>)}
+              </div>
+              <div className="md2-filter-right">
+                <label className="tl-check"><input type="checkbox" checked={ready.length > 0 && ready.every(i => i.selected)} onChange={e => setItems(cur => cur.map(i => i.status === 'done' ? { ...i, selected: e.target.checked } : i))} disabled={!ready.length} /> Select all ready{ready.length > 0 && ` (${chosen.length || ready.length})`}</label>
+                <button className={`md2-btn${showBulk ? ' on' : ''}`} onClick={() => setShowBulk(v => !v)} disabled={!ready.length}><Wrench size={13} /> Edit many</button>
+              </div>
+            </div>
+            {showBulk && ready.length > 0 && <section className="md-bulk md2-bulk">
+              <div><span>{t('addKw')}</span><div className="md2-inline"><input value={bulk.add} onChange={e => setBulk({ ...bulk, add: e.target.value })} placeholder="editable, template" /><button className="md2-btn" onClick={() => applyBulk('add')}><Plus size={13} /> Apply</button></div></div>
+              <div><span>{t('removeKw')}</span><div className="md2-inline"><input value={bulk.remove} onChange={e => setBulk({ ...bulk, remove: e.target.value })} placeholder="modern" /><button className="md2-btn" onClick={() => applyBulk('remove')}><X size={13} /> Apply</button></div></div>
+              <div><span>Find → replace with</span><div className="md2-inline"><input value={bulk.find} onChange={e => setBulk({ ...bulk, find: e.target.value })} placeholder="flyer" /><input value={bulk.replace} onChange={e => setBulk({ ...bulk, replace: e.target.value })} placeholder="leaflet" /><button className="md2-btn" onClick={() => applyBulk('replace')}><Replace size={13} /> Apply</button></div></div>
+            </section>}
+
+            <div className="md2-list">
+              {!visible.length && <p className="md2-none">Nothing here. {filter === 'attention' ? 'Every template meets the Adobe Stock rules.' : ''}</p>}
+              {visible.map(item => {
+                const dup = dupOf(item), checks = checksOf(item), issues = checks.filter(x => x.level !== 'info'), open = openKw.has(item.id)
+                const b = item.bundle, ext = b?.ait ? b.ait.split('.').pop()!.toUpperCase() : ''
+                return <article key={item.id} className={`md2-item ${item.status}${item.selected && item.status === 'done' ? ' sel' : ''}`}>
+                  <div className="md2-thumb">
+                    <img src={item.thumb} alt="" />
+                    {item.status === 'done' && <input type="checkbox" className="md2-select" checked={item.selected} onChange={e => update(item.id, { selected: e.target.checked })} aria-label={`Select ${b?.folder ?? item.file.name} for download`} />}
+                    <span className={`md2-status ${item.status}`}>{item.status === 'processing' ? <><Loader2 className="spin" size={12} /> Working</> : item.status === 'done' ? <><CheckCircle2 size={12} /> Ready</> : item.status === 'failed' ? <><XCircle size={12} /> Failed</> : 'Waiting'}</span>
+                  </div>
+                  <div className="md2-body">
+                    <div className="md2-top">
+                      <div className="md2-name">
+                        <strong title={b ? [b.ait ? aitName(item) : null, ...b.images.map(p => baseName(p))].filter(Boolean).join('\n') : item.file.name}>{b ? <FolderArchive size={14} aria-hidden="true" /> : <FileImage size={14} aria-hidden="true" />} {b?.folder ?? item.file.name}</strong>
+                        {ext && <span className={`md2-pill${ADOBE.formats.test(b!.ait!) ? '' : ' bad'}`}>{ext}</span>}
+                        {item.templateType && <span className="md2-pill soft">{item.templateType}</span>}
+                        {item.status === 'done' && (item.manual ? <span className="md2-pill soft"><Pencil size={11} /> By hand</span> : item.reused ? <span className="md2-pill soft"><History size={11} /> {item.reused === 'server' ? 'From history' : 'Restored'}</span> : null)}
+                      </div>
+                      <div className="md2-tools">
+                        {item.status === 'done' && <>
+                          <button className="md2-icon" disabled={!!item.busy || !config?.configured} onClick={() => regenerate(item, 'all')} title="Regenerate title and keywords" aria-label="Regenerate title and keywords">{item.busy === 'all' ? <Loader2 className="spin" size={15} /> : <Sparkles size={15} />}</button>
+                          <button className="md2-icon" onClick={() => saveToHistory(item)} title="Save to My history" aria-label="Save to My history"><Save size={15} /></button>
+                        </>}
+                        {!running && item.status !== 'processing' && <button className="md2-icon" onClick={() => remove(item.id)} title="Remove" aria-label="Remove"><X size={15} /></button>}
+                      </div>
+                    </div>
+
+                    {item.error && <p className="md-error">{item.error}</p>}
+                    {item.note && <p className="md-note"><Loader2 className="spin" size={13} /> {item.note}</p>}
+                    {dup && <p className="md2-flag"><AlertTriangle size={13} /> {dup}</p>}
+
+                    {b && <div className="md2-facts">
+                      <label><span>Size & pages</span><input value={b.comment} onChange={e => update(item.id, { bundle: { ...b, comment: e.target.value.slice(0, 200) } })} placeholder="e.g. 1080 x 1920 px, 16 Pages" aria-label="Size and pages (Comments)" /></label>
+                      <em className={!b.comment ? 'warn' : ''}>{!b.ait ? 'No template file' : !b.comment ? 'Not found in the file, please type it' : b.comment === b.autoComment ? 'Read from the file' : 'Typed by you'}</em>
+                    </div>}
+
+                    {(item.status === 'pending' || item.status === 'failed') && !item.title && <div className="md2-wait"><Sparkles size={15} /> <span>Waiting for the AI</span><button className="md2-btn" onClick={() => writeManually(item)}><Pencil size={13} /> Write it myself</button></div>}
+                    {item.status === 'processing' && <div className="md-skel"><span className="skel" /><span className="skel" /></div>}
+
+                    {(item.status === 'done' || (item.status === 'failed' && item.title)) && <>
+                      <div className="md2-field-row">
+                        <div className="md2-label"><span>Title</span><em className={item.title.length > ADOBE.titleIdeal || findBrand(item.title) ? 'warn' : ''}>{findBrand(item.title) ? `Remove “${findBrand(item.title)}”` : `${item.title.length}/${ADOBE.titleIdeal}`}</em></div>
+                        <div className="md2-titlebox"><input value={item.title} onChange={e => update(item.id, { title: e.target.value.slice(0, 200) })} placeholder={item.manual ? 'Write a title' : ''} aria-label="Title" />
+                          <button className="md2-icon" onClick={() => copy(item.title, 'Title')} title="Copy title" aria-label="Copy title"><Copy size={14} /></button>
+                          <button className="md2-icon" disabled={!!item.busy || !config?.configured} onClick={() => regenerate(item, 'title')} title="New title" aria-label="New title">{item.busy === 'title' ? <Loader2 className="spin" size={14} /> : <RefreshCw size={14} />}</button>
+                        </div>
+                      </div>
+                      <div className="md2-field-row">
+                        <div className="md2-label"><span>Keywords</span><em>{item.keywords.length}/{MAX_KW}</em>
+                          <span className="md2-label-tools">
+                            <button className="md2-link" onClick={() => copy(item.keywords.join(', '), 'Keywords')}><Copy size={12} /> Copy</button>
+                            <button className="md2-link" disabled={!!item.busy || !config?.configured} onClick={() => regenerate(item, 'keywords')}>{item.busy === 'keywords' ? <Loader2 className="spin" size={12} /> : <RefreshCw size={12} />} New</button>
+                            <button className="md2-link strong" onClick={() => toggleKw(item.id)} aria-expanded={open}>{open ? 'Done' : <><Pencil size={12} /> Edit</>}</button>
+                          </span>
+                        </div>
+                        {open ? <KeywordEditor keywords={item.keywords} onChange={k => update(item.id, { keywords: k.slice(0, MAX_KW) })} />
+                          : <button className="md2-kwpreview" onClick={() => toggleKw(item.id)} title="Edit keywords">
+                            {item.keywords.length ? item.keywords.slice(0, 14).map((k, n) => <span key={k} className={n < 10 ? 'pri' : ''}>{k}</span>) : <em>No keywords yet: click to add</em>}
+                            {item.keywords.length > 14 && <em>+{item.keywords.length - 14} more</em>}
+                          </button>}
+                      </div>
+                    </>}
+
+                    {(item.status === 'done' || b) && (issues.length || checks.length
+                      ? <ul className="md2-checks">{checks.map((x, n) => <li key={n} className={x.level}>{x.level === 'info' ? <Wand2 size={12} aria-hidden="true" /> : <AlertTriangle size={12} aria-hidden="true" />} {x.text}</li>)}</ul>
+                      : item.status === 'done' && <p className="md2-ok"><ShieldCheck size={13} /> Meets the Adobe Stock rules</p>)}
+                    {b?.written && <p className="md-written"><Check size={13} /> {b.written}</p>}
+                  </div>
+                </article>
+              })}
+            </div>
+          </>}
+        </section>
+      </div>}
+      {toast && <div className="md-toast" role="status"><Check size={15} /> {toast}</div>}
+    </div>
+  </main>
 }
