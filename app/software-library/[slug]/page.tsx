@@ -22,8 +22,8 @@ import {
   type Card,
   type Cat,
 } from "@/components/SoftwareBits";
-import "../tools/tools.css";
-import "./software.css";
+import "../../tools/tools.css";
+import "../software.css";
 
 type Item = Card & {
   description: string;

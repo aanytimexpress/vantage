@@ -606,7 +606,7 @@ a.tool-card:hover {
 }
 
 /* ===== Full-width layout (v1.5) ===== */
-One gutter for every page: wide screens use ~95% of the width, small screens keep comfortable edges. */
+/* One gutter for every page: wide screens use ~95% of the width, small screens keep comfortable edges. */
 :root {
   --gutter: clamp(16px, 2.6vw, 56px);
 }

@@ -126,7 +126,7 @@ function parseReportDate(text: string): Date | null {
   ];
   const month = months.indexOf(name);
   const day = Number(match[2]);
-  const year = match[3] ? Number(match[3]) : new Date().getFullYear();
+  let year = match[3] ? Number(match[3]) : new Date().getFullYear();
   if (year < 100) year += 2000;
 
   const parsed = new Date(Date.UTC(year, month, day));
