@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, ArrowLeft, CheckCircle2, Copy, Database, Download, ExternalLink, Globe, Hash, KeyRound, LayoutDashboard, RefreshCw, Stethoscope, XCircle, Loader2, Pencil, Plus, Save, Search, Trash2, UserPlus, Users, UsersRound, X } from 'lucide-react'
+import { Activity, ArrowLeft, CheckCircle2, Copy, Database, Download, ExternalLink, Globe, Hash, KeyRound, LayoutDashboard, RefreshCw, Stethoscope, Table2, XCircle, Loader2, Pencil, Plus, Save, Search, Trash2, UserPlus, Users, UsersRound, X } from 'lucide-react'
 import AccountButton, { roleLabel } from '@/components/AccountButton'
 import { Face } from '@/components/LiveUsers'
 import TeamFace from '@/components/TeamFace'
 import TeamPhotosAdmin from '@/components/TeamPhotosAdmin'
+import DatabaseAdmin from '@/components/DatabaseAdmin'
 
 type Role = 'super_admin' | 'admin' | 'user'
 type User = { id: number; email: string; name: string; role: Role; status: 'active' | 'blocked'; createdAt: string; lastLoginAt: string | null; avatarUrl?: string | null; memberName?: string | null }
@@ -15,7 +16,7 @@ type Online = { id: number; name: string; role: string; avatarUrl: string | null
 type Scan = { channelId: string; year: number; month: number; savedAt: string; inspected: number; complete: boolean }
 type Member = { name: string; aliases: string[] }
 type Site = { siteName: string; tagline: string; announcement: { show: boolean; text: string }; developer: { show: boolean; name: string; role: string; bio: string; photoUrl: string; facebook?: string; youtube?: string }; footerText: string; allowSignup: boolean }
-type Tab = 'overview' | 'users' | 'team' | 'site' | 'channel' | 'scans' | 'activity'
+type Tab = 'overview' | 'users' | 'team' | 'site' | 'channel' | 'scans' | 'activity' | 'database'
 
 const months = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const when = (iso: string | null) => iso ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka' }).format(new Date(iso)) : 'Never'
@@ -59,7 +60,7 @@ export default function AdminPage() {
       if (d.user && d.user.role !== 'user') load(d.user.role === 'super_admin')
     }).catch(() => setMe(null))
     const fromHash = window.location.hash.slice(1) as Tab
-    if (['overview', 'users', 'team', 'site', 'channel', 'scans', 'activity'].includes(fromHash)) setTab(fromHash)
+    if (['overview', 'users', 'team', 'site', 'channel', 'scans', 'activity', 'database'].includes(fromHash)) setTab(fromHash)
   }, [load])
 
   const go = (next: Tab) => { setTab(next); setError(''); setDone(''); history.replaceState(null, '', `#${next}`) }
@@ -82,6 +83,7 @@ export default function AdminPage() {
     ['channel', 'Discord connection', <Hash key="i" size={16} />],
     ['scans', 'Saved scans', <Database key="i" size={16} />],
     ['activity', 'Activity log', <Activity key="i" size={16} />],
+    ...(isSuper ? [['database', 'Database', <Table2 key="i" size={16} />] as [Tab, string, React.ReactNode]] : []),
   ]
 
   return <Shell title={isSuper ? 'Super admin panel' : 'Admin panel'}>
@@ -100,6 +102,7 @@ export default function AdminPage() {
         {tab === 'channel' && <Discord isSuper={isSuper} onChange={() => load(isSuper)} />}
         {tab === 'scans' && <Scans scans={scans} busy={busy} act={act} />}
         {tab === 'activity' && <ActivityLog entries={activity} />}
+        {tab === 'database' && isSuper && <DatabaseAdmin />}
       </div>
     </div>
   </Shell>

@@ -1,0 +1,78 @@
+/* Super admin Database section: table list on the left, rows on the right */
+.dbx .head { margin-bottom: 20px; }
+.dbx .head .btn { text-decoration: none; }
+.dbx-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
+.dbx-side { position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow: auto; padding: 10px; border-radius: 10px; background: var(--bg-2); }
+.dbx-side h3 { display: flex; align-items: center; gap: 8px; margin: 14px 6px 6px; color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.dbx-side h3 span { color: var(--faint); }
+.dbx-side h3 .dbx-icon { margin-left: auto; }
+.dbx-side ul { margin: 0; padding: 0; list-style: none; }
+.dbx-side li button, .dbx-side-tools button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 13.5px; text-align: left; }
+.dbx-side li button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+.dbx-side li button em { color: var(--faint); font-size: 12px; font-style: normal; font-variant-numeric: tabular-nums; }
+.dbx-side li button:hover, .dbx-side-tools button:hover { background: var(--hover); }
+.dbx-side li button.on, .dbx-side-tools button.on { background: var(--blurple-soft); color: var(--head); }
+.dbx-side-tools { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.dbx-side-tools button { font-weight: 600; }
+.dbx-icon { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.dbx-icon:hover { background: var(--hover); color: var(--head); }
+
+.dbx-main { min-width: 0; }
+.dbx-empty { display: grid; place-items: center; gap: 10px; min-height: 320px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); text-align: center; }
+.dbx-panel { padding: 16px; border-radius: 10px; background: var(--bg-2); }
+.dbx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.dbx-bar h2 { display: flex; align-items: center; gap: 8px; margin: 0 auto 0 0; color: var(--head); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 17px; }
+.dbx-bar h2 span { color: var(--faint); font-family: var(--font-body); font-size: 13px; font-weight: 500; }
+.dbx-search { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 6px; background: var(--bg-deep); color: var(--muted); }
+.dbx-search input { width: 220px; border: 0; outline: 0; background: none; color: var(--text); font-size: 14px; }
+.dbx-search button { display: grid; border: 0; background: none; color: var(--muted); }
+.dbx-cols { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.dbx-cols span { padding: 2px 8px; border-radius: 4px; background: var(--bg-deep); color: var(--text); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; }
+.dbx-cols span b { color: var(--yellow); font-weight: 600; }
+.dbx-cols em { margin-left: 5px; color: var(--faint); font-style: normal; }
+.dbx-muted { display: flex; align-items: center; gap: 6px; margin: 8px 0; color: var(--muted); font-size: 13px; }
+
+.dbx-grid-wrap { overflow: auto; max-height: 68vh; border: 1px solid var(--line); border-radius: 8px; }
+.dbx-grid { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+.dbx-grid th { position: sticky; top: 0; z-index: 1; padding: 0; background: var(--bg-3); text-align: left; white-space: nowrap; }
+.dbx-grid th button, .dbx-hist th { display: flex; align-items: center; gap: 4px; width: 100%; padding: 8px 10px; border: 0; background: none; color: var(--head); font: inherit; font-weight: 700; }
+.dbx-hist th { display: table-cell; }
+.dbx-grid td { max-width: 320px; padding: 7px 10px; overflow: hidden; border-top: 1px solid var(--line); color: var(--text); text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+.dbx-grid td.cut { color: var(--muted); }
+.dbx-grid tbody tr:hover td { background: var(--hover); }
+.dbx-grid tr.undone td { opacity: .5; }
+.dbx-null { color: var(--faint); font-style: italic; }
+.dbx-act { position: sticky; left: 0; width: 66px; background: var(--bg-2); }
+.dbx-grid th.dbx-act { z-index: 2; background: var(--bg-3); }
+.dbx-act button { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 5px; background: none; color: var(--muted); }
+.dbx-act button:hover { background: var(--blurple-soft); color: var(--head); }
+.dbx-act button.del:hover { background: rgba(242, 63, 67, .18); color: var(--red); }
+.dbx-op { padding: 1px 6px; border-radius: 4px; background: var(--bg-deep); }
+.dbx-op.delete { color: var(--red); }
+.dbx-op.insert { color: var(--green); }
+.dbx-op.update { color: var(--yellow); }
+.dbx-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+
+.dbx-sql { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-deep); color: var(--head); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13.5px; line-height: 1.5; resize: vertical; }
+.dbx-sql-bar { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+
+.dbx-modal { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, .6); }
+.dbx-sheet { display: flex; flex-direction: column; width: min(720px, 100%); max-height: calc(100vh - 40px); border-radius: 12px; background: var(--bg); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+.dbx-sheet header, .dbx-sheet footer { display: flex; align-items: center; gap: 10px; padding: 14px 18px; }
+.dbx-sheet header { border-bottom: 1px solid var(--line); }
+.dbx-sheet header h3 { margin: 0 auto 0 0; color: var(--head); font-size: 17px; }
+.dbx-sheet footer { justify-content: flex-end; border-top: 1px solid var(--line); }
+.dbx-sheet > .dbx-muted { margin: 12px 18px 0; }
+.dbx-fields { display: grid; gap: 12px; padding: 16px 18px; overflow: auto; }
+.dbx-field { display: grid; gap: 5px; }
+.dbx-field > span { display: flex; align-items: center; gap: 8px; color: var(--head); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; font-weight: 600; }
+.dbx-field > span em { color: var(--faint); font-weight: 400; font-style: normal; }
+.dbx-nullbox { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-weight: 400; }
+.dbx-field input, .dbx-field textarea, .dbx-field select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-deep); color: var(--text); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
+.dbx-field textarea { resize: vertical; }
+
+@media (max-width: 900px) {
+  .dbx-layout { grid-template-columns: 1fr; }
+  .dbx-side { position: static; max-height: 260px; }
+  .dbx-search input { width: 140px; }
+}
