@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 // Anyone can look around (home page and the tools list). Using any tool, team hours,
 // your profile or the admin panel needs a signed-in account. Pages send people to /login
 // (and back afterwards); APIs answer 401.
-const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/software-library', '/api/software']
+const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/software-library', '/api/software', '/portfolio']
 // The Software Library can be browsed without an account. /api/downloads checks sign-in itself,
 // so a signed-out visitor is sent to the login page (and back) instead of getting a JSON error.
 const OPEN_PREFIX = ['/login', '/api/auth/', '/api/cron/', '/software-library/', '/api/software/', '/api/downloads/']
