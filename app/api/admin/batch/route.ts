@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { readBody, str } from '@/lib/auth-route'
 import { decideBatch, grantBatch, listBatchRequests, removeBatch } from '@/lib/batch-access'
 import { logActivity } from '@/lib/extras'
+import { notify } from '@/lib/notifications'
 import { currentUser, isAdmin } from '@/lib/session'
 import { findUserByEmail, findUserById, normalizeEmail } from '@/lib/users'
 
@@ -27,6 +28,9 @@ export async function PATCH(request: Request) {
     if (!(await decideBatch(userId, status, me.name))) return NextResponse.json({ error: 'That request is gone.' }, { status: 404 })
     const user = await findUserById(userId)
     await logActivity(me, status === 'approved' ? 'Gave Batch access' : 'Turned down Batch access', user ? `${user.name} (${user.email})` : String(userId))
+    await notify(status === 'approved'
+      ? { audience: 'user', userId, kind: 'batch_decision', title: 'You can now use Batch', body: 'Your request was approved. Open Batch to make Adobe Stock template CSVs.', link: '/batch', data: { status }, createdBy: me.id }
+      : { audience: 'user', userId, kind: 'batch_decision', title: 'Your Batch request was not approved', body: 'You can send a new request from the Batch page.', link: '/batch', data: { status }, createdBy: me.id })
     return NextResponse.json({ ok: true })
   } catch (error) { return oops(error) }
 }
@@ -41,6 +45,7 @@ export async function POST(request: Request) {
     if (!user) return NextResponse.json({ error: 'No account with this email. They need to sign up on the site first.' }, { status: 404 })
     await grantBatch(user, me.name)
     await logActivity(me, 'Gave Batch access', `${user.name} (${user.email})`)
+    await notify({ audience: 'user', userId: user.id, kind: 'batch_decision', title: 'You can now use Batch', body: 'Open Batch to make Adobe Stock template CSVs.', link: '/batch', data: { status: 'approved' }, createdBy: me.id })
     return NextResponse.json({ ok: true })
   } catch (error) { return oops(error) }
 }

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Clock3, FileCode2, Images, Layers, LayoutGrid, Menu, Package, Puzzle, Search, Tags, X } from 'lucide-react'
 import AccountButton from './AccountButton'
+import NotificationBell from './Notifications'
 import ToolIcon from './ToolIcon'
 import { useTools } from './useTools'
 
@@ -63,7 +64,7 @@ export default function GlobalNav() {
         <Link href="/work-hours" className={`gnav-all${path?.startsWith('/work-hours') ? ' on' : ''}`}>Team hours</Link>
         <Link href="/portfolio" className={`gnav-all${path?.startsWith('/portfolio') ? ' on' : ''}`}>Portfolio</Link>
       </nav>
-      <div className="gnav-right"><button className="gnav-search" onClick={() => window.dispatchEvent(new Event('open-palette'))} aria-label="Search tools (Ctrl+K)"><Search size={15} aria-hidden="true" /><span>Search</span><kbd>Ctrl K</kbd></button><AccountButton /></div>
+      <div className="gnav-right"><button className="gnav-search" onClick={() => window.dispatchEvent(new Event('open-palette'))} aria-label="Search tools (Ctrl+K)"><Search size={15} aria-hidden="true" /><span>Search</span><kbd>Ctrl K</kbd></button><NotificationBell /><AccountButton /></div>
     </div>
     {drawer && <div className="gnav-drawer">
       <Link href="/tools" className="gnav-all"><LayoutGrid size={15} aria-hidden="true" /> All tools</Link>

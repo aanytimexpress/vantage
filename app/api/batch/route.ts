@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { readBody, str } from '@/lib/auth-route'
 import { batchAccessFor, requestBatchAccess } from '@/lib/batch-access'
 import { logActivity } from '@/lib/extras'
+import { notify } from '@/lib/notifications'
 import { currentUser } from '@/lib/session'
 import { isValidEmail, normalizeEmail } from '@/lib/users'
 
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
     if (access === 'admin' || access === 'approved') return NextResponse.json({ access })
     await requestBatchAccess(me.id, name, email)
     await logActivity(me, 'Asked for Batch access', `${name} (${email})`).catch(() => {})
+    await notify({ audience: 'admins', kind: 'batch_request', title: `${name} asked for Batch access`, body: email, link: '/admin#batch', data: { userId: me.id }, createdBy: me.id })
     return NextResponse.json({ access: 'pending' })
   } catch (error) {
     console.error('Batch access request failed', error)
