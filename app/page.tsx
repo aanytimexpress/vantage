@@ -8,6 +8,7 @@ import '@/app/software-library/software.css'
 import ToolIcon from '@/components/ToolIcon'
 import { useTools } from '@/components/useTools'
 import VisitCounter from '@/components/VisitCounter'
+import NewYearGreeting, { NewYearPill } from '@/components/NewYear'
 import './home.css'
 
 type Site = { developer: { show: boolean; name: string; role: string; bio: string; photoUrl: string; facebook?: string; youtube?: string }; footerText: string; announcement: { show: boolean; text: string } }
@@ -49,7 +50,9 @@ export default function Home() {
   return <main className="home lp">
     {site?.announcement.show && site.announcement.text && !hidden && <div className="announce lp-announce" role="status"><span>{site.announcement.text}</span><button onClick={dismiss} aria-label="Hide this message"><X size={14} /></button></div>}
 
+    <NewYearGreeting />
     <section className="lp-hero">
+      <NewYearPill />
       <h1>Design tools that <span>just work</span></h1>
       <p className="lp-lead">Free image, design and Adobe Stock tools, right in your browser.</p>
       <div className="hero-cta">

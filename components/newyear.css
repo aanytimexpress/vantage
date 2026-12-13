@@ -1,0 +1,39 @@
+/* New Year 2027 greeting (components/NewYear.tsx). Always dark, whatever the site theme. */
+.ny { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; overflow: hidden; cursor: pointer;
+  background: radial-gradient(1200px 700px at 50% 35%, rgba(70, 52, 160, .55), transparent 60%), radial-gradient(900px 600px at 15% 90%, rgba(255, 107, 154, .22), transparent 60%), rgba(6, 6, 18, .88);
+  backdrop-filter: blur(6px); animation: ny-in .5s ease both; }
+.ny.ny-out { animation: ny-fade .65s ease forwards; }
+.ny-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ny-glow { position: absolute; left: 50%; top: 50%; width: min(720px, 120vw); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(255, 209, 102, .18), rgba(124, 140, 255, .18), rgba(255, 107, 154, .18), rgba(74, 222, 128, .14), rgba(255, 209, 102, .18));
+  filter: blur(60px); animation: ny-spin 9s linear infinite; pointer-events: none; }
+.ny-card { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; color: #fff; pointer-events: none; }
+.ny-kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 14px; border-radius: 99px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+  color: #ffe7a3; font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; animation: ny-rise .6s .1s cubic-bezier(.2, .8, .2, 1) both; }
+.ny-year { display: flex; gap: .02em; margin: 0; font-family: var(--font-display), system-ui, sans-serif; font-size: clamp(96px, 22vw, 240px); font-weight: 800; line-height: .95; letter-spacing: -.02em; }
+.ny-year span { display: inline-block; background: linear-gradient(180deg, #fff6d5 0%, #ffd166 38%, #ff8fb1 72%, #8f9bff 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 6px 30px rgba(255, 196, 92, .45)); animation: ny-pop .8s cubic-bezier(.2, 1.4, .3, 1) both, ny-float 3.2s 1.2s ease-in-out infinite; }
+.ny-year span:nth-child(2) { animation-duration: .8s, 3.6s; }
+.ny-year span:nth-child(3) { animation-duration: .8s, 3s; }
+.ny-year span:nth-child(4) { animation-duration: .8s, 3.4s; }
+.ny-name { margin: 6px 0 0; font-family: var(--font-display), system-ui, sans-serif; font-size: clamp(22px, 4vw, 36px); font-weight: 700; animation: ny-rise .7s .85s cubic-bezier(.2, .8, .2, 1) both; }
+.ny-name b { background: linear-gradient(90deg, #ffd166, #ff8fb1, #8f9bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ny-sub { margin: 0; max-width: 520px; color: rgba(255, 255, 255, .78); font-size: clamp(15px, 2vw, 18px); line-height: 1.5; animation: ny-rise .7s 1.05s cubic-bezier(.2, .8, .2, 1) both; }
+.ny-hint { margin-top: 18px; color: rgba(255, 255, 255, .45); font-size: 12px; letter-spacing: .04em; animation: ny-rise .6s 1.6s ease both; }
+.ny-x { position: absolute; top: 18px; right: 18px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .1); color: #fff; cursor: pointer; }
+.ny-x:hover { background: rgba(255, 255, 255, .2); }
+.ny-pill { display: inline-flex; align-items: center; gap: 8px; margin: 0 auto 18px; padding: 7px 14px; border: 0; border-radius: 99px; cursor: pointer;
+  background: linear-gradient(90deg, rgba(255, 209, 102, .18), rgba(255, 107, 154, .18), rgba(124, 140, 255, .18)); box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .35);
+  color: var(--head); font-size: 13px; font-weight: 700; background-size: 200% 100%; animation: ny-shine 4s linear infinite; }
+.ny-pill svg { color: #f59e0b; }
+.ny-pill:hover { box-shadow: inset 0 0 0 1px rgba(255, 209, 102, .7); }
+@keyframes ny-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes ny-fade { to { opacity: 0; visibility: hidden } }
+@keyframes ny-rise { from { opacity: 0; transform: translateY(18px) } to { opacity: 1; transform: none } }
+@keyframes ny-pop { 0% { opacity: 0; transform: translateY(60px) scale(.4) rotate(-8deg) } 60% { opacity: 1 } 100% { opacity: 1; transform: none } }
+@keyframes ny-float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+@keyframes ny-spin { to { transform: translate(-50%, -50%) rotate(360deg) } }
+@keyframes ny-shine { to { background-position: -200% 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .ny, .ny-kicker, .ny-year span, .ny-name, .ny-sub, .ny-hint, .ny-glow, .ny-pill { animation-duration: .01s !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; }
+}
