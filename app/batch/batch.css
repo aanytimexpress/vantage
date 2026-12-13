@@ -18,6 +18,5 @@
 .batch-form { display: grid; gap: 14px; }
 .batch-form .btn { justify-self: start; }
 .batch-error { margin: 0; color: var(--red); font-size: 14px; }
-.batch-tool { position: relative; height: calc(100dvh - 62px); }
-.batch-tool iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+.batch-tool { min-height: calc(100dvh - 62px); }
 @media (max-width: 600px) { .batch-card { padding: 22px 18px; } .batch-page { padding-top: 24px; } }

@@ -1,4 +1,3 @@
-import { neon } from '@neondatabase/serverless'
 import { NextResponse, type NextRequest } from 'next/server'
 
 // Anyone can look around (home page and the tools list). Using any tool, team hours,
@@ -20,39 +19,18 @@ const b64urlToBytes = (value: string) => {
 }
 
 // Same check as lib/session.ts (HMAC-SHA256 over the payload, not expired), using Web Crypto.
-// Gives the account id, or 0 when there is no valid session.
-async function sessionUid(raw: string | undefined) {
+async function validSession(raw: string | undefined) {
   const secret = process.env.AUTH_SECRET
-  if (!raw || !secret) return 0
+  if (!raw || !secret) return false
   const [payload, signature] = raw.split('.')
   if (!payload || !signature) return false
   try {
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
     const ok = await crypto.subtle.verify('HMAC', key, b64urlToBytes(signature), new TextEncoder().encode(payload))
-    if (!ok) return 0
+    if (!ok) return false
     const { uid, exp } = JSON.parse(new TextDecoder().decode(b64urlToBytes(payload))) as { uid?: number; exp?: number }
-    return uid && typeof exp === 'number' && exp > Date.now() ? uid : 0
-  } catch { return 0 }
-}
-
-// The Batch tool (Adobe Stock Template CSV) is served from the bappi-template-csv project through a
-// rewrite in next.config.mjs. Only admins and accounts the super admin approved (lib/batch-access.ts)
-// may open it; everyone else is sent to /batch, where they can ask for access.
-const BATCH_TOOL = '/tools/adobe-stock-template-csv'
-async function mayUseBatch(uid: number) {
-  const url = process.env.DATABASE_URL
-  if (!url) return false
-  const db = neon(url)
-  try {
-    const rows = await db`SELECT u.role, u.status, b.status AS batch FROM app_users u LEFT JOIN batch_access b ON b.user_id = u.id WHERE u.id = ${uid}`
-    const row = rows[0]
-    return Boolean(row) && row.status === 'active' && (row.role === 'admin' || row.role === 'super_admin' || row.batch === 'approved')
-  } catch {
-    // batch_access does not exist until the first request; admins still get in.
-    const rows = await db`SELECT role, status FROM app_users WHERE id = ${uid}`.catch(() => [])
-    const row = rows[0]
-    return Boolean(row) && row.status === 'active' && (row.role === 'admin' || row.role === 'super_admin')
-  }
+    return Boolean(uid) && typeof exp === 'number' && exp > Date.now()
+  } catch { return false }
 }
 
 export async function proxy(request: NextRequest) {
@@ -60,13 +38,7 @@ export async function proxy(request: NextRequest) {
   if ((request.method === 'GET' || request.method === 'HEAD') && OPEN_GET.includes(pathname)) return NextResponse.next()
   if (OPEN_SELF_CHECKED.includes(pathname)) return NextResponse.next()
   if (OPEN_EXACT.includes(pathname) || OPEN_PREFIX.some(p => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return NextResponse.next()
-  const uid = await sessionUid(request.cookies.get('dx_session')?.value)
-  if (pathname === BATCH_TOOL || pathname.startsWith(`${BATCH_TOOL}/`)) {
-    if (uid && await mayUseBatch(uid)) return NextResponse.next()
-    if (pathname.startsWith(`${BATCH_TOOL}/registry`)) return NextResponse.json({ error: 'No access.' }, { status: 403 })
-    return NextResponse.redirect(new URL(uid ? '/batch' : '/login?next=%2Fbatch', request.url))
-  }
-  if (uid) return NextResponse.next()
+  if (await validSession(request.cookies.get('dx_session')?.value)) return NextResponse.next()
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
   const login = new URL('/login', request.url)
   if (pathname !== '/') login.searchParams.set('next', `${pathname}${search}`)
