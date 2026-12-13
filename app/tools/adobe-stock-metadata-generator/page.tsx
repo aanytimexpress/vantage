@@ -18,7 +18,7 @@ type Status = 'pending' | 'processing' | 'done' | 'failed'
 // fileMb, thumb and prev feed the Adobe Stock checks: template size, and the Thumbnail.jpg / Preview1.jpg sizes (null = missing).
 // dir: where Thumbnail.jpg / Preview1.jpg belong (the template's folder). autoComment: what was read from the file.
 type Bundle = { zipId: string; folder: string; dir: string; ait: string | null; images: string[]; comment: string; autoComment: string; written?: string; fileMb?: number; thumb?: [number, number] | null; prev?: [number, number] | null; thumbPath?: string; prevPath?: string }
-type Item = { id: string; file: File; thumb: string; image?: string; hash?: string; category?: number; reused?: 'server' | 'local'; manual?: boolean; status: Status; title: string; keywords: string[]; templateType: string; error?: string; note?: string; busy?: '' | 'all' | 'title' | 'keywords'; selected: boolean; bundle?: Bundle }
+type Item = { id: string; file: File; thumb: string; image?: string; hash?: string; category?: number; reused?: 'server' | 'local'; manual?: boolean; status: Status; title: string; keywords: string[]; templateType: string; error?: string; note?: string; busy?: '' | 'all' | 'title' | 'keywords'; selected: boolean; bundle?: Bundle; savedSig?: string }
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const dirOf = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 const IMG_EXT = /\.(jpe?g|png|webp)$/i
@@ -353,14 +353,15 @@ export default function AdobeMetadataGenerator() {
   const say = (text: string) => setToast(text)
   const copy = (text: string, what: string) => { navigator.clipboard?.writeText(text).then(() => say(`${what} copied`), () => say('Copy failed')) }
   // Keywords are made unique on every change, whatever produced them (AI, reuse, typing, bulk edit).
-  const update = (id: string, changes: Partial<Item>) => setItems(c => c.map(i => i.id === id ? { ...i, ...changes, ...(changes.keywords ? { keywords: uniqueKeywords(changes.keywords).slice(0, MAX_KW) } : {}) } : i))
+  // The ref is patched at once too, so a folder save that runs right after sees the new values.
+  const patchItems = (fn: (c: Item[]) => Item[]) => { itemsRef.current = fn(itemsRef.current); setItems(fn) }
+  const update = (id: string, changes: Partial<Item>) => patchItems(c => c.map(i => i.id === id ? { ...i, ...changes, ...(changes.keywords ? { keywords: uniqueKeywords(changes.keywords).slice(0, MAX_KW) } : {}) } : i))
 
   // Opens a ZIP of template folders. Each folder becomes one item: its preview is analysed by the AI, its
   // template file gives the page size and page count for Comments, and everything is written back on export.
   const zips = useRef(new Map<string, { zip: JSZip; name: string }>())
   // Folders opened for editing in place (Choose folder or a drop): the folder each came from, where Save into folder writes.
   const folders = useRef(new Map<string, Dir>())
-  const confirmed = useRef(new Set<string>())
   const [inPlaceOk, setInPlaceOk] = useState(false)
   useEffect(() => { setInPlaceOk(canEditInPlace()) }, [])
   const [zipBusy, setZipBusy] = useState('')
@@ -495,7 +496,11 @@ export default function AdobeMetadataGenerator() {
   const run = async (ids?: string[]) => {
     if (running) return
     const queue = itemsRef.current.filter(i => ids ? ids.includes(i.id) : i.status === 'pending' || i.status === 'failed').map(i => i.id)
-    if (!queue.length) return
+    const unsaved = itemsRef.current.filter(needsSave).map(i => i.id)
+    if (!queue.length && !unsaved.length) return
+    // Folders opened for editing in place: write access is asked for now, while the click still counts as the user's own action.
+    const canWrite = await askWrite(itemsRef.current.filter(i => queue.includes(i.id) || unsaved.includes(i.id)))
+    if (!queue.length) { await saveItems(unsaved); return }
     stop.current = false; setRunning(true)
     queue.forEach(id => update(id, { status: 'pending', error: undefined }))
     let next = 0, ok = 0, bad = 0
@@ -508,10 +513,13 @@ export default function AdobeMetadataGenerator() {
         try {
           const r = await call(item, 'all')
           ok++; update(id, { status: 'done', busy: '', title: r.title ?? '', keywords: tidyKeywords(r.keywords ?? []), templateType: r.templateType ?? '', category: r.category, reused: r.reused ? 'server' : undefined, manual: false })
+          if (canWrite) void saveItems([id])
         } catch (e) { bad++; update(id, { status: 'failed', busy: '', error: e instanceof Error ? e.message : 'Failed' }) }
       }
     }
     await Promise.all(Array.from({ length: Math.min(config?.concurrency ?? 3, queue.length) }, lane))
+    if (canWrite && unsaved.length) void saveItems(unsaved)
+    await saves.current
     setRunning(false)
     if (ok) track(TOOL, 'complete', ok)
     if (bad) track(TOOL, 'fail', bad)
@@ -525,6 +533,7 @@ export default function AdobeMetadataGenerator() {
       const r = await call(item, mode)
       update(item.id, { busy: '', status: 'done', reused: undefined, manual: false, ...(mode !== 'keywords' && r.title ? { title: r.title } : {}), ...(mode !== 'title' && r.keywords ? { keywords: tidyKeywords(r.keywords) } : {}), ...(r.templateType ? { templateType: r.templateType } : {}), ...(r.category ? { category: r.category } : {}) })
       say(mode === 'title' ? 'New title ready' : mode === 'keywords' ? 'New keywords ready' : 'New metadata ready')
+      void saveItems([item.id])
     } catch (e) { update(item.id, { busy: '', error: e instanceof Error ? e.message : 'Failed' }); say('That didn’t work') }
   }
   const remove = (id: string) => setItems(c => { const gone = c.find(i => i.id === id); if (gone) URL.revokeObjectURL(gone.thumb); return c.filter(i => i.id !== id) })
@@ -565,7 +574,9 @@ export default function AdobeMetadataGenerator() {
     for (const [n, entry] of entries.entries()) {
       setZipBusy(`${onDisk ? 'Saving' : 'Writing'} ${src.name}: ${n + 1} of ${entries.length}`)
       // A JPG not linked to a template still belongs to the template in its folder (or a parent folder).
-      const it = byPath.get(entry.name) ?? (/\.jpe?g$/i.test(entry.name) ? list.filter(i => !i.bundle!.dir || entry.name.startsWith(i.bundle!.dir + '/')).sort((a, b) => b.bundle!.dir.length - a.bundle!.dir.length)[0] : undefined)
+      // On disk it is matched against every template of the folder, so one being saved alone never takes another's JPGs.
+      const owner = byPath.get(entry.name) ?? (/\.jpe?g$/i.test(entry.name) ? (onDisk ? itemsRef.current.filter(i => i.bundle?.zipId === zipId) : list).filter(i => !i.bundle!.dir || entry.name.startsWith(i.bundle!.dir + '/')).sort((a, b) => b.bundle!.dir.length - a.bundle!.dir.length)[0] : undefined)
+      const it = owner && list.find(l => l.id === owner.id)
       if (onDisk && (!it || others.has(entry.name))) continue // the rest of the folder is left exactly as it is
       let bytes: Uint8Array = await entry.async('uint8array')
       let changed = false
@@ -605,7 +616,7 @@ export default function AdobeMetadataGenerator() {
         if (onDisk) change(it, kind === 'thumbnail' ? { thumbPath: saved, thumb: jpegSize(made) } : { prevPath: saved, prev: jpegSize(made) })
       }
     }
-    setItems(cur => cur.map(i => {
+    patchItems(cur => cur.map(i => {
       const c = changes.get(i.id)
       if (!c || !i.bundle) return i
       const added = [c.thumbPath, c.prevPath].filter((p): p is string => !!p && !i.bundle!.images.includes(p))
@@ -656,29 +667,33 @@ export default function AdobeMetadataGenerator() {
     finally { setZipBusy('') }
   }
 
-  // Save into folder: the same metadata as the ZIP, written straight into the files of each folder opened with
-  // Choose folder or dropped as a folder. Only the template file, its JPGs and new Thumbnail / Preview images are written;
-  // a renamed template replaces the old file. Nothing is downloaded.
-  const saveToFolders = async () => {
-    const byZip = groupBySource(inPlace)
-    if (!byZip.size) return
-    // Write access first, while the click still counts as the user's own action (the browser may ask again).
-    for (const zipId of byZip.keys()) {
-      const dir = folders.current.get(zipId)!
-      if (!await allowWrite(dir).catch(() => false)) { say(`No permission to change files in ${dir.name}`); return }
+  // Saving into a folder: the same metadata as the ZIP, written straight into the files of each folder opened
+  // with Choose folder or dropped as a folder. It happens on its own: each template is saved as soon as its
+  // metadata is ready (Generate, or a regenerate), and Generate also saves finished ones not saved yet, such as
+  // reused results or your edits. Only the template file, its JPGs and new Thumbnail / Preview images are
+  // written; a renamed template replaces the old file. Nothing is downloaded.
+  const sigOf = (i: Item) => JSON.stringify([i.title, uniqueKeywords(i.keywords).slice(0, MAX_KW), i.bundle?.comment ?? '', i.category ?? null])
+  const needsSave = (i: Item) => i.status === 'done' && i.selected && !!i.title.trim() && !!i.bundle && folders.current.has(i.bundle.zipId) && i.savedSig !== sigOf(i)
+  const askWrite = async (list: Item[]) => {
+    const ids = [...new Set(list.filter(i => i.bundle && folders.current.has(i.bundle.zipId)).map(i => i.bundle!.zipId))]
+    for (const id of ids) {
+      const dir = folders.current.get(id)!
+      if (!await allowWrite(dir).catch(() => false)) { say(`No permission to change files in ${dir.name}, so nothing is saved there`); return false }
     }
-    const fresh = [...byZip.keys()].filter(id => !confirmed.current.has(id))
-    if (fresh.length) {
-      const names = fresh.map(id => folders.current.get(id)!.name).join(', ')
-      if (!window.confirm(`Write the metadata into the original files in “${names}”?\n\nThe files are changed in place and template files are renamed to their titles. This can't be undone.`)) return
-      fresh.forEach(id => confirmed.current.add(id))
-    }
-    const stats: Stats = { aitSkipped: 0, jpgFailed: 0, made: 0, files: 0 }
-    let count = 0
-    try {
-      for (const [zipId, list] of byZip) {
+    return true
+  }
+  // Saves run one at a time, so two templates of the same folder never write at once.
+  const saves = useRef<Promise<void>>(Promise.resolve())
+  const saveItems = (ids: string[]) => {
+    saves.current = saves.current.then(async () => {
+      const list = itemsRef.current.filter(i => ids.includes(i.id) && needsSave(i)).map(i => ({ ...i, keywords: uniqueKeywords(i.keywords).slice(0, MAX_KW) }))
+      for (const [zipId, group] of groupBySource(list)) {
         const src = zips.current.get(zipId), root = folders.current.get(zipId)
         if (!src || !root) continue
+        // No prompt here: write access was given on the Generate click or by Choose folder.
+        const ask = (root as PermDir).queryPermission
+        if (ask && await ask.call(root, { mode: 'readwrite' }).catch(() => 'denied') !== 'granted') { say(`No permission to change files in ${root.name} yet. Press Generate to allow it.`); continue }
+        const stats: Stats = { aitSkipped: 0, jpgFailed: 0, made: 0, files: 0 }
         const emit: Emit = async ({ from, to, bytes, changed, template }) => {
           if (!changed) return from ?? to
           let path = to
@@ -698,14 +713,17 @@ export default function AdobeMetadataGenerator() {
           if (from && path !== from) { await removeFile(root, from); src.zip.remove(from) }
           return path
         }
-        await writeSource(src, list, emit, stats, true)
-        count += list.length
+        try {
+          await writeSource(src, group, emit, stats, true)
+          group.forEach(i => update(i.id, { savedSig: sigOf(i), error: undefined }))
+          const problems = summary(stats).filter(t => !/made$/.test(t))
+          if (problems.length) say(problems.join(' · '))
+        } catch (e) {
+          group.forEach(i => update(i.id, { error: `Not saved into your folder${e instanceof Error && e.message ? `: ${e.message}` : ''}` }))
+        } finally { setZipBusy('') }
       }
-      track(TOOL, 'complete', count)
-      say([`Saved into your folder: ${count} template${count === 1 ? '' : 's'}, ${stats.files} file${stats.files === 1 ? '' : 's'} updated`, ...summary(stats)].join(' · '))
-    } catch (e) {
-      say(`Saving stopped${e instanceof Error && e.message ? `: ${e.message}` : ''}. Files saved before this keep their new metadata.`)
-    } finally { setZipBusy('') }
+    })
+    return saves.current
   }
 
   // Adobe Stock's rules for each item. bad = Adobe refuses it, warn = should be fixed, info = handled at export.
@@ -794,6 +812,9 @@ export default function AdobeMetadataGenerator() {
   const c = { total: items.length, done: ready.length, working: items.filter(i => i.status === 'processing').length, waiting: items.filter(i => i.status === 'pending').length, failed: items.filter(i => i.status === 'failed').length }
   const pct = c.total ? Math.round(((c.done + c.failed) / c.total) * 100) : 0
 
+  const unsavedCount = items.filter(needsSave).length
+  // Generate does it all: the AI for templates not done yet, and saving into the folder for finished ones not saved yet.
+  const toRun = items.filter(i => i.status === 'pending' || i.status === 'failed' || needsSave(i)).length
   const step = !items.length ? 1 : ready.length && !running && !(c.waiting + c.failed) ? 3 : 2
   const q = query.trim().toLowerCase()
   const shown = (history ?? []).filter(h => !q || h.title.toLowerCase().includes(q) || h.filename.toLowerCase().includes(q) || h.keywords.some(k => k.includes(q)) || h.templateType.toLowerCase().includes(q))
@@ -812,7 +833,7 @@ export default function AdobeMetadataGenerator() {
     <span className="md2-drop-btns">
       <button type="button" className="md2-btn" onClick={() => void chooseFolder()}><FolderOpen size={14} /> Choose folder</button>
     </span>
-    <small className="md2-drop-note">{inPlaceOk ? 'Folders only. The metadata is saved straight into your files, no download.' : 'Folders only. Use Chrome or Edge on a computer to save straight into your files.'}</small>
+    <small className="md2-drop-note">{inPlaceOk ? 'Folders only. Press Generate and the metadata is saved straight into your files, no download.' : 'Folders only. Use Chrome or Edge on a computer to save straight into your files.'}</small>
   </div>
   const sw = (on: boolean, set: (v: boolean) => void, label: string, hint?: string, sub = false) =>
     <label className={`md2-switch${sub ? ' sub' : ''}`}><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} /><i aria-hidden="true" /><span>{label}{hint && <small>{hint}</small>}</span></label>
@@ -893,21 +914,20 @@ export default function AdobeMetadataGenerator() {
             <ol className="md2-steps">
               <li><b>1</b><span><strong>Add</strong>Folders with your template files and preview images</span></li>
               <li><b>2</b><span><strong>Generate</strong>AI writes the title and up to {MAX_KW} keywords; size and pages are read from the file</span></li>
-              <li><b>3</b><span><strong>{inPlaceOk ? 'Save or download' : 'Download'}</strong>{inPlaceOk ? 'Straight into your folder, or one ZIP with all your files' : 'One ZIP with all your files, metadata written in'}</span></li>
+              <li><b>3</b><span><strong>{inPlaceOk ? 'Saved' : 'Download'}</strong>{inPlaceOk ? 'Written straight into your files as each one is ready, no download' : 'One ZIP with all your files, metadata written in'}</span></li>
             </ol>
           </div> : <>
             <div className="md2-bar">
               <div className="md2-progress">
-                <p>{running ? <><Loader2 className="spin" size={14} /> Generating {c.done + c.failed} of {c.total}</> : step === 3 ? <><CheckCircle2 size={14} className="ok" /> All {c.done} ready to download</> : <>{c.total} template{c.total === 1 ? '' : 's'} · {c.done} ready{c.failed ? ` · ${c.failed} failed` : ''}</>}
+                <p>{running ? <><Loader2 className="spin" size={14} /> Generating {c.done + c.failed} of {c.total}</> : step === 3 ? <><CheckCircle2 size={14} className="ok" /> {inPlace.length ? (unsavedCount ? `All ${c.done} ready · ${unsavedCount} not saved into the folder yet` : `All ${c.done} saved in your folder`) : `All ${c.done} ready to download`}</> : <>{c.total} template{c.total === 1 ? '' : 's'} · {c.done} ready{c.failed ? ` · ${c.failed} failed` : ''}</>}
                   {config?.usedToday !== undefined && <span className="md2-used" title={config.isAdmin ? 'Everyone, today (Bangladesh time)' : 'You, today'}><Gauge size={13} /> {config.usedToday} AI today</span>}</p>
                 <div className="md2-track"><i style={{ width: `${pct}%` }} /></div>
               </div>
               <div className="md2-actions">
                 {running ? <button className="btn ghost" onClick={() => { stop.current = true }}><X size={15} /> Stop</button>
-                  : c.waiting + c.failed > 0 && <button className="btn primary" disabled={!config?.configured} onClick={() => run()}><Sparkles size={15} /> Generate {c.waiting + c.failed}</button>}
+                  : toRun > 0 && <button className="btn primary" disabled={!!zipBusy || (c.waiting + c.failed > 0 && !config?.configured)} onClick={() => void run()} title={items.some(i => i.bundle && folders.current.has(i.bundle.zipId)) ? 'Writes the metadata straight into your files as each one is ready' : undefined}><Sparkles size={15} /> Generate {toRun}</button>}
                 {c.failed > 0 && !running && <button className="btn ghost" onClick={() => run(items.filter(i => i.status === 'failed').map(i => i.id))}><RotateCcw size={15} /> Retry failed</button>}
-                {inPlace.length > 0 && <button className={`btn ${step === 3 ? 'primary' : 'ghost'}`} disabled={!!zipBusy || running} onClick={() => void saveToFolders()} title="Write the metadata straight into the original files in your folder. Nothing is downloaded.">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <HardDriveDownload size={15} />} Save into folder</button>}
-                {ready.length > 0 && <button className={`btn ${step === 3 && !inPlace.length ? 'primary' : 'ghost'}`} disabled={!exportRows.length || !!zipBusy || running} onClick={exportZip} title="One ZIP with all your files, metadata written in">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <FolderArchive size={15} />} Download ZIP</button>}
+                {ready.length > 0 && <button className={`btn ${step === 3 && !inPlace.length && !unsavedCount ? 'primary' : 'ghost'}`} disabled={!exportRows.length || !!zipBusy || running} onClick={exportZip} title="One ZIP with all your files, metadata written in">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <FolderArchive size={15} />} Download ZIP</button>}
                 <details className="md-menu md2-menu">
                   <summary className={`btn ghost${!ready.length ? ' disabled' : ''}`} onClick={e => { if (!ready.length) e.preventDefault() }} title="More downloads"><Download size={15} /> <ChevronDown size={14} /></summary>
                   <div onClick={e => (e.currentTarget.parentElement as HTMLDetailsElement).open = false}>
