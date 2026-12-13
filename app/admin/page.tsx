@@ -2,12 +2,13 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, ArrowLeft, CheckCircle2, Copy, Database, Download, ExternalLink, Globe, Hash, KeyRound, LayoutDashboard, RefreshCw, Stethoscope, Table2, XCircle, Loader2, Pencil, Plus, Save, Search, Trash2, UserPlus, Users, UsersRound, X } from 'lucide-react'
+import { Activity, ArrowLeft, CheckCircle2, Copy, Database, Download, ExternalLink, Globe, Hash, KeyRound, Layers, LayoutDashboard, RefreshCw, Stethoscope, Table2, XCircle, Loader2, Pencil, Plus, Save, Search, Trash2, UserPlus, Users, UsersRound, X } from 'lucide-react'
 import AccountButton, { roleLabel } from '@/components/AccountButton'
 import { Face } from '@/components/LiveUsers'
 import TeamFace from '@/components/TeamFace'
 import TeamPhotosAdmin from '@/components/TeamPhotosAdmin'
 import DatabaseAdmin from '@/components/DatabaseAdmin'
+import BatchAccessAdmin from '@/components/BatchAccessAdmin'
 
 type Role = 'super_admin' | 'admin' | 'user'
 type User = { id: number; email: string; name: string; role: Role; status: 'active' | 'blocked'; createdAt: string; lastLoginAt: string | null; avatarUrl?: string | null; memberName?: string | null }
@@ -16,7 +17,7 @@ type Online = { id: number; name: string; role: string; avatarUrl: string | null
 type Scan = { channelId: string; year: number; month: number; savedAt: string; inspected: number; complete: boolean }
 type Member = { name: string; aliases: string[] }
 type Site = { siteName: string; tagline: string; announcement: { show: boolean; text: string }; developer: { show: boolean; name: string; role: string; bio: string; photoUrl: string; facebook?: string; youtube?: string }; footerText: string; allowSignup: boolean }
-type Tab = 'overview' | 'users' | 'team' | 'site' | 'channel' | 'scans' | 'activity' | 'database'
+type Tab = 'overview' | 'users' | 'team' | 'site' | 'channel' | 'scans' | 'activity' | 'batch' | 'database'
 
 const months = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const when = (iso: string | null) => iso ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka' }).format(new Date(iso)) : 'Never'
@@ -60,7 +61,7 @@ export default function AdminPage() {
       if (d.user && d.user.role !== 'user') load(d.user.role === 'super_admin')
     }).catch(() => setMe(null))
     const fromHash = window.location.hash.slice(1) as Tab
-    if (['overview', 'users', 'team', 'site', 'channel', 'scans', 'activity', 'database'].includes(fromHash)) setTab(fromHash)
+    if (['overview', 'users', 'team', 'site', 'channel', 'scans', 'activity', 'batch', 'database'].includes(fromHash)) setTab(fromHash)
   }, [load])
 
   const go = (next: Tab) => { setTab(next); setError(''); setDone(''); history.replaceState(null, '', `#${next}`) }
@@ -78,6 +79,7 @@ export default function AdminPage() {
   const nav: [Tab, string, React.ReactNode][] = [
     ['overview', 'Overview', <LayoutDashboard key="i" size={16} />],
     ['users', 'Accounts', <Users key="i" size={16} />],
+    ['batch', 'Batch access', <Layers key="i" size={16} />],
     ['team', 'Team members', <UsersRound key="i" size={16} />],
     ...(isSuper ? [['site', 'Site content', <Globe key="i" size={16} />] as [Tab, string, React.ReactNode]] : []),
     ['channel', 'Discord connection', <Hash key="i" size={16} />],
@@ -102,6 +104,7 @@ export default function AdminPage() {
         {tab === 'channel' && <Discord isSuper={isSuper} onChange={() => load(isSuper)} />}
         {tab === 'scans' && <Scans scans={scans} busy={busy} act={act} />}
         {tab === 'activity' && <ActivityLog entries={activity} />}
+        {tab === 'batch' && <BatchAccessAdmin isSuper={isSuper} />}
         {tab === 'database' && isSuper && <DatabaseAdmin />}
       </div>
     </div>

@@ -1,0 +1,81 @@
+// Page size and page count straight from a template file. Same rules and output format as
+// bappi.online's Adobe Stock Metadata Generator (lib/stock-files.ts), so the size/pages text matches
+// what the generator writes into the preview's Comments: "4500 x 3000 px, 1 Page".
+
+export type ArtInfo = { width: number; height: number; unit: string; pages: number };
+
+const utf8 = new TextDecoder("utf-8");
+const latin1 = new TextDecoder("latin1");
+
+function xmpPackets(bytes: Uint8Array): string[] {
+  const text = latin1.decode(bytes);
+  const out: string[] = [];
+  let i = text.indexOf('<?xpacket begin="');
+  while (i !== -1) {
+    const e = text.indexOf('<?xpacket end="', i);
+    if (e === -1) break;
+    const close = text.indexOf(">", e);
+    if (close === -1) break;
+    out.push(utf8.decode(bytes.subarray(i, close + 1)));
+    i = text.indexOf('<?xpacket begin="', close);
+  }
+  return out;
+}
+
+function mainPacket(bytes: Uint8Array): string | null {
+  const all = xmpPackets(bytes);
+  return all.find((p) => /xmpTPg:NPages|illustrator/i.test(p)) ?? all.find((p) => /<x:xmpmeta/.test(p)) ?? null;
+}
+
+function readPsdHeader(b: Uint8Array): ArtInfo | null {
+  if (b.length < 26 || b[0] !== 0x38 || b[1] !== 0x42 || b[2] !== 0x50 || b[3] !== 0x53) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, 26);
+  const version = dv.getUint16(4);
+  if (version !== 1 && version !== 2) return null;
+  return { height: dv.getUint32(14), width: dv.getUint32(18), unit: "px", pages: 0 };
+}
+
+const UNITS: Record<string, string> = { pixels: "px", points: "px", picas: "px", millimeters: "mm", centimeters: "cm", inches: "in" };
+const round = (n: number) => String(Math.round(n * 100) / 100);
+
+export function readArtInfo(bytes: Uint8Array): ArtInfo | null {
+  const psd = readPsdHeader(bytes);
+  const p = mainPacket(bytes);
+  if (psd) {
+    const pages = Number(p?.match(/xmpTPg:NPages(?:>|=")\s*(\d+)/)?.[1] ?? 0);
+    return { ...psd, pages: pages || 1 };
+  }
+  if (p) {
+    const pages = Number(p.match(/xmpTPg:NPages(?:>|=")\s*(\d+)/)?.[1] ?? 0);
+    const box = p.match(/xmpTPg:MaxPageSize[\s\S]*?(?:<\/xmpTPg:MaxPageSize>|\/>)/)?.[0] ?? "";
+    const pick = (k: string) => box.match(new RegExp(`stDim:${k}(?:>|=")\\s*([^<"]+)`))?.[1]?.trim();
+    let w = Number(pick("w")), h = Number(pick("h"));
+    const unitName = (pick("unit") ?? "Pixels").toLowerCase();
+    if (unitName === "picas") { w *= 12; h *= 12; }
+    if (pages && w && h) return { width: w, height: h, unit: UNITS[unitName] ?? "px", pages };
+  }
+  const text = latin1.decode(bytes);
+  const pages = (text.match(/\/Type\s*\/Page(?![\s\w])/g) ?? []).length;
+  const mb = text.match(/\/(?:ArtBox|TrimBox|MediaBox)\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]/);
+  if (!pages || !mb) return null;
+  return { width: Number(mb[3]) - Number(mb[1]), height: Number(mb[4]) - Number(mb[2]), unit: "px", pages };
+}
+
+export const describeArt = (a: ArtInfo) => {
+  const n = (v: number) => (a.unit === "px" ? String(Math.round(v)) : round(v));
+  return `${n(a.width)} x ${n(a.height)} ${a.unit}, ${a.pages} ${a.pages === 1 ? "Page" : "Pages"}`;
+};
+
+/** Reads only what is needed: the first 8 MB, and the whole file only if that was not enough (max 600 MB). */
+export async function artInfoFromBlob(blob: Blob): Promise<string> {
+  try {
+    const head = new Uint8Array(await blob.slice(0, 8 * 1024 * 1024).arrayBuffer());
+    let info = readArtInfo(head);
+    if (!info && blob.size > head.length && blob.size <= 600 * 1024 * 1024) {
+      info = readArtInfo(new Uint8Array(await blob.arrayBuffer()));
+    }
+    return info ? describeArt(info) : "";
+  } catch {
+    return "";
+  }
+}

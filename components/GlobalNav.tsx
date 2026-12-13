@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Clock3, FileCode2, Images, LayoutGrid, Menu, Package, Puzzle, Search, Tags, X } from 'lucide-react'
+import { ChevronDown, Clock3, FileCode2, Images, Layers, LayoutGrid, Menu, Package, Puzzle, Search, Tags, X } from 'lucide-react'
 import AccountButton from './AccountButton'
 import ToolIcon from './ToolIcon'
 import { useTools } from './useTools'
@@ -44,7 +44,7 @@ export default function GlobalNav() {
     <div className="gnav-in">
       <button className="gnav-burger" onClick={() => setDrawer(d => !d)} aria-label={drawer ? 'Close menu' : 'Open menu'} aria-expanded={drawer}>{drawer ? <X size={20} /> : <Menu size={20} />}</button>
       <Link href="/" className="gnav-brand"><img src="/logo.svg" alt="" /><span><strong>BAPPI</strong></span></Link>
-      {/* Five items: one Tools menu (every category in columns), Metadata (the Adobe Stock generator), Scripts (the Scripts category of the Software Library), Software, Team hours and Portfolio. */}
+      {/* Five items: one Tools menu (every category in columns), Metadata (the Adobe Stock generator), Batch (Template CSV, approved accounts only), Scripts (the Scripts category of the Software Library), Software, Team hours and Portfolio. */}
       <nav className="gnav-links" aria-label="Main">
         <div className="gnav-group">
           <button className={open === 'tools' || (path?.startsWith('/tools') && !path.startsWith(META)) ? 'on' : ''} onClick={() => setOpen(o => o === 'tools' ? '' : 'tools')} aria-expanded={open === 'tools'}>Tools<ChevronDown size={14} aria-hidden="true" /></button>
@@ -54,6 +54,7 @@ export default function GlobalNav() {
           </div>}
         </div>
         <Link href={META} className={`gnav-all${path?.startsWith(META) ? ' on' : ''}`}>Metadata</Link>
+        <Link href="/batch" className={`gnav-all${path?.startsWith('/batch') ? ' on' : ''}`}>Batch</Link>
         {/* Plain links: the library reads its filter from the address when it loads, so switching between
             Scripts and Software must load the page again. */}
         <a href={SCRIPTS} className={`gnav-all${scriptsOn ? ' on' : ''}`}>Scripts</a>
@@ -67,6 +68,7 @@ export default function GlobalNav() {
     {drawer && <div className="gnav-drawer">
       <Link href="/tools" className="gnav-all"><LayoutGrid size={15} aria-hidden="true" /> All tools</Link>
       <Link href={META} className="gnav-all"><Tags size={15} aria-hidden="true" /> Metadata</Link>
+      <Link href="/batch" className="gnav-all"><Layers size={15} aria-hidden="true" /> Batch</Link>
       <a href={SCRIPTS} className="gnav-all"><FileCode2 size={15} aria-hidden="true" /> Scripts</a>
       <Link href="/software-library" className="gnav-all"><Package size={15} aria-hidden="true" /> Software Library</Link>
       <a href={EXTENSIONS} className="gnav-all"><Puzzle size={15} aria-hidden="true" /> Extensions</a>
