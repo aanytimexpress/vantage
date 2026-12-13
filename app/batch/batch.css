@@ -19,4 +19,17 @@
 .batch-form .btn { justify-self: start; }
 .batch-error { margin: 0; color: var(--red); font-size: 14px; }
 .batch-tool { min-height: calc(100dvh - 62px); }
+.batch-stage { position: relative; }
+.batch-tool.is-locked .batch-stage > [inert] { opacity: .72; filter: saturate(.85); user-select: none; }
+.batch-shield { position: absolute; inset: 0; z-index: 20; cursor: not-allowed; }
+.batch-lockbar { position: sticky; top: 62px; z-index: 25; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 24px; background: color-mix(in srgb, var(--bg-2) 94%, transparent); backdrop-filter: blur(8px); box-shadow: 0 1px 0 var(--line); color: var(--text); font-size: 14px; }
+.batch-lockbar > svg { flex: none; color: var(--yellow); }
+.batch-lockbar span { flex: 1 1 260px; }
+.batch-lockbar strong { color: var(--head); }
+.batch-lockbar .btn { height: 34px; }
+.batch-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.55); overflow-y: auto; }
+.batch-modal-box { position: relative; width: 100%; max-width: 620px; }
+.batch-modal-x { position: absolute; top: 12px; right: 12px; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.batch-modal-x:hover { background: var(--hover); color: var(--head); }
+@media (max-width: 600px) { .batch-lockbar { padding: 10px 16px; } }
 @media (max-width: 600px) { .batch-card { padding: 22px 18px; } .batch-page { padding-top: 24px; } }
