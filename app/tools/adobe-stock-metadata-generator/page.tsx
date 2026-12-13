@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, GripVertical, History, Loader2, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from 'lucide-react'
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, HardDriveDownload, GripVertical, History, Loader2, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from 'lucide-react'
 import { track } from '@/lib/track'
 import { addKeywords, AI_TAGS, categoryName, cleanKeywords, findBrand, MAX_KEYWORDS, tidyKeywords, uniqueKeywords } from '@/lib/adobe-metadata'
 import { ADOBE, describeArt, jpegSize, readArtInfo, TEMPLATE_EXT, writeJpegMeta, writeTemplateMeta } from '@/lib/stock-files'
@@ -18,7 +18,7 @@ type Status = 'pending' | 'processing' | 'done' | 'failed'
 // fileMb, thumb and prev feed the Adobe Stock checks: template size, and the Thumbnail.jpg / Preview1.jpg sizes (null = missing).
 // dir: where Thumbnail.jpg / Preview1.jpg belong (the template's folder). autoComment: what was read from the file.
 type Bundle = { zipId: string; folder: string; dir: string; ait: string | null; images: string[]; comment: string; autoComment: string; written?: string; fileMb?: number; thumb?: [number, number] | null; prev?: [number, number] | null; thumbPath?: string; prevPath?: string }
-type Item = { id: string; file: File; thumb: string; image?: string; hash?: string; category?: number; reused?: 'server' | 'local'; manual?: boolean; status: Status; title: string; keywords: string[]; templateType: string; error?: string; note?: string; busy?: '' | 'all' | 'title' | 'keywords'; selected: boolean; bundle?: Bundle }
+type Item = { id: string; file: File; thumb: string; image?: string; hash?: string; category?: number; reused?: 'server' | 'local'; manual?: boolean; status: Status; title: string; keywords: string[]; templateType: string; error?: string; note?: string; busy?: '' | 'all' | 'title' | 'keywords'; selected: boolean; bundle?: Bundle; savedSig?: string }
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const dirOf = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 const IMG_EXT = /\.(jpe?g|png|webp)$/i
@@ -79,6 +79,65 @@ async function readEntry(entry: FileSystemEntry, prefix = ''): Promise<{ path: s
   for (;;) { const batch = await new Promise<FileSystemEntry[]>((ok, fail) => reader.readEntries(ok, fail)); if (!batch.length) break; children.push(...batch) }
   return (await Promise.all(children.map(c => readEntry(c, prefix + entry.name + '/')))).flat()
 }
+// ---- Edit a folder in place (File System Access API: desktop Chrome, Edge and Opera). The user picks a folder
+// once and allows editing; on save, only the files that get metadata are rewritten in that same folder, so
+// nothing has to be downloaded. Other browsers keep the Download ZIP flow.
+type Dir = FileSystemDirectoryHandle
+type RW = { mode: 'readwrite' }
+type PermDir = Dir & { queryPermission?(o: RW): Promise<PermissionState>; requestPermission?(o: RW): Promise<PermissionState> }
+type PickerWindow = Window & { showDirectoryPicker?(o?: { mode?: 'read' | 'readwrite'; id?: string; startIn?: FileSystemHandle }): Promise<Dir> }
+type ResolveDir = Dir & { resolve?(child: FileSystemHandle): Promise<string[] | null> }
+const canEditInPlace = () => typeof window !== 'undefined' && typeof (window as PickerWindow).showDirectoryPicker === 'function'
+const partsOf = (path: string) => path.split('/').filter(Boolean)
+async function dirFor(root: Dir, path: string, create: boolean) {
+  const parts = partsOf(path)
+  let dir = root
+  for (const s of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(s, { create })
+  return { dir, name: parts[parts.length - 1] }
+}
+async function fileExists(root: Dir, path: string) {
+  try { const { dir, name } = await dirFor(root, path, false); await dir.getFileHandle(name); return true } catch { return false }
+}
+// The browser writes to a temporary copy and swaps it in on close, so a failed write leaves the original as it was.
+async function writeFile(root: Dir, path: string, bytes: Uint8Array) {
+  const { dir, name } = await dirFor(root, path, true)
+  const w = await (await dir.getFileHandle(name, { create: true })).createWritable()
+  try { await w.write(new Blob([bytes as BlobPart])); await w.close() } catch (e) { await w.abort().catch(() => {}); throw e }
+}
+async function removeFile(root: Dir, path: string) {
+  try { const { dir, name } = await dirFor(root, path, false); await dir.removeEntry(name) } catch { /* already gone */ }
+}
+// Every file in the picked folder and its sub-folders (hidden files and __MACOSX left out).
+async function readDir(dir: Dir, prefix = ''): Promise<{ path: string; file: File }[]> {
+  const out: { path: string; file: File }[] = []
+  for await (const h of (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
+    if (h.name.startsWith('.') || h.name === '__MACOSX') continue
+    if (h.kind === 'file') out.push({ path: prefix + h.name, file: await (h as FileSystemFileHandle).getFile() })
+    else out.push(...await readDir(h as Dir, prefix + h.name + '/'))
+  }
+  return out
+}
+const hasWrite = async (dir: Dir) => { const d = dir as PermDir; return !d.queryPermission || await d.queryPermission({ mode: 'readwrite' }).catch(() => 'denied') === 'granted' }
+async function allowWrite(dir: Dir) {
+  const d = dir as PermDir, o: RW = { mode: 'readwrite' }
+  if (!d.queryPermission || !d.requestPermission) return true
+  if (await d.queryPermission(o) === 'granted') return true
+  return await d.requestPermission(o) === 'granted'
+}
+// The same folder reached through a parent folder, so it shares the parent's permission. null when it isn't inside.
+async function inside(parent: Dir, child: Dir) {
+  const path = await (parent as ResolveDir).resolve?.(child).catch(() => null)
+  if (!path) return null
+  let dir = parent
+  for (const s of path) dir = await dir.getDirectoryHandle(s)
+  return dir
+}
+// What one export step hands to its destination (the ZIP, or the folder on disk). from is the file's path in
+// the source (null for a new Thumbnail.jpg / Preview1.jpg); to is where it should end up; changed is false for
+// files that are copied as they are. Returns the path the file was actually saved at.
+type Emit = (e: { from: string | null; to: string; bytes: Uint8Array; date?: Date; changed: boolean; template?: boolean }) => Promise<string>
+type Stats = { aitSkipped: number; jpgFailed: number; made: number; files: number }
+
 // A file name Windows and Adobe Stock both accept: no \ / : * ? " < > | and no dot or space at the end.
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 120)
 // The template file is renamed to the title (the extension is kept); until there is a title it keeps its own name.
@@ -91,7 +150,6 @@ const aitName = (i: Item) => {
 }
 // The name Adobe Stock sees: the template file for a folder, otherwise the image itself.
 const nameOf = (i: Item) => i.bundle?.ait ? aitName(i) : i.file.name
-const isZip = (f: File) => /\.zip$/i.test(f.name) || /zip/.test(f.type)
 const downloadBlob = (name: string, blob: Blob) => {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
@@ -256,7 +314,6 @@ export default function AdobeMetadataGenerator() {
   const [filter, setFilter] = useState<'all' | 'attention' | 'ready' | 'waiting'>('all')
   const [openKw, setOpenKw] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState('')
-  const input = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const itemsRef = useRef<Item[]>([])
   const stop = useRef(false)
@@ -306,17 +363,24 @@ export default function AdobeMetadataGenerator() {
   const say = (text: string) => setToast(text)
   const copy = (text: string, what: string) => { navigator.clipboard?.writeText(text).then(() => say(`${what} copied`), () => say('Copy failed')) }
   // Keywords are made unique on every change, whatever produced them (AI, reuse, typing, bulk edit).
-  const update = (id: string, changes: Partial<Item>) => setItems(c => c.map(i => i.id === id ? { ...i, ...changes, ...(changes.keywords ? { keywords: uniqueKeywords(changes.keywords).slice(0, MAX_KW) } : {}) } : i))
+  // The ref is patched at once too, so a folder save that runs right after sees the new values.
+  const patchItems = (fn: (c: Item[]) => Item[]) => { itemsRef.current = fn(itemsRef.current); setItems(fn) }
+  const update = (id: string, changes: Partial<Item>) => patchItems(c => c.map(i => i.id === id ? { ...i, ...changes, ...(changes.keywords ? { keywords: uniqueKeywords(changes.keywords).slice(0, MAX_KW) } : {}) } : i))
 
   // Opens a ZIP of template folders. Each folder becomes one item: its preview is analysed by the AI, its
   // template file gives the page size and page count for Comments, and everything is written back on export.
   const zips = useRef(new Map<string, { zip: JSZip; name: string }>())
+  // Folders opened for editing in place (Choose folder or a drop): the folder each came from, where Save into folder writes.
+  const folders = useRef(new Map<string, Dir>())
+  const [inPlaceOk, setInPlaceOk] = useState(false)
+  useEffect(() => { setInPlaceOk(canEditInPlace()) }, [])
   const [zipBusy, setZipBusy] = useState('')
   // Every way of adding templates ends up here as one ZIP-like source: a real ZIP (ZIPs inside it are opened
   // too), a dropped or chosen folder, or loose template files with their previews.
-  const openSource = async (zip: JSZip, name: string) => {
+  const openSource = async (zip: JSZip, name: string, folder?: Dir, note = '') => {
     const zipId = crypto.randomUUID()
     zips.current.set(zipId, { zip, name })
+    if (folder) folders.current.set(zipId, folder)
     const paths: string[] = []
     zip.forEach((path, entry) => { if (!entry.dir && !/(^|\/)(__MACOSX|\.)/.test(path)) paths.push(path) })
     const accepted: Item[] = []
@@ -349,98 +413,72 @@ export default function AdobeMetadataGenerator() {
     setItems(c => [...c, ...accepted])
     void identify(accepted)
     const noSize = accepted.filter(i => i.bundle?.ait && !i.bundle.comment).length
-    say(`${accepted.length} template${accepted.length === 1 ? '' : 's'} added${skipped.length ? `, ${skipped.length} skipped (${skipped[0]})` : ''}${noSize ? ` · ${noSize} without a size, please type it` : ''}`)
+    say(`${accepted.length} template${accepted.length === 1 ? '' : 's'} added${skipped.length ? `, ${skipped.length} skipped (${skipped[0]})` : ''}${noSize ? ` · ${noSize} without a size, please type it` : ''}${note}`)
   }
-  // Opens ZIPs that sit inside the ZIP, so their folders are read like any other (up to 3 levels deep).
-  const expandInner = async (zip: JSZip, depth = 0) => {
-    if (depth > 2) return
-    const { default: JSZipLib } = await import('jszip')
-    for (const entry of Object.values(zip.files).filter(e => !e.dir && /\.zip$/i.test(e.name) && !/(^|\/)__MACOSX/.test(e.name))) {
-      try {
-        const inner = await JSZipLib.loadAsync(await entry.async('uint8array'))
-        await expandInner(inner, depth + 1)
-        const base = entry.name.replace(/\.zip$/i, '')
-        for (const e of Object.values(inner.files)) if (!e.dir) zip.file(`${base}/${e.name}`, await e.async('uint8array'), { date: e.date })
-        zip.remove(entry.name)
-      } catch { /* not a ZIP after all: leave it as a file */ }
-    }
-  }
-  const addZip = async (file: File) => {
-    setZipBusy(`Opening ${file.name}…`)
-    try {
-      const { default: JSZipLib } = await import('jszip')
-      const zip = await JSZipLib.loadAsync(file)
-      await expandInner(zip)
-      await openSource(zip, file.name)
-    } catch { say(`${file.name} could not be opened as a ZIP`) }
-    finally { setZipBusy('') }
-  }
-  // A folder (dropped or chosen) or loose template files: packed into an in-memory ZIP (nothing is uploaded),
-  // so the export gives back the same folders with the metadata written in.
-  const addFiles = async (list: { path: string; file: File }[], name: string) => {
+  // A folder (dropped or chosen): packed into an in-memory ZIP (nothing is uploaded) so its templates can be
+  // grouped and read. folder: the real folder on disk when editing in place, where Save into folder writes.
+  // Only folders are taken: ZIP files inside a folder are left out, because their files can't be edited in place.
+  const addFiles = async (list: { path: string; file: File }[], name: string, folder?: Dir) => {
     setZipBusy(`Reading ${name}…`)
     try {
       const { default: JSZipLib } = await import('jszip')
       const zip = new JSZipLib()
-      const zipsInside: { path: string; file: File }[] = []
+      let zipsInside = 0
       for (const { path, file } of list) {
-        if (/\.zip$/i.test(path)) zipsInside.push({ path, file })
+        if (/\.zip$/i.test(path)) zipsInside++
         else zip.file(path, file, { date: new Date(file.lastModified) })
       }
-      for (const z of zipsInside) {
-        try {
-          const inner = await JSZipLib.loadAsync(z.file)
-          await expandInner(inner)
-          const base = z.path.replace(/\.zip$/i, '')
-          for (const e of Object.values(inner.files)) if (!e.dir) zip.file(`${base}/${e.name}`, await e.async('uint8array'), { date: e.date })
-        } catch { say(`${z.file.name} could not be opened as a ZIP`) }
-      }
-      await openSource(zip, name)
+      await openSource(zip, name, folder, zipsInside ? ` · ${zipsInside} ZIP file${zipsInside === 1 ? '' : 's'} inside left out (unzip ${zipsInside === 1 ? 'it' : 'them'} first)` : '')
     } catch { say(`${name} could not be read`) }
     finally { setZipBusy('') }
   }
+  const onlyFolders = () => say('Only folders can be added: drop a folder or press Choose folder. ZIPs and single files are not taken.')
+  // Opens a folder handle for editing in place (from Choose folder or a drop) and reads it like any other folder.
+  const openFolderHandle = async (dir: Dir) => {
+    setZipBusy(`Reading ${dir.name}…`)
+    try { await addFiles(await readDir(dir), dir.name, dir) } catch { say(`${dir.name} could not be read`); setZipBusy('') }
+  }
+  // A drop. In Chrome and Edge a dropped folder comes with a handle to the real folder, so it is edited in place
+  // like a chosen one (the browser asks once for permission to save). The handles must be asked for before the
+  // drop event ends. Dropped ZIPs and loose files are not taken.
+  const onDrop = (data: DataTransfer) => {
+    type HandleItem = DataTransferItem & { getAsFileSystemHandle?(): Promise<FileSystemHandle | null> }
+    const items = [...data.items].filter(i => i.kind === 'file') as HandleItem[]
+    if (!inPlaceOk || !items.length || !items.every(i => typeof i.getAsFileSystemHandle === 'function')) { void addDropped(data); return }
+    const handles = items.map(i => i.getAsFileSystemHandle!().catch(() => null))
+    void (async () => {
+      let other = 0, dirs = 0
+      for (const h of await Promise.all(handles)) {
+        if (h?.kind === 'directory') { await openFolderHandle(h as Dir); dirs++ }
+        else other++
+      }
+      if (other) onlyFolders()
+      else if (dirs > 1) say(`${dirs} folders added. On Generate, choose the folder that holds them and permission is asked only once.`)
+    })()
+  }
+  // Drops in browsers that can't edit files: folders are read and come back as a ZIP download.
   const addDropped = async (data: DataTransfer) => {
     const entries = [...data.items].map(i => i.kind === 'file' ? i.webkitGetAsEntry?.() : null).filter(Boolean) as FileSystemEntry[]
     const folders = entries.filter(e => e.isDirectory)
-    if (!folders.length) { add(data.files); return }
-    // Folders are read with their sub-folders; loose files dropped next to them are added as usual.
-    const files = [...data.files].filter((_, i) => !entries[i]?.isDirectory)
+    if (folders.length < entries.length || !entries.length) onlyFolders()
     for (const f of folders) {
       const list = await readEntry(f)
       await addFiles(list.map(x => ({ path: x.path, file: x.file })), f.name)
     }
-    if (files.length) add(files)
+  }
+  // Choose folder: where the browser can edit files, asks for the folder with permission to edit it, so the
+  // metadata is saved straight into it. Elsewhere it is the classic folder upload with a ZIP download.
+  const chooseFolder = async () => {
+    const picker = (window as PickerWindow).showDirectoryPicker
+    if (!inPlaceOk || !picker) { folderInput.current?.click(); return }
+    let dir: Dir
+    try { dir = await picker.call(window, { mode: 'readwrite', id: 'bappi-asm' }) } catch { return } // closed or refused
+    await openFolderHandle(dir)
   }
   const addFolderInput = (files: FileList) => {
     const list = [...files].map(f => ({ path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, file: f }))
     const root = list[0]?.path.split('/')[0] || 'Folder'
     void addFiles(list, root)
-  }
-
-  const add = (all: FileList | File[]) => {
-    let files = [...all].filter(f => !isZip(f))
-    for (const z of [...all].filter(isZip)) void addZip(z)
-    // Template files chosen together with their previews: treated like one folder, so sizes are read and the
-    // metadata goes into the files.
-    if (files.some(f => TEMPLATE_EXT.test(f.name))) {
-      void addFiles(files.filter(f => TEMPLATE_EXT.test(f.name) || IMG_EXT.test(f.name)).map(f => ({ path: f.name, file: f })), 'Templates')
-      files = []
-    }
-    if (!files.length) return
-    const maxBytes = (config?.maxUploadMb ?? 20) * 1024 * 1024
-    const room = (config?.maxBatch ?? 200) - itemsRef.current.length
-    const skipped: string[] = []
-    const accepted: Item[] = []
-    for (const file of files) {
-      if (!TYPES.includes(file.type)) { skipped.push(`${file.name}: not JPG, PNG or WebP`); continue }
-      if (file.size > maxBytes) { skipped.push(`${file.name}: over ${config?.maxUploadMb ?? 20} MB`); continue }
-      if (itemsRef.current.some(i => i.file.name === file.name && i.file.size === file.size) || accepted.some(i => i.file.name === file.name && i.file.size === file.size)) { skipped.push(`${file.name}: already added`); continue }
-      if (accepted.length >= room) { skipped.push(`${file.name}: batch limit is ${config?.maxBatch ?? 200}`); continue }
-      accepted.push({ id: crypto.randomUUID(), file, thumb: URL.createObjectURL(file), status: 'pending', title: '', keywords: [], templateType: '', selected: true })
-    }
-    setItems(c => [...c, ...accepted])
-    void identify(accepted)
-    if (skipped.length) say(`Skipped ${skipped.length}: ${skipped[0]}${skipped.length > 1 ? '…' : ''}`)
   }
 
   const call = useCallback(async (item: Item, mode: 'all' | 'title' | 'keywords') => {
@@ -469,7 +507,11 @@ export default function AdobeMetadataGenerator() {
   const run = async (ids?: string[]) => {
     if (running) return
     const queue = itemsRef.current.filter(i => ids ? ids.includes(i.id) : i.status === 'pending' || i.status === 'failed').map(i => i.id)
-    if (!queue.length) return
+    const unsaved = itemsRef.current.filter(needsSave).map(i => i.id)
+    if (!queue.length && !unsaved.length) return
+    // Folders opened for editing in place: write access is asked for now, while the click still counts as the user's own action.
+    const canWrite = await askWrite(itemsRef.current.filter(i => queue.includes(i.id) || unsaved.includes(i.id)))
+    if (!queue.length) { await saveItems(unsaved); return }
     stop.current = false; setRunning(true)
     queue.forEach(id => update(id, { status: 'pending', error: undefined }))
     let next = 0, ok = 0, bad = 0
@@ -482,10 +524,13 @@ export default function AdobeMetadataGenerator() {
         try {
           const r = await call(item, 'all')
           ok++; update(id, { status: 'done', busy: '', title: r.title ?? '', keywords: tidyKeywords(r.keywords ?? []), templateType: r.templateType ?? '', category: r.category, reused: r.reused ? 'server' : undefined, manual: false })
+          if (canWrite) void saveItems([id])
         } catch (e) { bad++; update(id, { status: 'failed', busy: '', error: e instanceof Error ? e.message : 'Failed' }) }
       }
     }
     await Promise.all(Array.from({ length: Math.min(config?.concurrency ?? 3, queue.length) }, lane))
+    if (canWrite && unsaved.length) void saveItems(unsaved)
+    await saves.current
     setRunning(false)
     if (ok) track(TOOL, 'complete', ok)
     if (bad) track(TOOL, 'fail', bad)
@@ -499,6 +544,7 @@ export default function AdobeMetadataGenerator() {
       const r = await call(item, mode)
       update(item.id, { busy: '', status: 'done', reused: undefined, manual: false, ...(mode !== 'keywords' && r.title ? { title: r.title } : {}), ...(mode !== 'title' && r.keywords ? { keywords: tidyKeywords(r.keywords) } : {}), ...(r.templateType ? { templateType: r.templateType } : {}), ...(r.category ? { category: r.category } : {}) })
       say(mode === 'title' ? 'New title ready' : mode === 'keywords' ? 'New keywords ready' : 'New metadata ready')
+      void saveItems([item.id])
     } catch (e) { update(item.id, { busy: '', error: e instanceof Error ? e.message : 'Failed' }); say('That didn’t work') }
   }
   const remove = (id: string) => setItems(c => { const gone = c.find(i => i.id === id); if (gone) URL.revokeObjectURL(gone.thumb); return c.filter(i => i.id !== id) })
@@ -514,16 +560,91 @@ export default function AdobeMetadataGenerator() {
   const exportJson = () => download(`BAPPI-AdobeStock-Metadata-${stamp}.json`, JSON.stringify(exportRows.map(i => ({ filename: nameOf(i), title: i.title, keywords: i.keywords, category: i.category ?? null, categoryName: categoryName(i.category) || null, ...(i.bundle ? { comments: i.bundle.comment } : {}) })), null, 2), 'application/json')
   const exportTxt = () => download(`BAPPI-AdobeStock-Metadata-${stamp}.txt`, exportRows.map(i => `${nameOf(i)}\nTitle: ${i.title}\nKeywords: ${i.keywords.join(', ')}${i.category ? `\nCategory: ${i.category} ${categoryName(i.category)}` : ''}${i.bundle?.comment ? `\nComments: ${i.bundle.comment}` : ''}`).join('\n\n'), 'text/plain;charset=utf-8')
 
+  const bundles = exportRows.filter(i => i.bundle)
+  const inPlace = bundles.filter(i => folders.current.has(i.bundle!.zipId))
+  const groupBySource = (list: Item[]) => {
+    const byZip = new Map<string, Item[]>()
+    for (const i of list) byZip.set(i.bundle!.zipId, [...(byZip.get(i.bundle!.zipId) ?? []), i])
+    return byZip
+  }
+  const tagJpeg = (bytes: Uint8Array, it: Item, comment: string, stats: Stats) => { try { return writeJpegMeta(bytes, uniqueKeywords(it.keywords).slice(0, MAX_KW), comment) } catch { stats.jpgFailed++; return null } }
+  // Writes one source's templates: JPGs get Tags, Rating and Comments, the template file gets its title and
+  // keywords and is renamed to the title, and missing or wrong-size Thumbnail.jpg / Preview1.jpg are made.
+  // emit sends each file to its destination. In place, only files that belong to a template are touched, and
+  // the item's paths are updated so a second save finds the renamed and newly made files.
+  const writeSource = async (src: { zip: JSZip; name: string }, list: Item[], emit: Emit, stats: Stats, onDisk: boolean) => {
+    const byPath = new Map<string, Item>()
+    for (const i of list) { i.bundle!.images.forEach(p => byPath.set(p, i)); if (i.bundle!.ait) byPath.set(i.bundle!.ait, i) }
+    // On disk, files of templates from the same folder that aren't being saved now (not generated or not
+    // selected) are never touched, so they can't pick up another template's keywords.
+    const zipId = list[0]?.bundle?.zipId
+    const others = new Set(onDisk ? itemsRef.current.filter(i => i.bundle?.zipId === zipId && !list.some(l => l.id === i.id)).flatMap(i => [...i.bundle!.images, ...(i.bundle!.ait ? [i.bundle!.ait] : [])]) : [])
+    const changes = new Map<string, Partial<Bundle>>()
+    const change = (it: Item, c: Partial<Bundle>) => changes.set(it.id, { ...changes.get(it.id), ...c })
+    const entries = Object.values(src.zip.files).filter(e => !e.dir && !/(^|\/)(__MACOSX|\.)/.test(e.name))
+    for (const [n, entry] of entries.entries()) {
+      setZipBusy(`${onDisk ? 'Saving' : 'Writing'} ${src.name}: ${n + 1} of ${entries.length}`)
+      // A JPG not linked to a template still belongs to the template in its folder (or a parent folder).
+      // On disk it is matched against every template of the folder, so one being saved alone never takes another's JPGs.
+      const owner = byPath.get(entry.name) ?? (/\.jpe?g$/i.test(entry.name) ? (onDisk ? itemsRef.current.filter(i => i.bundle?.zipId === zipId) : list).filter(i => !i.bundle!.dir || entry.name.startsWith(i.bundle!.dir + '/')).sort((a, b) => b.bundle!.dir.length - a.bundle!.dir.length)[0] : undefined)
+      const it = owner && list.find(l => l.id === owner.id)
+      if (onDisk && (!it || others.has(entry.name))) continue // the rest of the folder is left exactly as it is
+      let bytes: Uint8Array = await entry.async('uint8array')
+      let changed = false
+      if (it) {
+        const b = it.bundle!
+        const kind = entry.name === b.thumbPath ? 'thumbnail' : entry.name === b.prevPath ? 'preview' : null
+        if (kind && makeImages && !sizeOk(kind === 'thumbnail' ? b.thumb : b.prev, kind)) {
+          bytes = await adobeJpeg(new Blob([bytes as BlobPart]), kind); changed = true; stats.made++
+          change(it, kind === 'thumbnail' ? { thumb: jpegSize(bytes) } : { prev: jpegSize(bytes) })
+        }
+        if (/\.jpe?g$/i.test(entry.name)) { const tagged = tagJpeg(bytes, it, b.comment, stats); if (tagged) { bytes = tagged; changed = true } }
+        if (entry.name === b.ait) {
+          const to = entry.name.slice(0, entry.name.lastIndexOf('/') + 1) + aitName(it)
+          const next = writeTemplateMeta(bytes, it.title, it.keywords, entry.name)
+          if (next) bytes = next.bytes; else stats.aitSkipped++
+          const saved = await emit({ from: entry.name, to, bytes, date: entry.date, changed: !!next || to !== entry.name, template: true })
+          change(it, { ...(onDisk ? { ait: saved } : {}), written: `${onDisk ? 'Saved in your folder' : 'Saved'} as ${baseName(saved)}${next ? `, with the title${next.keywords ? ` and ${next.keywords} keywords` : ''} inside` : ''}` })
+          continue
+        }
+      }
+      // Any other JPG in a download: its old tags are still removed, so nothing from before ends up in the ZIP.
+      else if (/\.jpe?g$/i.test(entry.name)) { try { bytes = writeJpegMeta(bytes, [], ''); changed = true } catch { stats.jpgFailed++ } }
+      await emit({ from: entry.name, to: entry.name, bytes, date: entry.date, changed })
+    }
+    // Thumbnail.jpg / Preview1.jpg the folder didn't have: made from the preview image, next to the template.
+    if (makeImages) for (const it of list) {
+      const b = it.bundle!, dir = b.dir ? b.dir + '/' : ''
+      for (const kind of ['thumbnail', 'preview'] as const) {
+        if (kind === 'thumbnail' ? b.thumbPath : b.prevPath) continue
+        const to = dir + ADOBE[kind].name
+        // On disk, a file whose name differs only in capitals (thumbnail.jpg) is the same file on Windows: never overwrite it.
+        if (onDisk && entries.some(e => e.name.toLowerCase() === to.toLowerCase())) continue
+        setZipBusy(`Making ${ADOBE[kind].name} for ${b.folder}…`)
+        const made = await adobeJpeg(it.file, kind)
+        const saved = await emit({ from: null, to, bytes: tagJpeg(made, it, b.comment, stats) ?? made, changed: true })
+        stats.made++
+        if (onDisk) change(it, kind === 'thumbnail' ? { thumbPath: saved, thumb: jpegSize(made) } : { prevPath: saved, prev: jpegSize(made) })
+      }
+    }
+    patchItems(cur => cur.map(i => {
+      const c = changes.get(i.id)
+      if (!c || !i.bundle) return i
+      const added = [c.thumbPath, c.prevPath].filter((p): p is string => !!p && !i.bundle!.images.includes(p))
+      return { ...i, bundle: { ...i.bundle, ...c, images: [...i.bundle.images, ...added] } }
+    }))
+  }
+  const summary = (stats: Stats) => [stats.made ? `${stats.made} Adobe image${stats.made === 1 ? '' : 's'} made` : '',
+    stats.aitSkipped ? `${stats.aitSkipped} template file had no room for metadata inside` : '',
+    stats.jpgFailed ? `${stats.jpgFailed} JPG could not be written` : ''].filter(Boolean)
+
   // One ZIP with just the files: everything uploaded goes in side by side, each keeping only its own folders.
   // No extra wrapper folders, no CSV and no Adobe upload ZIPs are added.
   // JPGs get Tags, a 5-star Rating and Comments (what Windows shows in Properties > Details, plus XMP for Adobe),
   // and no Title or Subject. Each template file is renamed to its title, with the title and keywords inside.
-  const bundles = exportRows.filter(i => i.bundle)
   const exportZip = async () => {
-    const byZip = new Map<string, Item[]>()
-    for (const i of bundles) byZip.set(i.bundle!.zipId, [...(byZip.get(i.bundle!.zipId) ?? []), i])
     const singles = exportRows.filter(i => !i.bundle)
-    let aitSkipped = 0, jpgFailed = 0, made = 0
+    const stats: Stats = { aitSkipped: 0, jpgFailed: 0, made: 0, files: 0 }
     try {
       const { default: JSZipLib } = await import('jszip')
       const out = new JSZipLib()
@@ -536,66 +657,99 @@ export default function AdobeMetadataGenerator() {
         while (taken.has(p.toLowerCase())) p = `${stem} (${k++})${ext}`
         taken.add(p.toLowerCase())
         out.file(p, bytes, date ? { date } : undefined)
+        return p
       }
-      const tagJpeg = (bytes: Uint8Array, it: Item, comment: string) => { try { return writeJpegMeta(bytes, uniqueKeywords(it.keywords).slice(0, MAX_KW), comment) } catch { jpgFailed++; return bytes } }
-      for (const [zipId, list] of byZip) {
+      const emit: Emit = async ({ to, bytes, date }) => put(to, bytes, date)
+      for (const [zipId, list] of groupBySource(bundles)) {
         const src = zips.current.get(zipId)
-        if (!src) continue
-        const byPath = new Map<string, Item>()
-        for (const i of list) { i.bundle!.images.forEach(p => byPath.set(p, i)); if (i.bundle!.ait) byPath.set(i.bundle!.ait, i) }
-        const entries = Object.values(src.zip.files).filter(e => !e.dir && !/(^|\/)(__MACOSX|\.)/.test(e.name))
-        for (const [n, entry] of entries.entries()) {
-          setZipBusy(`Writing ${src.name}: ${n + 1} of ${entries.length}`)
-          // A JPG not linked to a template still belongs to the template in its folder (or a parent folder).
-          const it = byPath.get(entry.name) ?? (/\.jpe?g$/i.test(entry.name) ? list.filter(i => !i.bundle!.dir || entry.name.startsWith(i.bundle!.dir + '/')).sort((a, b) => b.bundle!.dir.length - a.bundle!.dir.length)[0] : undefined)
-          let bytes: Uint8Array = await entry.async('uint8array')
-          let path = entry.name
-          if (it) {
-            const b = it.bundle!
-            const kind = entry.name === b.thumbPath ? 'thumbnail' : entry.name === b.prevPath ? 'preview' : null
-            if (kind && makeImages && !sizeOk(kind === 'thumbnail' ? b.thumb : b.prev, kind)) { bytes = await adobeJpeg(new Blob([bytes as BlobPart]), kind); made++ }
-            if (/\.jpe?g$/i.test(entry.name)) bytes = tagJpeg(bytes, it, b.comment)
-            if (entry.name === b.ait) {
-              const renamed = aitName(it)
-              path = entry.name.slice(0, entry.name.lastIndexOf('/') + 1) + renamed
-              const next = writeTemplateMeta(bytes, it.title, it.keywords, entry.name)
-              if (next) bytes = next.bytes; else aitSkipped++
-              update(it.id, { bundle: { ...b, written: `Saved as ${renamed}${next ? `, with the title${next.keywords ? ` and ${next.keywords} keywords` : ''} inside` : ''}` } })
-            }
-          }
-          // Any other JPG: its old tags are still removed, so nothing from before ends up in the download.
-          else if (/\.jpe?g$/i.test(entry.name)) { try { bytes = writeJpegMeta(bytes, [], '') } catch { jpgFailed++ } }
-          put(path, bytes, entry.date)
-        }
-        // Thumbnail.jpg / Preview1.jpg the folder didn't have: made from the preview image, next to the template.
-        if (makeImages) for (const it of list) {
-          const b = it.bundle!, dir = b.dir ? b.dir + '/' : ''
-          for (const kind of ['thumbnail', 'preview'] as const) {
-            if (kind === 'thumbnail' ? b.thumbPath : b.prevPath) continue
-            setZipBusy(`Making ${ADOBE[kind].name} for ${b.folder}…`)
-            const bytes = tagJpeg(await adobeJpeg(it.file, kind), it, b.comment)
-            put(dir + ADOBE[kind].name, bytes)
-            made++
-          }
-        }
+        if (src) await writeSource(src, list, emit, stats, false)
       }
-      if (singles.length) {
-        for (const i of singles) {
-          let bytes: Uint8Array = new Uint8Array(await i.file.arrayBuffer())
-          if (/\.jpe?g$/i.test(i.file.name) || i.file.type === 'image/jpeg') bytes = tagJpeg(bytes, i, '')
-          put(i.file.name, bytes, new Date(i.file.lastModified))
-        }
+      for (const i of singles) {
+        let bytes: Uint8Array = new Uint8Array(await i.file.arrayBuffer())
+        if (/\.jpe?g$/i.test(i.file.name) || i.file.type === 'image/jpeg') bytes = tagJpeg(bytes, i, '', stats) ?? bytes
+        put(i.file.name, bytes, new Date(i.file.lastModified))
       }
       setZipBusy('Packing the ZIP…')
       const blob = await out.generateAsync({ type: 'blob', compression: 'STORE' })
       downloadBlob(`BAPPI-AdobeStock-${stamp}.zip`, blob)
       track(TOOL, 'complete', exportRows.length)
-      say([`ZIP ready: ${exportRows.length} item${exportRows.length === 1 ? '' : 's'}`,
-        made ? `${made} Adobe image${made === 1 ? '' : 's'} made` : '',
-        aitSkipped ? `${aitSkipped} template file had no room for metadata inside` : '',
-        jpgFailed ? `${jpgFailed} JPG could not be written` : ''].filter(Boolean).join(' · '))
+      say([`ZIP ready: ${exportRows.length} item${exportRows.length === 1 ? '' : 's'}`, ...summary(stats)].join(' · '))
     } catch { say('The ZIP could not be built. Try fewer folders at a time.') }
     finally { setZipBusy('') }
+  }
+
+  // Saving into a folder: the same metadata as the ZIP, written straight into the files of each folder opened
+  // with Choose folder or dropped as a folder. It happens on its own: each template is saved as soon as its
+  // metadata is ready (Generate, or a regenerate), and Generate also saves finished ones not saved yet, such as
+  // reused results or your edits. Only the template file, its JPGs and new Thumbnail / Preview images are
+  // written; a renamed template replaces the old file. Nothing is downloaded.
+  const sigOf = (i: Item) => JSON.stringify([i.title, uniqueKeywords(i.keywords).slice(0, MAX_KW), i.bundle?.comment ?? '', i.category ?? null])
+  const needsSave = (i: Item) => i.status === 'done' && i.selected && !!i.title.trim() && !!i.bundle && folders.current.has(i.bundle.zipId) && i.savedSig !== sigOf(i)
+  // The browser gives edit permission per folder it handed over. Several folders dropped together would each ask
+  // again, so when more than one still needs it, one folder that holds them all is chosen instead: one permission
+  // covers them all. Folders it doesn't hold (or a closed picker) are asked for one by one.
+  const askWrite = async (list: Item[]) => {
+    const ids = [...new Set(list.filter(i => i.bundle && folders.current.has(i.bundle.zipId)).map(i => i.bundle!.zipId))]
+    const need: string[] = []
+    for (const id of ids) if (!await hasWrite(folders.current.get(id)!)) need.push(id)
+    const picker = (window as PickerWindow).showDirectoryPicker
+    if (need.length > 1 && picker) {
+      say(`Choose the one folder that holds these ${need.length} folders, so permission is asked only once`)
+      try {
+        const parent = await picker.call(window, { mode: 'readwrite', id: 'bappi-asm', startIn: folders.current.get(need[0]) })
+        for (const id of [...need]) {
+          const dir = await inside(parent, folders.current.get(id)!).catch(() => null)
+          if (dir) { folders.current.set(id, dir); need.splice(need.indexOf(id), 1) }
+        }
+      } catch { /* closed: each folder is asked for below */ }
+    }
+    for (const id of need) {
+      const dir = folders.current.get(id)!
+      if (!await allowWrite(dir).catch(() => false)) { say(`No permission to change files in ${dir.name}, so nothing is saved there. Press Generate to try again.`); return false }
+    }
+    return true
+  }
+  // Saves run one at a time, so two templates of the same folder never write at once.
+  const saves = useRef<Promise<void>>(Promise.resolve())
+  const saveItems = (ids: string[]) => {
+    saves.current = saves.current.then(async () => {
+      const list = itemsRef.current.filter(i => ids.includes(i.id) && needsSave(i)).map(i => ({ ...i, keywords: uniqueKeywords(i.keywords).slice(0, MAX_KW) }))
+      for (const [zipId, group] of groupBySource(list)) {
+        const src = zips.current.get(zipId), root = folders.current.get(zipId)
+        if (!src || !root) continue
+        // No prompt here: write access was given on the Generate click or by Choose folder.
+        if (!await hasWrite(root)) { say(`No permission to change files in ${root.name} yet. Press Generate to allow it.`); continue }
+        const stats: Stats = { aitSkipped: 0, jpgFailed: 0, made: 0, files: 0 }
+        const emit: Emit = async ({ from, to, bytes, changed, template }) => {
+          if (!changed) return from ?? to
+          let path = to
+          if (template && from && to !== from) {
+            // A rename that only changes capitals is the same file on Windows: keep the old name. Otherwise
+            // never replace a different file that already has the new name.
+            if (to.toLowerCase() === from.toLowerCase()) path = from
+            else {
+              const dot = to.lastIndexOf('.'), slash = to.lastIndexOf('/')
+              const [stem, ext] = dot > slash ? [to.slice(0, dot), to.slice(dot)] : [to, '']
+              for (let k = 2; await fileExists(root, path); k++) path = `${stem} (${k})${ext}`
+            }
+          }
+          await writeFile(root, path, bytes)
+          stats.files++
+          src.zip.file(path, bytes)
+          if (from && path !== from) { await removeFile(root, from); src.zip.remove(from) }
+          return path
+        }
+        try {
+          await writeSource(src, group, emit, stats, true)
+          group.forEach(i => update(i.id, { savedSig: sigOf(i), error: undefined }))
+          const problems = summary(stats).filter(t => !/made$/.test(t))
+          if (problems.length) say(problems.join(' · '))
+        } catch (e) {
+          group.forEach(i => update(i.id, { error: `Not saved into your folder${e instanceof Error && e.message ? `: ${e.message}` : ''}` }))
+        } finally { setZipBusy('') }
+      }
+    })
+    return saves.current
   }
 
   // Adobe Stock's rules for each item. bad = Adobe refuses it, warn = should be fixed, info = handled at export.
@@ -684,6 +838,9 @@ export default function AdobeMetadataGenerator() {
   const c = { total: items.length, done: ready.length, working: items.filter(i => i.status === 'processing').length, waiting: items.filter(i => i.status === 'pending').length, failed: items.filter(i => i.status === 'failed').length }
   const pct = c.total ? Math.round(((c.done + c.failed) / c.total) * 100) : 0
 
+  const unsavedCount = items.filter(needsSave).length
+  // Generate does it all: the AI for templates not done yet, and saving into the folder for finished ones not saved yet.
+  const toRun = items.filter(i => i.status === 'pending' || i.status === 'failed' || needsSave(i)).length
   const step = !items.length ? 1 : ready.length && !running && !(c.waiting + c.failed) ? 3 : 2
   const q = query.trim().toLowerCase()
   const shown = (history ?? []).filter(h => !q || h.title.toLowerCase().includes(q) || h.filename.toLowerCase().includes(q) || h.keywords.some(k => k.includes(q)) || h.templateType.toLowerCase().includes(q))
@@ -693,17 +850,16 @@ export default function AdobeMetadataGenerator() {
   const presetNames = Object.keys(presets)
   const toggleKw = (id: string) => setOpenKw(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const pickers = <>
-    <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,.zip,application/zip,.ait,.ai,.indt,.indd,.psdt,.psd,.psb" multiple hidden onChange={e => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
     <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: '', directory: '' }} onChange={e => { if (e.target.files?.length) addFolderInput(e.target.files); e.target.value = '' }} />
   </>
-  const dropZone = (big: boolean) => <div className={`md2-drop${big ? ' big' : ''}${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); void addDropped(e.dataTransfer) }}>
+  const dropZone = (big: boolean) => <div className={`md2-drop${big ? ' big' : ''}${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); onDrop(e.dataTransfer) }}>
     <span className="md2-drop-icon"><UploadCloud size={big ? 26 : 20} aria-hidden="true" /></span>
-    <strong>{big ? 'Drop your template folders or ZIPs here' : 'Drop folders or ZIPs'}</strong>
-    <em title={`Any layout works: one folder per template, folders inside folders, ZIPs inside a ZIP, or loose template files with their previews. Up to ${config?.maxBatch ?? 200} items.`}>Any layout works · ZIPs inside ZIPs too</em>
+    <strong>{big ? 'Drop your template folders here' : 'Drop folders'}</strong>
+    <em title={`Any layout works: one folder per template, folders inside folders, or many templates with their previews in one folder. Up to ${config?.maxBatch ?? 200} items.`}>Any layout works · folders inside folders too</em>
     <span className="md2-drop-btns">
-      <button type="button" className="md2-btn" onClick={() => folderInput.current?.click()}><FolderOpen size={14} /> Choose folder</button>
-      <button type="button" className="md2-btn" onClick={() => input.current?.click()}><FileImage size={14} /> Choose files or ZIP</button>
+      <button type="button" className="md2-btn" onClick={() => void chooseFolder()}><FolderOpen size={14} /> Choose folder</button>
     </span>
+    <small className="md2-drop-note">{inPlaceOk ? 'Folders only. Press Generate and the metadata is saved straight into your files, no download.' : 'Folders only. Use Chrome or Edge on a computer to save straight into your files.'}</small>
   </div>
   const sw = (on: boolean, set: (v: boolean) => void, label: string, hint?: string, sub = false) =>
     <label className={`md2-switch${sub ? ' sub' : ''}`}><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} /><i aria-hidden="true" /><span>{label}{hint && <small>{hint}</small>}</span></label>
@@ -782,22 +938,22 @@ export default function AdobeMetadataGenerator() {
           {!items.length ? <div className="md2-start">
             {dropZone(true)}
             <ol className="md2-steps">
-              <li><b>1</b><span><strong>Add</strong>Folders or ZIPs with your template files and preview images</span></li>
+              <li><b>1</b><span><strong>Add</strong>Folders with your template files and preview images</span></li>
               <li><b>2</b><span><strong>Generate</strong>AI writes the title and up to {MAX_KW} keywords; size and pages are read from the file</span></li>
-              <li><b>3</b><span><strong>Download</strong>One ZIP with all your files, metadata written in</span></li>
+              <li><b>3</b><span><strong>{inPlaceOk ? 'Saved' : 'Download'}</strong>{inPlaceOk ? 'Written straight into your files as each one is ready, no download' : 'One ZIP with all your files, metadata written in'}</span></li>
             </ol>
           </div> : <>
             <div className="md2-bar">
               <div className="md2-progress">
-                <p>{running ? <><Loader2 className="spin" size={14} /> Generating {c.done + c.failed} of {c.total}</> : step === 3 ? <><CheckCircle2 size={14} className="ok" /> All {c.done} ready to download</> : <>{c.total} template{c.total === 1 ? '' : 's'} · {c.done} ready{c.failed ? ` · ${c.failed} failed` : ''}</>}
+                <p>{running ? <><Loader2 className="spin" size={14} /> Generating {c.done + c.failed} of {c.total}</> : step === 3 ? <><CheckCircle2 size={14} className="ok" /> {inPlace.length ? (unsavedCount ? `All ${c.done} ready · ${unsavedCount} not saved into the folder yet` : `All ${c.done} saved in your folder`) : `All ${c.done} ready to download`}</> : <>{c.total} template{c.total === 1 ? '' : 's'} · {c.done} ready{c.failed ? ` · ${c.failed} failed` : ''}</>}
                   {config?.usedToday !== undefined && <span className="md2-used" title={config.isAdmin ? 'Everyone, today (Bangladesh time)' : 'You, today'}><Gauge size={13} /> {config.usedToday} AI today</span>}</p>
                 <div className="md2-track"><i style={{ width: `${pct}%` }} /></div>
               </div>
               <div className="md2-actions">
                 {running ? <button className="btn ghost" onClick={() => { stop.current = true }}><X size={15} /> Stop</button>
-                  : c.waiting + c.failed > 0 && <button className="btn primary" disabled={!config?.configured} onClick={() => run()}><Sparkles size={15} /> Generate {c.waiting + c.failed}</button>}
+                  : toRun > 0 && <button className="btn primary" disabled={!!zipBusy || (c.waiting + c.failed > 0 && !config?.configured)} onClick={() => void run()} title={items.some(i => i.bundle && folders.current.has(i.bundle.zipId)) ? 'Writes the metadata straight into your files as each one is ready' : undefined}><Sparkles size={15} /> Generate {toRun}</button>}
                 {c.failed > 0 && !running && <button className="btn ghost" onClick={() => run(items.filter(i => i.status === 'failed').map(i => i.id))}><RotateCcw size={15} /> Retry failed</button>}
-                {ready.length > 0 && <button className={`btn ${step === 3 ? 'primary' : 'ghost'}`} disabled={!exportRows.length || !!zipBusy || running} onClick={exportZip} title="One ZIP with all your files, metadata written in">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <FolderArchive size={15} />} Download ZIP</button>}
+                {ready.length > 0 && <button className={`btn ${step === 3 && !inPlace.length && !unsavedCount ? 'primary' : 'ghost'}`} disabled={!exportRows.length || !!zipBusy || running} onClick={exportZip} title="One ZIP with all your files, metadata written in">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <FolderArchive size={15} />} Download ZIP</button>}
                 <details className="md-menu md2-menu">
                   <summary className={`btn ghost${!ready.length ? ' disabled' : ''}`} onClick={e => { if (!ready.length) e.preventDefault() }} title="More downloads"><Download size={15} /> <ChevronDown size={14} /></summary>
                   <div onClick={e => (e.currentTarget.parentElement as HTMLDetailsElement).open = false}>
