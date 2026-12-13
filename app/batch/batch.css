@@ -1,0 +1,23 @@
+.batch-page { display: grid; place-items: start center; min-height: calc(100dvh - 62px); padding: 48px 16px 64px; }
+.batch-loading { display: flex; align-items: center; gap: 8px; margin-top: 40px; color: var(--muted); }
+.batch-card { width: 100%; max-width: 620px; padding: 32px; border-radius: 12px; background: var(--bg-2); box-shadow: 0 0 0 1px var(--line); }
+.batch-card h1 { margin: 10px 0 8px; color: var(--head); font-family: var(--font-display); font-size: clamp(24px, 4vw, 32px); line-height: 1.15; }
+.batch-card h2 { margin: 4px 0 2px; color: var(--head); font-family: var(--font-display); font-size: 18px; }
+.batch-eyebrow { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--blurple-soft); color: var(--head); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.batch-lead { margin: 0; color: var(--text); line-height: 1.55; }
+.batch-points { display: grid; gap: 8px; margin: 18px 0 22px; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
+.batch-points li { display: flex; align-items: center; gap: 8px; }
+.batch-points svg { flex: none; color: var(--blurple); }
+.batch-state { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 14px 16px; border-radius: 8px; background: var(--bg-3); color: var(--text); }
+.batch-state:not(.wait):not(.no):not(.ok) { flex-direction: column; }
+.batch-state p { margin: 2px 0 0; color: var(--muted); line-height: 1.5; }
+.batch-state strong { color: var(--head); }
+.batch-state.wait svg { flex: none; color: var(--yellow); }
+.batch-state.no svg { flex: none; color: var(--red); }
+.batch-state.ok { align-items: center; color: var(--green); }
+.batch-form { display: grid; gap: 14px; }
+.batch-form .btn { justify-self: start; }
+.batch-error { margin: 0; color: var(--red); font-size: 14px; }
+.batch-tool { position: relative; height: calc(100dvh - 62px); }
+.batch-tool iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+@media (max-width: 600px) { .batch-card { padding: 22px 18px; } .batch-page { padding-top: 24px; } }
