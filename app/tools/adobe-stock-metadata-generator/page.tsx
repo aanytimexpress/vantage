@@ -140,7 +140,6 @@ const aitName = (i: Item) => {
 }
 // The name Adobe Stock sees: the template file for a folder, otherwise the image itself.
 const nameOf = (i: Item) => i.bundle?.ait ? aitName(i) : i.file.name
-const isZip = (f: File) => /\.zip$/i.test(f.name) || /zip/.test(f.type)
 const downloadBlob = (name: string, blob: Blob) => {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
@@ -305,7 +304,6 @@ export default function AdobeMetadataGenerator() {
   const [filter, setFilter] = useState<'all' | 'attention' | 'ready' | 'waiting'>('all')
   const [openKw, setOpenKw] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState('')
-  const input = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const itemsRef = useRef<Item[]>([])
   const stop = useRef(false)
@@ -360,7 +358,7 @@ export default function AdobeMetadataGenerator() {
   // Opens a ZIP of template folders. Each folder becomes one item: its preview is analysed by the AI, its
   // template file gives the page size and page count for Comments, and everything is written back on export.
   const zips = useRef(new Map<string, { zip: JSZip; name: string }>())
-  // Sources opened with "Edit a folder in place": the folder they came from, where Save into folder writes.
+  // Folders opened for editing in place (Choose folder or a drop): the folder each came from, where Save into folder writes.
   const folders = useRef(new Map<string, Dir>())
   const confirmed = useRef(new Set<string>())
   const [inPlaceOk, setInPlaceOk] = useState(false)
@@ -406,112 +404,69 @@ export default function AdobeMetadataGenerator() {
     const noSize = accepted.filter(i => i.bundle?.ait && !i.bundle.comment).length
     say(`${accepted.length} template${accepted.length === 1 ? '' : 's'} added${skipped.length ? `, ${skipped.length} skipped (${skipped[0]})` : ''}${noSize ? ` · ${noSize} without a size, please type it` : ''}${note}`)
   }
-  // Opens ZIPs that sit inside the ZIP, so their folders are read like any other (up to 3 levels deep).
-  const expandInner = async (zip: JSZip, depth = 0) => {
-    if (depth > 2) return
-    const { default: JSZipLib } = await import('jszip')
-    for (const entry of Object.values(zip.files).filter(e => !e.dir && /\.zip$/i.test(e.name) && !/(^|\/)__MACOSX/.test(e.name))) {
-      try {
-        const inner = await JSZipLib.loadAsync(await entry.async('uint8array'))
-        await expandInner(inner, depth + 1)
-        const base = entry.name.replace(/\.zip$/i, '')
-        for (const e of Object.values(inner.files)) if (!e.dir) zip.file(`${base}/${e.name}`, await e.async('uint8array'), { date: e.date })
-        zip.remove(entry.name)
-      } catch { /* not a ZIP after all: leave it as a file */ }
-    }
-  }
-  const addZip = async (file: File) => {
-    setZipBusy(`Opening ${file.name}…`)
-    try {
-      const { default: JSZipLib } = await import('jszip')
-      const zip = await JSZipLib.loadAsync(file)
-      await expandInner(zip)
-      await openSource(zip, file.name)
-    } catch { say(`${file.name} could not be opened as a ZIP`) }
-    finally { setZipBusy('') }
-  }
-  // A folder (dropped or chosen) or loose template files: packed into an in-memory ZIP (nothing is uploaded),
-  // so the export gives back the same folders with the metadata written in.
-  // folder: the picked folder when editing in place. ZIPs inside it are left out then, because their files
-  // can't be written back into the ZIP on disk.
+  // A folder (dropped or chosen): packed into an in-memory ZIP (nothing is uploaded) so its templates can be
+  // grouped and read. folder: the real folder on disk when editing in place, where Save into folder writes.
+  // Only folders are taken: ZIP files inside a folder are left out, because their files can't be edited in place.
   const addFiles = async (list: { path: string; file: File }[], name: string, folder?: Dir) => {
     setZipBusy(`Reading ${name}…`)
     try {
       const { default: JSZipLib } = await import('jszip')
       const zip = new JSZipLib()
-      const zipsInside: { path: string; file: File }[] = []
+      let zipsInside = 0
       for (const { path, file } of list) {
-        if (/\.zip$/i.test(path)) zipsInside.push({ path, file })
+        if (/\.zip$/i.test(path)) zipsInside++
         else zip.file(path, file, { date: new Date(file.lastModified) })
       }
-      if (folder) {
-        const n = zipsInside.length
-        await openSource(zip, name, folder, n ? ` · ${n} ZIP file${n === 1 ? '' : 's'} inside left out (unzip ${n === 1 ? 'it' : 'them'} to edit in place)` : '')
-        return
-      }
-      for (const z of zipsInside) {
-        try {
-          const inner = await JSZipLib.loadAsync(z.file)
-          await expandInner(inner)
-          const base = z.path.replace(/\.zip$/i, '')
-          for (const e of Object.values(inner.files)) if (!e.dir) zip.file(`${base}/${e.name}`, await e.async('uint8array'), { date: e.date })
-        } catch { say(`${z.file.name} could not be opened as a ZIP`) }
-      }
-      await openSource(zip, name)
+      await openSource(zip, name, folder, zipsInside ? ` · ${zipsInside} ZIP file${zipsInside === 1 ? '' : 's'} inside left out (unzip ${zipsInside === 1 ? 'it' : 'them'} first)` : '')
     } catch { say(`${name} could not be read`) }
     finally { setZipBusy('') }
   }
+  const onlyFolders = () => say('Only folders can be added: drop a folder or press Choose folder. ZIPs and single files are not taken.')
+  // Opens a folder handle for editing in place (from Choose folder or a drop) and reads it like any other folder.
+  const openFolderHandle = async (dir: Dir) => {
+    setZipBusy(`Reading ${dir.name}…`)
+    try { await addFiles(await readDir(dir), dir.name, dir) } catch { say(`${dir.name} could not be read`); setZipBusy('') }
+  }
+  // A drop. In Chrome and Edge a dropped folder comes with a handle to the real folder, so it is edited in place
+  // like a chosen one (the browser asks once for permission to save). The handles must be asked for before the
+  // drop event ends. Dropped ZIPs and loose files are not taken.
+  const onDrop = (data: DataTransfer) => {
+    type HandleItem = DataTransferItem & { getAsFileSystemHandle?(): Promise<FileSystemHandle | null> }
+    const items = [...data.items].filter(i => i.kind === 'file') as HandleItem[]
+    if (!inPlaceOk || !items.length || !items.every(i => typeof i.getAsFileSystemHandle === 'function')) { void addDropped(data); return }
+    const handles = items.map(i => i.getAsFileSystemHandle!().catch(() => null))
+    void (async () => {
+      let other = 0
+      for (const h of await Promise.all(handles)) {
+        if (h?.kind === 'directory') await openFolderHandle(h as Dir)
+        else other++
+      }
+      if (other) onlyFolders()
+    })()
+  }
+  // Drops in browsers that can't edit files: folders are read and come back as a ZIP download.
   const addDropped = async (data: DataTransfer) => {
     const entries = [...data.items].map(i => i.kind === 'file' ? i.webkitGetAsEntry?.() : null).filter(Boolean) as FileSystemEntry[]
     const folders = entries.filter(e => e.isDirectory)
-    if (!folders.length) { add(data.files); return }
-    // Folders are read with their sub-folders; loose files dropped next to them are added as usual.
-    const files = [...data.files].filter((_, i) => !entries[i]?.isDirectory)
+    if (folders.length < entries.length || !entries.length) onlyFolders()
     for (const f of folders) {
       const list = await readEntry(f)
       await addFiles(list.map(x => ({ path: x.path, file: x.file })), f.name)
     }
-    if (files.length) add(files)
   }
-  // Asks the browser for a folder with permission to edit its files, then reads it like any other folder.
-  const pickFolderInPlace = async () => {
+  // Choose folder: where the browser can edit files, asks for the folder with permission to edit it, so the
+  // metadata is saved straight into it. Elsewhere it is the classic folder upload with a ZIP download.
+  const chooseFolder = async () => {
     const picker = (window as PickerWindow).showDirectoryPicker
-    if (!picker) return
+    if (!inPlaceOk || !picker) { folderInput.current?.click(); return }
     let dir: Dir
     try { dir = await picker.call(window, { mode: 'readwrite', id: 'bappi-asm' }) } catch { return } // closed or refused
-    setZipBusy(`Reading ${dir.name}…`)
-    try { await addFiles(await readDir(dir), dir.name, dir) } catch { say(`${dir.name} could not be read`); setZipBusy('') }
+    await openFolderHandle(dir)
   }
   const addFolderInput = (files: FileList) => {
     const list = [...files].map(f => ({ path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, file: f }))
     const root = list[0]?.path.split('/')[0] || 'Folder'
     void addFiles(list, root)
-  }
-
-  const add = (all: FileList | File[]) => {
-    let files = [...all].filter(f => !isZip(f))
-    for (const z of [...all].filter(isZip)) void addZip(z)
-    // Template files chosen together with their previews: treated like one folder, so sizes are read and the
-    // metadata goes into the files.
-    if (files.some(f => TEMPLATE_EXT.test(f.name))) {
-      void addFiles(files.filter(f => TEMPLATE_EXT.test(f.name) || IMG_EXT.test(f.name)).map(f => ({ path: f.name, file: f })), 'Templates')
-      files = []
-    }
-    if (!files.length) return
-    const maxBytes = (config?.maxUploadMb ?? 20) * 1024 * 1024
-    const room = (config?.maxBatch ?? 200) - itemsRef.current.length
-    const skipped: string[] = []
-    const accepted: Item[] = []
-    for (const file of files) {
-      if (!TYPES.includes(file.type)) { skipped.push(`${file.name}: not JPG, PNG or WebP`); continue }
-      if (file.size > maxBytes) { skipped.push(`${file.name}: over ${config?.maxUploadMb ?? 20} MB`); continue }
-      if (itemsRef.current.some(i => i.file.name === file.name && i.file.size === file.size) || accepted.some(i => i.file.name === file.name && i.file.size === file.size)) { skipped.push(`${file.name}: already added`); continue }
-      if (accepted.length >= room) { skipped.push(`${file.name}: batch limit is ${config?.maxBatch ?? 200}`); continue }
-      accepted.push({ id: crypto.randomUUID(), file, thumb: URL.createObjectURL(file), status: 'pending', title: '', keywords: [], templateType: '', selected: true })
-    }
-    setItems(c => [...c, ...accepted])
-    void identify(accepted)
-    if (skipped.length) say(`Skipped ${skipped.length}: ${skipped[0]}${skipped.length > 1 ? '…' : ''}`)
   }
 
   const call = useCallback(async (item: Item, mode: 'all' | 'title' | 'keywords') => {
@@ -702,7 +657,7 @@ export default function AdobeMetadataGenerator() {
   }
 
   // Save into folder: the same metadata as the ZIP, written straight into the files of each folder opened with
-  // "Edit a folder in place". Only the template file, its JPGs and new Thumbnail / Preview images are written;
+  // Choose folder or dropped as a folder. Only the template file, its JPGs and new Thumbnail / Preview images are written;
   // a renamed template replaces the old file. Nothing is downloaded.
   const saveToFolders = async () => {
     const byZip = groupBySource(inPlace)
@@ -848,19 +803,16 @@ export default function AdobeMetadataGenerator() {
   const presetNames = Object.keys(presets)
   const toggleKw = (id: string) => setOpenKw(cur => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const pickers = <>
-    <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,.zip,application/zip,.ait,.ai,.indt,.indd,.psdt,.psd,.psb" multiple hidden onChange={e => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
     <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: '', directory: '' }} onChange={e => { if (e.target.files?.length) addFolderInput(e.target.files); e.target.value = '' }} />
   </>
-  const dropZone = (big: boolean) => <div className={`md2-drop${big ? ' big' : ''}${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); void addDropped(e.dataTransfer) }}>
+  const dropZone = (big: boolean) => <div className={`md2-drop${big ? ' big' : ''}${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); onDrop(e.dataTransfer) }}>
     <span className="md2-drop-icon"><UploadCloud size={big ? 26 : 20} aria-hidden="true" /></span>
-    <strong>{big ? 'Drop your template folders or ZIPs here' : 'Drop folders or ZIPs'}</strong>
-    <em title={`Any layout works: one folder per template, folders inside folders, ZIPs inside a ZIP, or loose template files with their previews. Up to ${config?.maxBatch ?? 200} items.`}>Any layout works · ZIPs inside ZIPs too</em>
+    <strong>{big ? 'Drop your template folders here' : 'Drop folders'}</strong>
+    <em title={`Any layout works: one folder per template, folders inside folders, or many templates with their previews in one folder. Up to ${config?.maxBatch ?? 200} items.`}>Any layout works · folders inside folders too</em>
     <span className="md2-drop-btns">
-      <button type="button" className="md2-btn" onClick={() => folderInput.current?.click()}><FolderOpen size={14} /> Choose folder</button>
-      <button type="button" className="md2-btn" onClick={() => input.current?.click()}><FileImage size={14} /> Choose files or ZIP</button>
-      {inPlaceOk && <button type="button" className="md2-btn" onClick={() => void pickFolderInPlace()} title="Pick a folder on your computer: the metadata is saved straight into its files, no download"><HardDriveDownload size={14} /> Edit a folder in place</button>}
+      <button type="button" className="md2-btn" onClick={() => void chooseFolder()}><FolderOpen size={14} /> Choose folder</button>
     </span>
-    {inPlaceOk && <small className="md2-drop-note">Edit a folder in place saves into your original files, so there is nothing to download.</small>}
+    <small className="md2-drop-note">{inPlaceOk ? 'Folders only. The metadata is saved straight into your files, no download.' : 'Folders only. Use Chrome or Edge on a computer to save straight into your files.'}</small>
   </div>
   const sw = (on: boolean, set: (v: boolean) => void, label: string, hint?: string, sub = false) =>
     <label className={`md2-switch${sub ? ' sub' : ''}`}><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} /><i aria-hidden="true" /><span>{label}{hint && <small>{hint}</small>}</span></label>
@@ -939,7 +891,7 @@ export default function AdobeMetadataGenerator() {
           {!items.length ? <div className="md2-start">
             {dropZone(true)}
             <ol className="md2-steps">
-              <li><b>1</b><span><strong>Add</strong>Folders or ZIPs with your template files and preview images</span></li>
+              <li><b>1</b><span><strong>Add</strong>Folders with your template files and preview images</span></li>
               <li><b>2</b><span><strong>Generate</strong>AI writes the title and up to {MAX_KW} keywords; size and pages are read from the file</span></li>
               <li><b>3</b><span><strong>{inPlaceOk ? 'Save or download' : 'Download'}</strong>{inPlaceOk ? 'Straight into your folder, or one ZIP with all your files' : 'One ZIP with all your files, metadata written in'}</span></li>
             </ol>
