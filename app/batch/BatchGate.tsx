@@ -5,12 +5,16 @@ import { useState } from 'react'
 import { CheckCircle2, Clock3, FolderOpen, Layers, Loader2, Lock, Send, ShieldCheck, XCircle } from 'lucide-react'
 
 export type Access = 'admin' | 'approved' | 'pending' | 'rejected' | 'none'
-type State = { signedIn: boolean; access: Access; user?: { name: string; email: string } }
+export type GateState = { signedIn: boolean; access: Access; user?: { name: string; email: string } }
+type State = GateState
 
-// What /batch shows to someone who can't use the tool yet: sign in, ask for access, or wait.
-export default function BatchGate({ initial }: { initial: State }) {
+// The request card on /batch for someone who can't use the tool yet: sign in, ask for access, or wait.
+export default function BatchGate({ initial, onChange }: { initial: State; onChange?: (next: State) => void }) {
   const [state, setState] = useState(initial)
-  return <Gate state={state} onSent={access => access === 'approved' || access === 'admin' ? window.location.reload() : setState({ ...state, access })} />
+  return <Gate state={state} onSent={access => {
+    if (access === 'approved' || access === 'admin') return window.location.reload()
+    const next = { ...state, access }; setState(next); onChange?.(next)
+  }} />
 }
 
 function Gate({ state, onSent }: { state: State; onSent: (access: Access) => void }) {
