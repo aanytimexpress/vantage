@@ -6,7 +6,7 @@ import './newyear.css'
 
 // New Year 2027 greeting on the home page. Plays on every visit and refresh of the home page while
 // the season lasts: fireworks and confetti, a big 2027, and the visitor's first name when they are
-// signed in ("Happy New Year 2027, Shahadat"). Click, Esc or the close button ends it early; it ends
+// signed in ("Happy New Year 2027, Shahadat Hossain"). Click, Esc or the close button ends it early; it ends
 // by itself after a few seconds. Visitors who prefer less motion get the greeting without particles.
 export const NEW_YEAR = 2027
 const SEASON_ENDS = Date.UTC(2027, 1, 1) // shown until the end of January 2027
@@ -114,7 +114,7 @@ export default function NewYearGreeting() {
     if (!inSeason()) return
     let done = false
     const start = (n: string | null) => { if (done) return; done = true; setName(n); setShow(true) }
-    fetch('/api/auth/me').then(r => r.json()).then(d => start(d.user?.name ? String(d.user.name).trim().split(/\s+/)[0] : null)).catch(() => start(null))
+    fetch('/api/auth/me').then(r => r.json()).then(d => start(d.user?.name ? String(d.user.name).trim().replace(/\s+/g, ' ') : null)).catch(() => start(null))
     const fallback = setTimeout(() => start(null), 900)
     const replay = () => { playing.current = true; setLeaving(false); setShow(false); requestAnimationFrame(() => setShow(true)) }
     window.addEventListener('newyear-replay', replay)
