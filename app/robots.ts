@@ -1,0 +1,11 @@
+import type { MetadataRoute } from 'next'
+
+// Crawlers (Google and the AdSense review included) may read the public site.
+// Account, admin and API addresses are left out.
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: [{ userAgent: '*', allow: '/', disallow: ['/admin', '/api/', '/login', '/profile', '/my-hours', '/reelfly/admin'] }],
+    sitemap: 'https://bappi.online/sitemap.xml',
+    host: 'https://bappi.online',
+  }
+}

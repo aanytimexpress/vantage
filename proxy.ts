@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
-// Anyone can look around (home page and the tools list). Using any tool, team hours,
-// your profile or the admin panel needs a signed-in account. Pages send people to /login
+// Anyone can look around and use the browser tools (Google's AdSense crawler must see them too).
+// The AI metadata tool asks for sign-in only when you generate (its API checks the session).
+// Your own hours, your profile and the admin panel need a signed-in account. Pages send people to /login
 // (and back afterwards); APIs answer 401.
-const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/api/visits', '/software-library', '/api/software', '/about', '/portfolio', '/batch', '/notifications', '/privacy', '/terms', '/opengraph-image', '/robots.txt', '/sitemap.xml']
+const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/api/visits', '/api/events', '/software-library', '/api/software', '/about', '/portfolio', '/batch', '/notifications', '/privacy', '/terms', '/contact', '/api/contact', '/guides', '/opengraph-image', '/robots.txt', '/sitemap.xml']
 // The Software Library can be browsed without an account. /api/downloads checks sign-in itself,
 // so a signed-out visitor is sent to the login page (and back) instead of getting a JSON error.
 // Guests can look at team hours (the page and its saved data). Scanning Discord (POST) still needs an account.
@@ -11,7 +12,7 @@ const OPEN_GET = ['/work-hours', '/api/discord/team', '/api/batch', '/api/notifi
 // The data backup checks for the super admin or the backup key itself (see app/api/admin/backup).
 const OPEN_SELF_CHECKED = ['/api/admin/backup']
 // ReelFly (Chrome extension) premium: payment callbacks from BDGate and the extension's license checks.
-const OPEN_PREFIX = ['/login', '/api/auth/', '/api/cron/', '/software-library/', '/api/software/', '/api/downloads/', '/api/reelfly/', '/reelfly/premium', '/reelfly/privacy']
+const OPEN_PREFIX = ['/login', '/tools/', '/guides/', '/api/auth/', '/api/cron/', '/software-library/', '/api/software/', '/api/downloads/', '/api/reelfly/', '/reelfly/premium', '/reelfly/privacy']
 
 const b64urlToBytes = (value: string) => {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=')

@@ -25,3 +25,21 @@ export async function sendCodeEmail(to: string, code: string, minutes: number, p
     </div>`,
   })
 }
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
+
+// A message from the public contact form, sent to the site owner with the visitor's address as Reply-To.
+export async function sendContactEmail(name: string, email: string, subject: string, message: string) {
+  const user = process.env.GMAIL_USER || SUPER_ADMIN_EMAIL
+  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, '')
+  if (!pass) throw new MailNotConfigured('GMAIL_APP_PASSWORD is not set')
+  const transport = nodemailer.createTransport({ service: 'gmail', auth: { user, pass } })
+  await transport.sendMail({
+    from: `BAPPI contact form <${user}>`,
+    to: SUPER_ADMIN_EMAIL,
+    replyTo: `${name.replace(/[<>"\r\n]/g, '')} <${email}>`,
+    subject: `Contact form: ${subject || 'New message'}`.replace(/[\r\n]+/g, ' ').slice(0, 160),
+    text: `From: ${name} <${email}>\n\n${message}`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;color:#1e1f22"><p><strong>${escapeHtml(name)}</strong> &lt;${escapeHtml(email)}&gt;</p><p style="white-space:pre-wrap">${escapeHtml(message)}</p></div>`,
+  })
+}

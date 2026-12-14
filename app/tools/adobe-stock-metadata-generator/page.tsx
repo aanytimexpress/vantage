@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, HardDriveDownload, GripVertical, History, Loader2, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from 'lucide-react'
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, HardDriveDownload, GripVertical, History, Loader2, LogIn, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from 'lucide-react'
 import { track } from '@/lib/track'
 import { addKeywords, AI_TAGS, categoryName, cleanKeywords, findBrand, MAX_KEYWORDS, tidyKeywords, uniqueKeywords } from '@/lib/adobe-metadata'
 import { ADOBE, describeArt, jpegSize, readArtInfo, TEMPLATE_EXT, writeJpegMeta, writeTemplateMeta } from '@/lib/stock-files'
@@ -292,6 +292,8 @@ function KeywordEditor({ keywords, onChange }: { keywords: string[]; onChange: (
 
 export default function AdobeMetadataGenerator() {
   const [config, setConfig] = useState<Config | null>(null)
+  // Anyone can open the tool; generating with AI needs a free account (the API answers 401 when signed out).
+  const [signedOut, setSignedOut] = useState(false)
   const [items, setItems] = useState<Item[]>([])
   const [hint, setHint] = useState('')
   const [aiMade, setAiMade] = useState(false)
@@ -319,7 +321,7 @@ export default function AdobeMetadataGenerator() {
   const stop = useRef(false)
   itemsRef.current = items
 
-  const loadConfig = () => fetch('/api/tools/adobe-metadata').then(r => r.json()).then(setConfig).catch(() => setConfig(c => c ?? { configured: false, maxUploadMb: 20, maxBatch: 200, concurrency: 3, isAdmin: false }))
+  const loadConfig = () => fetch('/api/tools/adobe-metadata').then(async r => { if (r.status === 401) { setSignedOut(true); return } setSignedOut(false); setConfig(await r.json()) }).catch(() => setConfig(c => c ?? { configured: false, maxUploadMb: 20, maxBatch: 200, concurrency: 3, isAdmin: false }))
   useEffect(() => { track(TOOL, 'open'); void loadConfig() }, [])
   // Options and presets come back from this browser.
   const loaded = useRef(false)
@@ -878,6 +880,7 @@ export default function AdobeMetadataGenerator() {
         </div>
       </header>
 
+      {signedOut && <div className="alert md-alert" role="status"><LogIn size={17} aria-hidden="true" /><div><strong>Sign in to generate with AI</strong><p>You can add templates and look around now. Generating titles and keywords needs a free account, so everyone gets a fair daily limit.</p></div><Link className="btn primary sm" href={`/login?next=${encodeURIComponent('/tools/adobe-stock-metadata-generator')}`}><LogIn size={14} /> Sign in</Link></div>}
       {config && !config.configured && <div className="alert md-alert" role="alert"><AlertTriangle size={17} aria-hidden="true" /><div><strong>AI isn’t set up yet</strong><p>{config.isAdmin ? 'Add an API key for Claude, OpenAI or Gemini to start generating.' : 'Ask the admin to connect an AI provider. You can add templates now and write metadata by hand.'}</p></div>{config.isAdmin && <Link className="btn primary sm" href="/admin/ai"><Settings2 size={14} /> AI settings</Link>}</div>}
 
       {tab === 'history' ? <section className="md2-card md2-history">
@@ -951,6 +954,7 @@ export default function AdobeMetadataGenerator() {
               </div>
               <div className="md2-actions">
                 {running ? <button className="btn ghost" onClick={() => { stop.current = true }}><X size={15} /> Stop</button>
+                  : toRun > 0 && signedOut ? <Link className="btn primary" href={`/login?next=${encodeURIComponent('/tools/adobe-stock-metadata-generator')}`}><LogIn size={15} /> Sign in to generate</Link>
                   : toRun > 0 && <button className="btn primary" disabled={!!zipBusy || (c.waiting + c.failed > 0 && !config?.configured)} onClick={() => void run()} title={items.some(i => i.bundle && folders.current.has(i.bundle.zipId)) ? 'Writes the metadata straight into your files as each one is ready' : undefined}><Sparkles size={15} /> Generate {toRun}</button>}
                 {c.failed > 0 && !running && <button className="btn ghost" onClick={() => run(items.filter(i => i.status === 'failed').map(i => i.id))}><RotateCcw size={15} /> Retry failed</button>}
                 {ready.length > 0 && <button className={`btn ${step === 3 && !inPlace.length && !unsavedCount ? 'primary' : 'ghost'}`} disabled={!exportRows.length || !!zipBusy || running} onClick={exportZip} title="One ZIP with all your files, metadata written in">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <FolderArchive size={15} />} Download ZIP</button>}
