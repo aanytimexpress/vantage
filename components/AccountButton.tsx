@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { Clock3, LayoutGrid, LogOut, Shield, Sparkles, UserRound, Package } from 'lucide-react'
+import { Bell, LayoutGrid, LogOut, Shield, UserRound } from 'lucide-react'
 import LiveUsers, { Face } from './LiveUsers'
 import ThemeToggle from './ThemeToggle'
 
@@ -41,12 +41,9 @@ function Account() {
     </button>
     {open && <div className="acct-menu" role="menu">
       <div className="acct-who"><strong>{me.name}</strong><span>{me.email}</span><em className={`role-tag ${me.role}`}>{roleLabel[me.role]}</em></div>
-      <Link role="menuitem" href="/my-hours" className="acct-item"><Clock3 size={15} aria-hidden="true" /> My hours</Link>
-      <Link role="menuitem" href="/profile" className="acct-item"><UserRound size={15} aria-hidden="true" /> My profile</Link>
-      {admin && <Link role="menuitem" href="/admin" className="acct-item"><Shield size={15} aria-hidden="true" /> {me.role === 'super_admin' ? 'Super admin panel' : 'Admin panel'}</Link>}
-      {admin && <Link role="menuitem" href="/admin/tools" className="acct-item"><LayoutGrid size={15} aria-hidden="true" /> Tool manager</Link>}
-      {admin && <Link role="menuitem" href="/admin/software-library" className="acct-item"><Package size={15} aria-hidden="true" /> Software Library</Link>}
-      {me.role === 'super_admin' && <Link role="menuitem" href="/admin/ai" className="acct-item"><Sparkles size={15} aria-hidden="true" /> AI settings</Link>}
+      <Link role="menuitem" href="/dashboard" className="acct-item"><LayoutGrid size={15} aria-hidden="true" /> My dashboard</Link>
+      {admin && <Link role="menuitem" href="/admin" className="acct-item"><Shield size={15} aria-hidden="true" /> {me.role === 'super_admin' ? 'Super admin dashboard' : 'Admin dashboard'}</Link>}
+      <Link role="menuitem" href="/notifications" className="acct-item"><Bell size={15} aria-hidden="true" /> Notifications</Link>
       <button role="menuitem" className="acct-item" onClick={logout}><LogOut size={15} aria-hidden="true" /> Log out</button>
     </div>}
   </div>
