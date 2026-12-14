@@ -155,14 +155,13 @@ function Accounts({ users, team, isSuper, busy, act, setError }: { users: User[]
     <section className="team">
       <div className="team-bar"><label className="search"><Search size={15} aria-hidden="true" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Find by name or email" aria-label="Find an account" /></label><span className="adm-count">{shown.length} of {users.length}</span></div>
       <div className="admin-table-wrap"><table className="admin-table">
-        <thead><tr><th>Name</th><th>Email</th><th>Team name</th><th>Role</th><th>Status</th><th>Joined</th><th>Last login</th><th><span className="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Person</th><th>Team name</th><th>Role</th><th>Status</th><th>Last login</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{shown.map(u => {
           const locked = u.role === 'super_admin'
           return <tr key={u.id} className={u.status === 'blocked' ? 'blocked' : ''}>
             <td className="strong"><span className="adm-who"><Face name={u.name} avatarUrl={u.avatarUrl ?? null} size={26} />{editing?.id === u.id
               ? <form className="adm-inline" onSubmit={e => { e.preventDefault(); patch(u, { name: editing.name }, 'Name updated.').then(() => setEditing(null)) }}><input value={editing.name} onChange={e => setEditing({ id: u.id, name: e.target.value })} autoFocus minLength={2} maxLength={80} aria-label="New name" /><button className="btn primary sm" disabled={busy === `u${u.id}`}>Save</button><button type="button" className="btn ghost sm" onClick={() => setEditing(null)}>Cancel</button></form>
-              : <>{u.name}{isSuper && <button className="adm-icon" onClick={() => setEditing({ id: u.id, name: u.name })} aria-label={`Rename ${u.name}`}><Pencil size={13} /></button>}</>}</span></td>
-            <td>{u.email}</td>
+              : <span className="adm-person"><span>{u.name}{isSuper && <button className="adm-icon" onClick={() => setEditing({ id: u.id, name: u.name })} aria-label={`Rename ${u.name}`}><Pencil size={13} /></button>}</span><small title={`Joined ${when(u.createdAt)}`}>{u.email}</small></span>}</span></td>
             <td>{isSuper
               ? <select className="mini-select" value={u.memberName ?? ''} disabled={busy === `u${u.id}`} onChange={e => patch(u, { memberName: e.target.value || null }, 'Team link saved.')} aria-label={`Team name for ${u.name}`}><option value="">Match by name</option>{team.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}</select>
               : u.memberName ?? <span className="muted">By name</span>}</td>
@@ -170,7 +169,7 @@ function Accounts({ users, team, isSuper, busy, act, setError }: { users: User[]
               ? <select className="mini-select" value={u.role} disabled={busy === `u${u.id}`} onChange={e => patch(u, { role: e.target.value }, 'Role changed.')} aria-label={`Role for ${u.name}`}><option value="user">Member</option><option value="admin">Admin</option></select>
               : <em className={`role-tag ${u.role}`}>{roleLabel[u.role]}</em>}</td>
             <td>{u.status === 'blocked' ? <em className="role-tag blocked">Blocked</em> : 'Active'}</td>
-            <td>{when(u.createdAt)}</td><td>{when(u.lastLoginAt)}</td>
+            <td className="adm-when" title={`Joined ${when(u.createdAt)}`}>{when(u.lastLoginAt)}</td>
             <td className="actions"><button className="btn ghost sm" onClick={() => setPerson(u.id)} title="Tools used, AI metadata, page views and recent activity">Activity</button>{!locked && <>
               {isSuper && <>
                 <button className="btn ghost sm" disabled={busy === `u${u.id}`} onClick={() => patch(u, { status: u.status === 'blocked' ? 'active' : 'blocked' }, u.status === 'blocked' ? 'Account unblocked.' : 'Account blocked.')}>{u.status === 'blocked' ? 'Unblock' : 'Block'}</button>

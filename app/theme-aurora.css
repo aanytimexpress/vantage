@@ -157,3 +157,17 @@
 :root:root .wrap, :root:root .home-wrap { max-width: calc(1240px + 2 * var(--gutter, 24px)); margin-left: auto; margin-right: auto; }
 :root:root .ash-main .home-wrap { max-width: 1320px; }
 :root:root .site-foot, :root:root[data-theme="light"] .site-foot { background: transparent; }
+
+/* ---------- Fixes from the page-by-page check ---------- */
+/* Homepage numbers: no grey band behind the cards in light mode. */
+:root:root .lp2 .lp2-numbers, :root:root[data-theme="light"] .lp2 .lp2-numbers { background: transparent !important; box-shadow: none !important; }
+/* Admin tables fit the page: person cell holds name and email, long text wraps instead of widening the table. */
+:root:root .adm-person { display: grid; gap: 1px; min-width: 0; }
+:root:root .adm-person > span { display: inline-flex; align-items: center; gap: 4px; }
+:root:root .adm-person small { color: var(--faint); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+:root:root .adm-when { white-space: nowrap; }
+:root:root .admin-table td.actions { white-space: nowrap; }
+:root:root .admin-table td.wrap-cell, :root:root .adm-list span { overflow-wrap: anywhere; word-break: break-word; }
+:root:root .admin-table .mini-select { max-width: 190px; }
+:root:root .tl-layout > * { min-width: 0; }
+:root:root .admin-table td { white-space: normal; }

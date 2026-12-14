@@ -113,7 +113,7 @@ export default function AiSettingsPage() {
           <p className="adm-hint">Free tiers have daily limits. Fewer “Images at the same time” helps stay under per-minute limits. To turn the tool off for everyone, use the Tool manager.</p>
         </form>
 
-        <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+        <div style={{ display: 'grid', gap: 16, alignContent: 'start', minWidth: 0 }}>
           <section className="adm-box" style={{ marginTop: 0 }}>
             <h2>Last 14 days</h2>
             {u.daily.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Day</th><th>Generated</th><th>Failed</th></tr></thead>

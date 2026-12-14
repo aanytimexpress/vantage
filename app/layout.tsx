@@ -12,6 +12,7 @@ import { getSite } from '@/lib/site'
 import GlobalNav from '@/components/GlobalNav'
 import { VisitBeacon } from '@/components/VisitCounter'
 import CommandPalette from '@/components/CommandPalette'
+import ThemeSync from '@/components/ThemeSync'
 import SiteFooter from '@/components/SiteFooter'
 
 const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap' })
@@ -52,6 +53,7 @@ export default function RootLayout({
         <GlobalNav />
         <CommandPalette />
         <VisitBeacon />
+        <ThemeSync />
         {children}
         <SiteFooter />
         {process.env.NODE_ENV === 'production' && <Analytics />}
