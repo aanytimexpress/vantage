@@ -2,6 +2,8 @@
 // Each body is plain text: "## " starts a heading, "- " a list item, and a blank line a new paragraph.
 // Add a guide here and it shows up on the guides page, in the sitemap and on the related tool pages.
 
+import { EXTRA_GUIDES } from './guides-extra'
+
 export type Guide = {
   slug: string
   title: string
@@ -350,6 +352,7 @@ When a whole set of product photos or previews needs to be monochrome, consisten
 
 The Batch Black and White Converter on this site converts many images at once in your browser and gives you a single ZIP with all the results. Your images never leave your computer.`,
   },
+  ...EXTRA_GUIDES,
 ]
 
 export const guideBySlug = (slug: string) => GUIDES.find(g => g.slug === slug)
