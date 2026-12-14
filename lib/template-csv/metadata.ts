@@ -114,6 +114,8 @@ export function detectColorspace(size: string): "RGB" | "CMYK" {
   const s = ` ${(size || "").toLowerCase().replace(/\s+/g, " ").trim()} `;
   if (/\b(a3|a4|a5)\b/.test(s)) return "CMYK";
   if (/\d\s*(in|inch|inches|")\b/.test(s) || s.includes(" in ") || s.includes("inch")) return "CMYK";
+  // Print templates measured in millimetres or centimetres (e.g. "210 x 297 mm" for A4).
+  if (/\d\s*(mm|cm)\b/.test(s)) return "CMYK";
   return "RGB";
 }
 
