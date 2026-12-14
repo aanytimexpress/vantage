@@ -2,6 +2,8 @@
 // bappi.online's Adobe Stock Metadata Generator (lib/stock-files.ts), so the size/pages text matches
 // what the generator writes into the preview's Comments: "4500 x 3000 px, 1 Page".
 
+import { fromPoints, unitForPoints } from "../print-size";
+
 export type ArtInfo = { width: number; height: number; unit: string; pages: number };
 
 const utf8 = new TextDecoder("utf-8");
@@ -52,13 +54,20 @@ export function readArtInfo(bytes: Uint8Array): ArtInfo | null {
     let w = Number(pick("w")), h = Number(pick("h"));
     const unitName = (pick("unit") ?? "Pixels").toLowerCase();
     if (unitName === "picas") { w *= 12; h *= 12; }
+    if (pages && w && h && (unitName === "points" || unitName === "picas")) {
+      // Sizes in points: an A4 print template must read "210 x 297 mm", not "595 x 842 px" (lib/print-size.ts).
+      const unit = unitForPoints(w, h);
+      return { width: fromPoints(w, unit), height: fromPoints(h, unit), unit, pages };
+    }
     if (pages && w && h) return { width: w, height: h, unit: UNITS[unitName] ?? "px", pages };
   }
   const text = latin1.decode(bytes);
   const pages = (text.match(/\/Type\s*\/Page(?![\s\w])/g) ?? []).length;
   const mb = text.match(/\/(?:ArtBox|TrimBox|MediaBox)\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]/);
   if (!pages || !mb) return null;
-  return { width: Number(mb[3]) - Number(mb[1]), height: Number(mb[4]) - Number(mb[2]), unit: "px", pages };
+  const wPt = Number(mb[3]) - Number(mb[1]), hPt = Number(mb[4]) - Number(mb[2]);
+  const unit = unitForPoints(wPt, hPt);
+  return { width: fromPoints(wPt, unit), height: fromPoints(hPt, unit), unit, pages };
 }
 
 export const describeArt = (a: ArtInfo) => {

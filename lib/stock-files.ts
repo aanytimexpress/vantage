@@ -4,6 +4,7 @@
 // All three keep their metadata in an XMP packet, so one writer serves them all.
 export const TEMPLATE_EXT = /\.(ait|ai|indt|indd|psdt|psd|psb)$/i
 import { Decompress as Zstd } from 'fzstd' // Illustrator 2024+ keeps its document data Zstandard-compressed
+import { fromPoints, unitForPoints } from './print-size'
 
 const enc = new TextEncoder()
 const utf8 = new TextDecoder('utf-8')
@@ -253,6 +254,13 @@ function aiArtboards(t: string): [number, number][] {
   return [...ids].map(() => [0, 0] as [number, number])
 }
 const sizeList = (boxes: [number, number][]) => [...new Set(boxes.map(b => `${Math.round(b[0])} x ${Math.round(b[1])}`))]
+// Artboard or page sizes measured in points: written in the unit the document was made in, so a print
+// template reads "210 x 297 mm" (A4) and a web template "1080 x 1080 px" (see lib/print-size.ts).
+function pointsInfo(boxes: [number, number][], hint?: string, pages = boxes.length): ArtInfo {
+  const unit = unitForPoints(boxes[0][0], boxes[0][1], hint)
+  const sizes = [...new Set(boxes.map(b => `${fromPoints(b[0], unit)} x ${fromPoints(b[1], unit)}`))]
+  return { width: fromPoints(boxes[0][0], unit), height: fromPoints(boxes[0][1], unit), unit, pages, ...(sizes.length > 1 ? { sizes } : {}) }
+}
 
 const UNITS: Record<string, string> = { pixels: 'px', points: 'px', picas: 'px', millimeters: 'mm', centimeters: 'cm', inches: 'in' }
 const round = (n: number) => String(Math.round(n * 100) / 100)
@@ -280,34 +288,33 @@ export async function readArtInfo(bytes: Uint8Array, name = ''): Promise<ArtInfo
     let w = Number(pick('w')), h = Number(pick('h'))
     const unitName = (pick('unit') ?? 'Pixels').toLowerCase()
     if (unitName === 'picas') { w *= 12; h *= 12 }
-    if (pages && w && h) fromXmp = { width: w, height: h, unit: UNITS[unitName] ?? 'px', pages }
+    if (pages && w && h) fromXmp = unitName === 'points' || unitName === 'picas' ? pointsInfo([[w, h]], undefined, pages) : { width: w, height: h, unit: UNITS[unitName] ?? 'px', pages }
   }
   if (isIndesign) return fromXmp
+  // A print unit named in the XMP (the document's rulers) decides the unit for the artboard sizes below.
+  const hint = fromXmp && fromXmp.unit !== 'px' ? fromXmp.unit : undefined
   // Illustrator: the artboard list in its own data is the most reliable source of the count and sizes.
   if (/\.(ait|ai)$/i.test(name) || /%AI\d+_|AIPrivateData/.test(new TextDecoder('latin1').decode(bytes.subarray(0, 4096)))) {
     const text = await aiPrivateText(bytes)
     const boards = text ? aiArtboards(text) : []
-    if (boards.length && boards[0][0] > 0) {
-      const sizes = sizeList(boards)
-      return { width: boards[0][0], height: boards[0][1], unit: 'px', pages: boards.length, ...(sizes.length > 1 ? { sizes } : {}) }
-    }
+    if (boards.length && boards[0][0] > 0) return pointsInfo(boards, hint)
     // Count known but sizes not: the size comes from the XMP or the PDF part.
     if (boards.length) {
-      const first = fromXmp ?? (() => { const b = pdfPageBoxes(bytes)[0]; return b ? { width: b[0], height: b[1], unit: 'px', pages: 1 } : null })()
+      const first = fromXmp ?? (() => { const b = pdfPageBoxes(bytes)[0]; return b ? pointsInfo([b], hint, 1) : null })()
       if (first) return { ...first, pages: boards.length }
     }
   }
   const boxes = pdfPageBoxes(bytes)
   // Mixed artboard sizes: list each size once, in the order the artboards appear.
   if (boxes.length > 1 && (!fromXmp || boxes.length === fromXmp.pages)) {
-    const sizes = sizeList(boxes)
-    if (sizes.length > 1) return { width: boxes[0][0], height: boxes[0][1], unit: 'px', pages: boxes.length, sizes }
+    const info = pointsInfo(boxes, hint)
+    if (info.sizes) return info
   }
   if (fromXmp) return fromXmp
   if (!boxes.length) return null
-  return { width: boxes[0][0], height: boxes[0][1], unit: 'px', pages: boxes.length }
+  return pointsInfo(boxes.slice(0, 1), hint, boxes.length)
 }
-// Width and height (in points, which Illustrator treats as pixels) of each PDF page, using the artboard box.
+// Width and height in points of each PDF page, using the artboard box (pointsInfo picks px, mm or in).
 function pdfPageBoxes(bytes: Uint8Array): [number, number][] {
   const text = new TextDecoder('latin1').decode(bytes)
   // Keyed by object number: a file saved more than once keeps older copies of a page object, and only the
