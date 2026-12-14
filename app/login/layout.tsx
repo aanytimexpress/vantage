@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 
-export const metadata: Metadata = { title: 'Sign in' }
+// Team and account pages are not site content, so search engines leave them out.
+export const metadata: Metadata = { title: 'Sign in', robots: { index: false, follow: true } }
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children

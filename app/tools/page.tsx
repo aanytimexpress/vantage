@@ -1,36 +1,21 @@
-'use client'
-
+import type { Metadata } from 'next'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
-import { Search } from 'lucide-react'
-import ToolIcon from '@/components/ToolIcon'
-import { useTools } from '@/components/useTools'
+import ToolsClient from './ToolsClient'
+import { publicTools } from '@/lib/public-tools'
 
-// Searchable directory of every tool in the registry.
-export default function ToolsPage() {
-  const data = useTools()
-  const [query, setQuery] = useState('')
-  const [cat, setCat] = useState('all')
-  // Links like /tools?cat=image open with that category picked.
-  useEffect(() => { const c = new URLSearchParams(window.location.search).get('cat'); if (c) setCat(c) }, [])
-  const q = query.trim().toLowerCase()
-  const tools = (data?.tools ?? []).filter(t => (cat === 'all' || t.category === cat) && `${t.name} ${t.description}`.toLowerCase().includes(q))
-  const used = new Set((data?.tools ?? []).map(t => t.category))
-  return <main className="home">
-    <div className="home-wrap">
-      <section className="head"><div><h1>All tools</h1></div></section>
-      <div className="tools-bar">
-        <label className="search"><Search size={15} aria-hidden="true" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search tools" aria-label="Search tools" autoFocus /></label>
-        <div className="chips" role="tablist">
-          <button role="tab" aria-selected={cat === 'all'} className={cat === 'all' ? 'on' : ''} onClick={() => setCat('all')}>All</button>
-          {(data?.categories ?? []).filter(c => used.has(c.id)).map(c => <button key={c.id} role="tab" aria-selected={cat === c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{c.name}</button>)}
-        </div>
-      </div>
-      {!data ? <div className="skel-grid">{[0, 1, 2, 3, 4, 5].map(i => <span key={i} className="skel" />)}</div>
-        : tools.length ? <div className="tool-grid">{tools.map(t => t.status === 'active'
-          ? <Link key={t.id} href={t.route} className="tool-card tool-min" title={t.description}><span className="tool-ic"><ToolIcon name={t.icon} size={20} /></span><strong>{t.name}</strong></Link>
-          : <div key={t.id} className="tool-card tool-min off" title={t.description}><span className="tool-ic"><ToolIcon name={t.icon} size={20} /></span><strong>{t.name}</strong><em className="soon">{t.status === 'maintenance' ? 'Paused' : 'Soon'}</em></div>)}</div>
-        : <p className="none">No tool matches “{query}”.</p>}
-    </div>
-  </main>
+export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'All tools', description: 'Every free BAPPI tool in one place: image compressor, resizer, format converter, black and white converter, color and typography tools, ZIP extractor and the Adobe Stock metadata generator.' }
+
+// Rendered on the server with the tool list in the HTML; the browser adds search and filters.
+export default async function Page() {
+  const tools = await publicTools()
+  return <>
+    <ToolsClient initial={tools} />
+    <section className="site-prose">
+      <h2>About these tools</h2>
+      <p>All tools are free. The image and file tools work inside your browser, so your files stay on your computer and nothing is uploaded. Each tool page explains how to use it, with tips and answers to common questions.</p>
+      <ul>{tools.tools.filter(t => t.category !== 'work').map(t => <li key={t.id}><Link href={t.route}>{t.name}</Link>: {t.description}</li>)}</ul>
+      <p>New to image formats or stock metadata? Start with the <Link href="/guides">guides</Link>.</p>
+    </section>
+  </>
 }

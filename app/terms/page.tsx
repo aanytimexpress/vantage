@@ -8,7 +8,7 @@ export default function Page() {
   return <main className="home">
     <article className="legal">
       <h1>Terms of use</h1>
-      <p className="legal-date">Last updated: 15 November 2026</p>
+      <p className="legal-date">Last updated: 14 December 2026</p>
       <p>By using BAPPI you agree to these terms.</p>
       <h2>Using the tools</h2>
       <ul>
@@ -20,8 +20,11 @@ export default function Page() {
       <p>Keep your sign-in details safe. We may block accounts that misuse the site or try to harm it.</p>
       <h2>Software Library</h2>
       <p>Software in the library belongs to its makers. Paid apps link to their official pages; follow each app’s own license.</p>
+      <h2>Ads</h2>
+      <p>The site is free because it shows ads from Google AdSense. See the <Link href="/privacy">privacy policy</Link> for how ads use cookies.</p>
       <h2>Changes</h2>
       <p>We may update the site and these terms. The date at the top shows the latest version.</p>
+      <p>Questions about these terms? Write to us through the <Link href="/contact">contact page</Link>.</p>
       <p><Link href="/privacy">Privacy policy</Link> · <Link href="/about">About</Link></p>
     </article>
   </main>

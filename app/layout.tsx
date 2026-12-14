@@ -6,10 +6,12 @@ import './extra.css'
 import './brand.css'
 import './platform.css'
 import './polish.css'
+import './site.css'
 import { getSite } from '@/lib/site'
 import GlobalNav from '@/components/GlobalNav'
 import { VisitBeacon } from '@/components/VisitCounter'
 import CommandPalette from '@/components/CommandPalette'
+import SiteFooter from '@/components/SiteFooter'
 
 const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap' })
 const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap' })
@@ -50,6 +52,7 @@ export default function RootLayout({
         <CommandPalette />
         <VisitBeacon />
         {children}
+        <SiteFooter />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
