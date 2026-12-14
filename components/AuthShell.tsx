@@ -10,12 +10,12 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
       <div className="a2-brand-in">
         <Link href="/" className="a2-logo"><img src="/logo.svg" alt="" /><span>BAPPI</span></Link>
         <div className="a2-pitch">
-          <h2>Design tools and team hours, in one place.</h2>
+          <h2>Design tools that just work, in one place.</h2>
           <p>Free tools for designers and stock contributors, plus a simple way for our team to track work.</p>
           <ul className="a2-feats">
             <li><span><Tags size={16} /></span><div><b>Adobe Stock metadata</b>Titles, keywords and Adobe checks, written into your files</div></li>
             <li><span><ImageIcon size={16} /></span><div><b>Image tools</b>Resize, convert and compress right in your browser</div></li>
-            <li><span><Clock3 size={16} /></span><div><b>Team hours</b>Work time from Discord, with monthly reports</div></li>
+            <li><span><Clock3 size={16} /></span><div><b>Your dashboard</b>Your tools, history and progress in one place</div></li>
           </ul>
         </div>
         <ul className="a2-trust">

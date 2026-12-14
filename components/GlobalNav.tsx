@@ -37,6 +37,15 @@ export default function GlobalNav() {
   if (path?.startsWith('/login') || path?.startsWith('/reset')) return null
 
   const groups = (data?.categories ?? []).map(category => ({ category, tools: (data?.tools ?? []).filter(t => t.category === category.id) })).filter(g => g.tools.length)
+  // Tools menu: stock tools as the big cards on the left, designer tools in tidy columns, team tools (signed-in
+  // members only) as a small strip at the bottom.
+  const ORDER = ['image', 'design', 'file', 'productivity', 'utilities']
+  const stock = groups.find(g => g.category.id === 'stock')?.tools ?? []
+  const designer = groups.filter(g => ORDER.includes(g.category.id)).sort((a, b) => ORDER.indexOf(a.category.id) - ORDER.indexOf(b.category.id))
+  const team = groups.find(g => g.category.id === 'work')?.tools ?? []
+  const megaItem = (t: NonNullable<typeof data>['tools'][number]) => t.status === 'active'
+    ? <Link key={t.id} href={t.route} className={`gm-item${path === t.route ? ' on' : ''}`} data-cat={t.category}><span className="gm-ic"><ToolIcon name={t.icon} size={17} /></span><span><strong>{t.name}</strong><em>{t.description}</em></span></Link>
+    : <div key={t.id} className="gm-item off" data-cat={t.category} aria-disabled="true"><span className="gm-ic"><ToolIcon name={t.icon} size={17} /></span><span><strong>{t.name} <i>{label(t.status)}</i></strong><em>{t.description}</em></span></div>
   const item = (t: NonNullable<typeof data>['tools'][number]) => t.status === 'active'
     ? <Link key={t.id} href={t.route} className={`gnav-item${path === t.route ? ' on' : ''}`}><ToolIcon name={t.icon} /><span><strong>{t.name}</strong><em>{t.description}</em></span></Link>
     : <div key={t.id} className="gnav-item off" aria-disabled="true"><ToolIcon name={t.icon} /><span><strong>{t.name} <i>{label(t.status)}</i></strong><em>{t.description}</em></span></div>
@@ -49,9 +58,18 @@ export default function GlobalNav() {
       <nav className="gnav-links" aria-label="Main">
         <div className="gnav-group">
           <button className={open === 'tools' || (path?.startsWith('/tools') && !path.startsWith(META)) ? 'on' : ''} onClick={() => setOpen(o => o === 'tools' ? '' : 'tools')} aria-expanded={open === 'tools'}>Tools<ChevronDown size={14} aria-hidden="true" /></button>
-          {open === 'tools' && <div className="gnav-menu gnav-mega">
-            {groups.map(({ category, tools }) => <section key={category.id}><h4>{category.name}</h4>{tools.map(item)}</section>)}
-            <Link href="/tools" className="gnav-mega-all"><LayoutGrid size={15} aria-hidden="true" /> All tools</Link>
+          {open === 'tools' && <div className="gnav-menu gm">
+            {!!stock.length && <aside className="gm-feature">
+              <h4>For stock contributors</h4>
+              {stock.map(t => t.status === 'active'
+                ? <Link key={t.id} href={t.route} className="gm-card"><span className="gm-ic"><ToolIcon name={t.icon} size={19} /></span><strong>{t.name}</strong><em>{t.description}</em></Link>
+                : <div key={t.id} className="gm-card off"><span className="gm-ic"><ToolIcon name={t.icon} size={19} /></span><strong>{t.name} <i>{label(t.status)}</i></strong><em>{t.description}</em></div>)}
+            </aside>}
+            <div className="gm-cols">{designer.map(({ category, tools }) => <section key={category.id}><h4>{category.name}</h4>{tools.map(megaItem)}</section>)}</div>
+            <div className="gm-foot">
+              <Link href="/tools" className="gm-all"><LayoutGrid size={15} aria-hidden="true" /> See all tools</Link>
+              {!!team.length && <div className="gm-team"><span>Team</span>{team.filter(t => t.status === 'active').map(t => <Link key={t.id} href={t.route}><ToolIcon name={t.icon} size={13} />{t.name}</Link>)}</div>}
+            </div>
           </div>}
         </div>
         <Link href={META} className={`gnav-all${path?.startsWith(META) ? ' on' : ''}`}>Metadata</Link>
