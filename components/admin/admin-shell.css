@@ -108,7 +108,7 @@
 /* Charts */
 .ch-area { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 6px; }
 .ch-y { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 22px; color: var(--faint); font-size: 11px; text-align: right; }
-.ch-plot { position: relative; padding-bottom: 22px; }
+.ch-plot { position: relative; height: 100%; box-sizing: border-box; padding-bottom: 22px; }
 .ch-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .ch-grid { stroke: var(--line); stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 .ch-cursor { stroke: var(--faint); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -158,3 +158,4 @@
 .dash-embed > .app { min-height: 0; }
 .dash-embed > .app > .top { display: none; }
 .dash-embed > .app > .wrap { padding-left: 0; padding-right: 0; max-width: none; }
+.ash-logo svg { color: #fff; stroke: #fff; }
