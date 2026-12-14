@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { Eye } from 'lucide-react'
+import { visitorId } from '@/lib/track'
 
 type Stats = { total: number | null; online: number }
 const EVENT = 'bappi-visits'
@@ -13,7 +14,7 @@ export function VisitBeacon() {
   const path = usePathname()
   useEffect(() => {
     if (!path || path.startsWith('/admin')) return
-    fetch('/api/visits', { method: 'POST' }).then(r => r.json()).then((d: Stats) => window.dispatchEvent(new CustomEvent(EVENT, { detail: d }))).catch(() => {})
+    fetch('/api/visits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, visitorId: visitorId() }) }).then(r => r.json()).then((d: Stats) => window.dispatchEvent(new CustomEvent(EVENT, { detail: d }))).catch(() => {})
   }, [path])
   return null
 }

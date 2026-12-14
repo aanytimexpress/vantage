@@ -9,6 +9,8 @@ import TeamFace from '@/components/TeamFace'
 import TeamPhotosAdmin from '@/components/TeamPhotosAdmin'
 import DatabaseAdmin from '@/components/DatabaseAdmin'
 import BatchAccessAdmin from '@/components/BatchAccessAdmin'
+import LiveDashboard from '@/components/admin/LiveDashboard'
+import UserPanel from '@/components/admin/UserPanel'
 
 type Role = 'super_admin' | 'admin' | 'user'
 type User = { id: number; email: string; name: string; role: Role; status: 'active' | 'blocked'; createdAt: string; lastLoginAt: string | null; avatarUrl?: string | null; memberName?: string | null }
@@ -60,11 +62,17 @@ export default function AdminPage() {
       setMe(d.user ?? null)
       if (d.user && d.user.role !== 'user') load(d.user.role === 'super_admin')
     }).catch(() => setMe(null))
-    const fromHash = window.location.hash.slice(1) as Tab
-    if (['overview', 'users', 'team', 'site', 'channel', 'scans', 'activity', 'batch', 'database'].includes(fromHash)) setTab(fromHash)
+    // The admin sidebar (components/admin/AdminShell.tsx) links to sections as /admin#users and so on.
+    const fromHash = () => {
+      const h = (window.location.hash.slice(1) || 'overview') as Tab
+      if (['overview', 'users', 'team', 'site', 'channel', 'scans', 'activity', 'batch', 'database'].includes(h)) { setTab(h); setError(''); setDone('') }
+    }
+    fromHash()
+    window.addEventListener('hashchange', fromHash)
+    return () => window.removeEventListener('hashchange', fromHash)
   }, [load])
 
-  const go = (next: Tab) => { setTab(next); setError(''); setDone(''); history.replaceState(null, '', `#${next}`) }
+  const go = (next: Tab) => { setTab(next); setError(''); setDone(''); window.location.hash = next }
   const act = async (key: string, run: () => Promise<unknown>, message = '') => {
     setBusy(key); setError(''); setDone('')
     try { await run(); await load(isSuper); if (message) setDone(message) }
@@ -89,15 +97,11 @@ export default function AdminPage() {
   ]
 
   return <Shell title={isSuper ? 'Super admin panel' : 'Admin panel'}>
-    <div className="adm">
-      <nav className="adm-nav" aria-label="Admin sections">
-        {nav.map(([key, label, icon]) => <button key={key} className={tab === key ? 'on' : ''} onClick={() => go(key)} aria-current={tab === key ? 'page' : undefined}>{icon}<span>{label}</span></button>)}
-      </nav>
-      <div className="adm-main">
+    <div className="adm-main">
         {error && <div className="alert" role="alert"><div><strong>That didn’t work</strong><p>{error}</p></div><button className="x" onClick={() => setError('')} aria-label="Dismiss"><X size={16} /></button></div>}
         {done && <div className="adm-done" role="status">{done}</div>}
 
-        {tab === 'overview' && <Overview me={me} users={users} scans={scans} team={team} go={go} isSuper={isSuper} online={online} />}
+        {tab === 'overview' && <LiveDashboard name={me.name} isSuper={isSuper} />}
         {tab === 'users' && <Accounts users={users} team={team} isSuper={isSuper} busy={busy} act={act} setError={setError} />}
         {tab === 'team' && <Team team={team} isSuper={isSuper} busy={busy} act={act} />}
         {tab === 'site' && isSuper && site && <SiteForm site={site} busy={busy} act={act} />}
@@ -106,40 +110,13 @@ export default function AdminPage() {
         {tab === 'activity' && <ActivityLog entries={activity} />}
         {tab === 'batch' && <BatchAccessAdmin isSuper={isSuper} />}
         {tab === 'database' && isSuper && <DatabaseAdmin />}
-      </div>
     </div>
   </Shell>
 }
 
-function Shell({ title = 'Admin panel', children }: { title?: string; children: React.ReactNode }) {
-  return <main className="app">
-    <header className="top">
-      <Link href="/" className="brand admin-brand"><ArrowLeft size={16} aria-hidden="true" /><div><strong>{title}</strong><span>Back to team hours</span></div></Link>
-      <div className="top-right"><AccountButton /></div>
-    </header>
-    <div className="wrap">{children}</div>
-  </main>
-}
-
-function Overview({ me, users, scans, team, go, isSuper, online }: { me: User; users: User[]; scans: Scan[]; team: Member[]; go: (t: Tab) => void; isSuper: boolean; online: { users: Online[]; guests: number } }) {
-  const recent = [...users].filter(u => u.lastLoginAt).sort((a, b) => (b.lastLoginAt ?? '').localeCompare(a.lastLoginAt ?? '')).slice(0, 6)
-  const cards: [string, number, Tab][] = [
-    ['Accounts', users.length, 'users'], ['Admins', users.filter(u => u.role !== 'user').length, 'users'],
-    ['Blocked', users.filter(u => u.status === 'blocked').length, 'users'], ['Team members', team.length, 'team'], ['Saved months', scans.length, 'scans'],
-  ]
-  return <>
-    <section className="head"><div><h1>Welcome, {me.name.split(' ')[0]}</h1><p>You’re signed in as {roleLabel[me.role].toLowerCase()}.{isSuper ? ' You can change everything on the site from here.' : ' Only the super admin can change roles, the team list and site content.'}</p></div>
-      {isSuper && <a className="btn ghost" href="/api/admin/backup" download title="Accounts, tools, Software Library, team hours, settings and more, as one JSON file"><Download size={16} aria-hidden="true" /> Download backup</a>}</section>
-    <section className="adm-cards">{cards.map(([label, value, target]) => <button key={label} className="stat" onClick={() => go(target)}><span>{label}</span><strong>{value}</strong></button>)}</section>
-    <section className="adm-box">
-      <h2><span className="live-dot" aria-hidden="true" /> Online now · {online.users.length + online.guests}</h2>
-      {online.users.length || online.guests ? <div className="adm-online">{online.users.map(u => <span key={u.id}><Face name={u.name} avatarUrl={u.avatarUrl} size={26} />{u.name}</span>)}{online.guests > 0 && <span className="muted">+ {online.guests} {online.guests === 1 ? 'guest' : 'guests'}</span>}</div> : <p className="none">Nobody right now.</p>}
-    </section>
-    <section className="adm-box">
-      <h2>Recent sign-ins</h2>
-      {recent.length ? <ul className="adm-list">{recent.map(u => <li key={u.id}><span className="strong">{u.name}</span><span>{u.email}</span><span>{when(u.lastLoginAt)}</span></li>)}</ul> : <p className="none">No sign-ins yet.</p>}
-    </section>
-  </>
+// The page frame. Navigation comes from the admin sidebar (components/admin/AdminShell.tsx, in app/admin/layout.tsx).
+function Shell({ children }: { title?: string; children: React.ReactNode }) {
+  return <main className="home"><div className="home-wrap">{children}</div></main>
 }
 
 function Accounts({ users, team, isSuper, busy, act, setError }: { users: User[]; team: Member[]; isSuper: boolean; busy: string; act: (k: string, r: () => Promise<unknown>, m?: string) => Promise<void>; setError: (e: string) => void }) {
@@ -147,6 +124,8 @@ function Accounts({ users, team, isSuper, busy, act, setError }: { users: User[]
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState({ name: '', email: '', role: 'user' })
   const [editing, setEditing] = useState<{ id: number; name: string } | null>(null)
+  const [person, setPerson] = useState<number | null>(null)
+  const closePerson = useCallback(() => setPerson(null), [])
   const shown = useMemo(() => users.filter(u => `${u.name} ${u.email}`.toLowerCase().includes(query.trim().toLowerCase())), [users, query])
 
   const add = (e: React.FormEvent) => {
@@ -192,7 +171,7 @@ function Accounts({ users, team, isSuper, busy, act, setError }: { users: User[]
               : <em className={`role-tag ${u.role}`}>{roleLabel[u.role]}</em>}</td>
             <td>{u.status === 'blocked' ? <em className="role-tag blocked">Blocked</em> : 'Active'}</td>
             <td>{when(u.createdAt)}</td><td>{when(u.lastLoginAt)}</td>
-            <td className="actions">{!locked && <>
+            <td className="actions"><button className="btn ghost sm" onClick={() => setPerson(u.id)} title="Tools used, AI metadata, page views and recent activity">Activity</button>{!locked && <>
               {isSuper && <>
                 <button className="btn ghost sm" disabled={busy === `u${u.id}`} onClick={() => patch(u, { status: u.status === 'blocked' ? 'active' : 'blocked' }, u.status === 'blocked' ? 'Account unblocked.' : 'Account blocked.')}>{u.status === 'blocked' ? 'Unblock' : 'Block'}</button>
                 <button className="btn ghost sm danger" disabled={busy === `u${u.id}`} onClick={() => remove(u)} aria-label={`Remove ${u.name}`}><Trash2 size={14} aria-hidden="true" /></button>
@@ -203,6 +182,7 @@ function Accounts({ users, team, isSuper, busy, act, setError }: { users: User[]
       </table></div>
       {!shown.length && <p className="none">No account matches “{query}”.</p>}
     </section>
+    {person !== null && <UserPanel id={person} onClose={closePerson} />}
   </>
 }
 

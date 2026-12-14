@@ -79,7 +79,7 @@ export default function LoginPage() {
   return <AuthShell>
     <header className="a2-head">
       <h1>{mode === 'signin' ? 'Welcome back' : mode === 'signup' ? 'Create your free account' : 'Reset your password'}</h1>
-      <p className="a2-sub">{mode === 'signin' ? 'Sign in to use the tools and team hours.' : mode === 'signup' ? 'It takes a minute. No card, no cost.' : 'Enter your email and we’ll send you a link to choose a new password.'}</p>
+      <p className="a2-sub">{mode === 'signin' ? 'Sign in to use the AI tools and your dashboard.' : mode === 'signup' ? 'It takes a minute. No card, no cost.' : 'Enter your email and we’ll send you a link to choose a new password.'}</p>
     </header>
 
     {mode !== 'reset' && <div className="a2-tabs" role="tablist">
@@ -114,7 +114,7 @@ export default function LoginPage() {
     {mode !== 'reset' && <>
       <p className="a2-or"><span>or</span></p>
       <a className="a2-btn ghost" href="/"><Eye size={16} aria-hidden="true" /> Continue as guest</a>
-      <p className="a2-fine a2-guest-note">See team hours without an account. Tools need a free account.</p>
+      <p className="a2-fine a2-guest-note">Most tools work without an account. AI metadata and your dashboard need a free one.</p>
     </>}
     {mode !== 'reset' && <p className="a2-switch">{mode === 'signin' ? <>New to BAPPI? <button type="button" className="a2-link" onClick={() => go('signup')}>Create a free account</button></> : <>Already have an account? <button type="button" className="a2-link" onClick={() => go('signin')}>Sign in</button></>}</p>}
   </AuthShell>

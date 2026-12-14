@@ -4,7 +4,7 @@ import type { MetadataRoute } from 'next'
 // Account, admin and API addresses are left out.
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [{ userAgent: '*', allow: '/', disallow: ['/admin', '/api/', '/login', '/profile', '/my-hours', '/work-hours', '/reelfly/admin'] }],
+    rules: [{ userAgent: '*', allow: '/', disallow: ['/admin', '/api/', '/login', '/profile', '/my-hours', '/work-hours', '/dashboard', '/reelfly/admin'] }],
     sitemap: 'https://bappi.online/sitemap.xml',
     host: 'https://bappi.online',
   }

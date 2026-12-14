@@ -1,0 +1,159 @@
+/* ===== Glass Aurora theme (Dec 2026): one look for the whole site, dark and light =====
+   Loaded last in app/layout.tsx. It retunes the colour variables every page already uses, paints the
+   aurora background once on <body>, and turns cards, menus and the header into frosted glass.
+   Rules are prefixed with :root:root so they win over page CSS loaded later. */
+
+:root:root {
+  --bg-deep: #070a1a;
+  --bg: #0a0d20;
+  --bg-2: rgba(24, 28, 62, 0.58);
+  --bg-3: rgba(14, 17, 40, 0.72);
+  --hover: rgba(255, 255, 255, 0.07);
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #d6d9f0;
+  --head: #f5f6ff;
+  --muted: #a0a5c8;
+  --faint: #7177a0;
+  --blurple: #6366f1;
+  --blurple-hover: #4f46e5;
+  --blurple-soft: rgba(99, 102, 241, 0.2);
+  --accent-2: #ec4899;
+  --accent-3: #22d3ee;
+  --grad: linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #ec4899 120%);
+  --grad-text: linear-gradient(90deg, #a5b4fc, #f0abfc 55%, #67e8f9);
+  --glass-blur: blur(16px) saturate(140%);
+  --glass-solid: rgba(16, 19, 44, 0.985);
+  --shadow-lg: 0 24px 60px -24px rgba(0, 0, 0, 0.7);
+  --radius: 16px;
+  --aurora:
+    radial-gradient(55% 45% at 15% 0%, rgba(99, 102, 241, 0.34), transparent 62%),
+    radial-gradient(45% 40% at 90% 12%, rgba(236, 72, 153, 0.22), transparent 62%),
+    radial-gradient(40% 35% at 0% 60%, rgba(139, 92, 246, 0.14), transparent 65%),
+    radial-gradient(55% 45% at 55% 100%, rgba(34, 211, 238, 0.14), transparent 65%);
+}
+:root:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-deep: #eceef8;
+  --bg: #f6f7fc;
+  --bg-2: rgba(255, 255, 255, 0.72);
+  --bg-3: rgba(236, 238, 250, 0.85);
+  --hover: rgba(99, 102, 241, 0.08);
+  --line: rgba(30, 34, 80, 0.1);
+  --text: #2b2e48;
+  --head: #0e1030;
+  --muted: #5a5f82;
+  --faint: #8a8fb0;
+  --blurple: #5b5cf0;
+  --blurple-hover: #4338ca;
+  --blurple-soft: rgba(91, 92, 240, 0.12);
+  --grad-text: linear-gradient(90deg, #4f46e5, #c026d3 55%, #0891b2);
+  --glass-solid: rgba(255, 255, 255, 0.99);
+  --shadow-lg: 0 24px 60px -28px rgba(30, 34, 80, 0.35);
+  --aurora:
+    radial-gradient(55% 45% at 15% 0%, rgba(99, 102, 241, 0.18), transparent 62%),
+    radial-gradient(45% 40% at 90% 10%, rgba(236, 72, 153, 0.12), transparent 62%),
+    radial-gradient(55% 45% at 50% 100%, rgba(34, 211, 238, 0.12), transparent 65%);
+}
+
+/* Page background: the aurora, painted once and fixed so it never repeats or jumps. */
+:root:root, :root:root body { background-color: var(--bg); }
+:root:root body { background-image: var(--aurora); background-attachment: fixed; background-repeat: no-repeat; }
+:root:root ::selection { background: rgba(139, 92, 246, 0.35); }
+
+/* Pages and sections that painted their own flat background now let the aurora through. */
+:root:root .home, :root:root .app, :root:root main, :root:root .home-wrap, :root:root .wrap, :root:root .lp, :root:root .site-foot { background-color: transparent; }
+
+/* ---------- Header: a floating glass bar ---------- */
+:root:root .gnav { background: transparent; box-shadow: none; padding: 10px 16px 0; backdrop-filter: none; }
+:root:root .gnav-in { height: 56px; max-width: 1240px; padding: 0 14px; border-radius: 18px; background: var(--bg-2); border: 1px solid var(--line); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.55); }
+:root:root .gnav-brand img { border-radius: 10px; }
+:root:root .gnav-links > .gnav-group > button.on, :root:root .gnav-all.on, :root:root .gnav-links > .gnav-group > button:hover, :root:root .gnav-all:hover { background: var(--hover); color: var(--head); }
+:root:root .acct-login { border-radius: 12px; background: var(--grad); box-shadow: 0 8px 22px -10px rgba(99, 102, 241, 0.8); }
+:root:root .acct-login:hover { filter: brightness(1.08); background: var(--grad); }
+
+/* Menus, popovers, drawers and dialogs: frosted, nearly solid so text under them never shows through. */
+:root:root .gnav-menu, :root:root .acct-menu, :root:root .live-menu, :root:root .nb-panel, :root:root .cmdk, :root:root .ch-tip, :root:root .up, :root:root .gnav-drawer {
+  background: var(--glass-solid); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--line); border-color: var(--line);
+}
+:root:root .gm-feature { background: linear-gradient(170deg, rgba(99, 102, 241, 0.16), rgba(236, 72, 153, 0.06) 70%, transparent); }
+:root:root .gm-card { background: var(--bg-2); }
+:root:root .gm-card:hover { border-color: rgba(139, 92, 246, 0.55); }
+:root:root .gm-card .gm-ic { color: #c4b5fd; background: rgba(139, 92, 246, 0.18); }
+:root:root[data-theme="light"] .gm-card .gm-ic { color: #6d28d9; background: rgba(109, 40, 217, 0.1); }
+
+/* ---------- Cards: glass with a hairline border ---------- */
+:root:root .stat, :root:root .team, :root:root .tool-card, :root:root .chart-card, :root:root .adm-box, :root:root .dev-card, :root:root .lv-card, :root:root .lv-kpi,
+:root:root .lp-cat, :root:root .lp-feature, :root:root .lp-why, :root:root .lp-dev, :root:root .drop, :root:root .sw-card, :root:root .guide-list li, :root:root .admin-gate, :root:root .md-panel, :root:root .bw-progress {
+  border-radius: var(--radius); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+}
+:root:root .lv-card, :root:root .lv-kpi { background: var(--bg-2); border-color: var(--line); }
+:root:root a.tool-card:hover, :root:root .lv-card:hover { box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.35); }
+
+/* ---------- Buttons and inputs ---------- */
+:root:root .btn { border-radius: 12px; }
+:root:root .btn.primary { background: var(--grad); color: #fff; box-shadow: 0 10px 24px -12px rgba(99, 102, 241, 0.85); }
+:root:root .btn.primary:hover:not(:disabled) { background: var(--grad); filter: brightness(1.08); }
+:root:root .btn.ghost { background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+:root:root .btn.ghost:hover:not(:disabled) { background: var(--hover); }
+:root:root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus-visible,
+:root:root textarea:focus-visible, :root:root select:focus-visible { outline: 2px solid rgba(139, 92, 246, 0.65); outline-offset: 1px; }
+:root:root :focus-visible { outline-color: #8b5cf6; }
+
+/* ---------- Headings: display font, gradient accents ---------- */
+:root:root h1, :root:root h2, :root:root h3 { letter-spacing: -0.02em; }
+:root:root .grad-text, :root:root .hero h1 span, :root:root .lp-hero h1 span { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---------- Admin frame ---------- */
+:root:root .ash { min-height: calc(100vh - 66px); }
+:root:root .ash-side { top: 66px; height: calc(100vh - 66px); background: transparent; border-right: 1px solid var(--line); }
+:root:root .ash-logo { background: var(--grad); }
+:root:root .ash-group a.on { background: var(--blurple-soft); }
+:root:root .ash-group a.on::before { background: var(--grad); }
+@media (max-width: 900px) { :root:root .ash-side { top: 0; height: 100vh; background: var(--glass-solid); backdrop-filter: var(--glass-blur); } }
+:root:root .lv-seg { background: var(--bg-3); }
+:root:root .lv-seg button.on { background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+:root:root .lv-btn { background: var(--bg-2); border-color: var(--line); border-radius: 10px; }
+:root:root .lv-empty, :root:root .lv-health li, :root:root .lv-online span, :root:root .up-facts div { background: var(--bg-3); }
+
+/* ---------- Footer ---------- */
+:root:root .site-foot { border-top: 1px solid var(--line); background: linear-gradient(180deg, transparent, rgba(99, 102, 241, 0.05)); }
+:root:root[data-theme="light"] .site-foot { background: linear-gradient(180deg, transparent, rgba(99, 102, 241, 0.04)); }
+
+@media (prefers-reduced-motion: reduce) { :root:root body { background-attachment: scroll; } }
+
+/* ---------- Homepage in the aurora look ---------- */
+:root:root .lp2 { --lp2-acc: #a5b4fc; --lp2-acc-2: #f0abfc; --lp2-card: var(--bg-2); }
+:root:root[data-theme="light"] .lp2 { --lp2-acc: #5b5cf0; --lp2-acc-2: #c026d3; }
+:root:root .lp2-hero::after { opacity: .55; }
+:root:root .lp2-glow { background: radial-gradient(520px 280px at 28% 30%, rgba(99, 102, 241, 0.32), transparent 70%), radial-gradient(520px 300px at 74% 22%, rgba(236, 72, 153, 0.22), transparent 70%), radial-gradient(800px 360px at 50% 100%, rgba(34, 211, 238, 0.12), transparent 70%); }
+:root:root[data-theme="light"] .lp2-glow { opacity: .55; }
+:root:root .lp2 .lp2-hero h1 span, :root:root[data-theme="light"] .lp2 .lp2-hero h1 span { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root:root .lp2-kicker { background: var(--blurple-soft); box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.3); color: var(--head); }
+:root:root .lp2-search { border-radius: 18px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line), 0 0 0 6px rgba(99, 102, 241, 0.08), 0 20px 50px -22px rgba(0, 0, 0, 0.6); backdrop-filter: var(--glass-blur); }
+:root:root .lp2-chips a { backdrop-filter: var(--glass-blur); }
+:root:root .lp2-numbers { gap: 14px; overflow: visible; background: transparent; box-shadow: none; border-radius: 0; }
+:root:root .lp2-num { border-radius: 18px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); backdrop-filter: var(--glass-blur); }
+:root:root .lp2-num strong { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root:root .lp-tile, :root:root .lp-card, :root:root .lp2-news-item, :root:root .lp-feature, :root:root .lp2-about, :root:root .lp-dev { backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
+:root:root .lp-tile, :root:root .lp-card, :root:root .lp2-news-item { border-radius: 18px; background-color: var(--bg-2); }
+:root:root .lp-tile:hover, :root:root .lp-card:hover, :root:root .lp2-news-item:hover { box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.45), 0 16px 40px -24px rgba(99, 102, 241, 0.6); }
+:root:root .lp2 .lp-feature, :root:root .lp-feature { border-radius: 22px; background: linear-gradient(135deg, rgba(99, 102, 241, 0.34), rgba(236, 72, 153, 0.22)), var(--bg-2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+:root:root[data-theme="light"] .lp2 .lp-feature, :root:root[data-theme="light"] .lp-feature { background: linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(236, 72, 153, 0.1)), #fff; box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.22); }
+:root:root .lp-feature .lp-feature-cta { background: var(--grad); box-shadow: 0 10px 24px -12px rgba(99, 102, 241, 0.85); }
+:root:root .lp-feature .lp-feature-badge { background: rgba(255, 255, 255, 0.12); color: var(--head); }
+:root:root[data-theme="light"] .lp-feature .lp-feature-badge { background: rgba(99, 102, 241, 0.12); color: #4338ca; }
+:root:root .lp-feature .lp-tile-ic, :root:root .lp-feature [class*="-ic"] { background: rgba(255, 255, 255, 0.12); color: #fff; }
+:root:root[data-theme="light"] .lp-feature .lp-tile-ic, :root:root[data-theme="light"] .lp-feature [class*="-ic"] { background: rgba(99, 102, 241, 0.12); color: #4338ca; }
+:root:root[data-theme="light"] .lp-tile, :root:root[data-theme="light"] .lp-card, :root:root[data-theme="light"] .lp2-news-item, :root:root[data-theme="light"] .lp2-num { background-color: rgba(255, 255, 255, 0.78); box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgba(30, 34, 80, 0.05); }
+:root:root .lp2-about { border-radius: 24px; background: radial-gradient(90% 120% at 100% 0%, rgba(99, 102, 241, 0.14), transparent 60%), var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+:root:root .lp2-guides li { background: var(--bg-3); }
+:root:root .lp2-group h3 em { background: var(--bg-3); }
+:root:root .lp-foot { background: transparent; }
+:root:root .lp-social a { background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+:root:root .lp-dev { border-radius: 24px; background: var(--bg-2); }
+
+/* Page content lines up with the floating header (same width, centred). */
+:root:root .wrap, :root:root .home-wrap { max-width: calc(1240px + 2 * var(--gutter, 24px)); margin-left: auto; margin-right: auto; }
+:root:root .ash-main .home-wrap { max-width: 1320px; }
+:root:root .site-foot, :root:root[data-theme="light"] .site-foot { background: transparent; }

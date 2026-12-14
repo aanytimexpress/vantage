@@ -104,3 +104,37 @@ a.tool-card:hover { box-shadow: inset 0 0 0 1px rgba(154,161,255,.35); }
 .hbar-fill.zone-ok { background: linear-gradient(90deg, #16a34a, #22c55e) !important; }
 .hbar-fill.zone-low { background: linear-gradient(90deg, #dc2626, #f05252) !important; }
 .hbar-target { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--head); opacity: .55; }
+
+/* Tools menu: stock cards on the left, designer tools in columns, team strip at the bottom. */
+.gm { left: -40px; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 0; width: min(920px, calc(100vw - 32px)); padding: 0; overflow: hidden; }
+.gm h4 { margin: 0 0 8px; padding: 0 10px; color: var(--faint); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.gm-feature { display: grid; align-content: start; gap: 10px; padding: 18px 14px; background: linear-gradient(170deg, color-mix(in srgb, #f59e0b 14%, transparent), transparent 70%); border-right: 1px solid var(--line); }
+.gm-card { display: grid; gap: 4px; padding: 14px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); color: var(--text); text-decoration: none; transition: border-color .15s, transform .15s; }
+.gm-card:hover { border-color: color-mix(in srgb, #f59e0b 55%, transparent); transform: translateY(-1px); }
+.gm-card .gm-ic { margin-bottom: 6px; color: #f59e0b; background: color-mix(in srgb, #f59e0b 16%, transparent); }
+.gm-card strong { color: var(--head); font-size: 14px; line-height: 1.3; }
+.gm-card em { color: var(--muted); font-size: 12.5px; font-style: normal; line-height: 1.4; }
+.gm-card.off { opacity: .6; }
+.gm-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 14px; align-content: start; padding: 18px 14px; }
+.gm-cols section { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; min-width: 0; }
+.gm-item { min-width: 0; }
+.gm-item > span:last-child { min-width: 0; flex: 1; }
+.gm-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; color: var(--text); text-decoration: none; }
+.gm-item:hover, .gm-item.on { background: var(--hover); }
+.gm-item strong { display: block; color: var(--head); font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+.gm-item em { display: block; overflow: hidden; color: var(--faint); font-size: 12px; font-style: normal; white-space: nowrap; text-overflow: ellipsis; }
+.gm-item i, .gm-card i { margin-left: 4px; padding: 1px 6px; border-radius: 4px; background: var(--bg-3); color: var(--muted); font-size: 10px; font-style: normal; font-weight: 700; text-transform: uppercase; }
+.gm-item.off { opacity: .55; cursor: default; }
+.gm-ic { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; color: #8b93ff; background: color-mix(in srgb, #8b93ff 14%, transparent); }
+.gm-item[data-cat="design"] .gm-ic { color: #f472b6; background: color-mix(in srgb, #f472b6 14%, transparent); }
+.gm-item[data-cat="file"] .gm-ic { color: #34d399; background: color-mix(in srgb, #34d399 14%, transparent); }
+.gm-item[data-cat="productivity"] .gm-ic, .gm-item[data-cat="utilities"] .gm-ic { color: #38bdf8; background: color-mix(in srgb, #38bdf8 14%, transparent); }
+.gm-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg-3) 60%, transparent); }
+.gm-all { display: inline-flex; align-items: center; gap: 6px; color: #8b93ff; font-size: 13.5px; font-weight: 600; text-decoration: none; }
+.gm-all:hover { text-decoration: underline; }
+.gm-team { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gm-team > span { color: var(--faint); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.gm-team a { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: var(--bg-2); color: var(--muted); font-size: 12.5px; text-decoration: none; }
+.gm-team a:hover { color: var(--head); background: var(--hover); }
+:root[data-theme="light"] .gm-all { color: #4752c4; }
+@media (max-width: 860px) { .gm { grid-template-columns: minmax(0, 1fr); } .gm-feature { border-right: 0; border-bottom: 1px solid var(--line); } }
