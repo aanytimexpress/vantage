@@ -7,6 +7,7 @@ import { Face } from '@/components/LiveUsers'
 import { AreaChart, Bars, fmt } from '@/components/admin/Charts'
 import type { Activity } from '@/components/admin/UserPanel'
 import { ago, useAgo, usePoll } from '@/components/admin/live'
+import { MIN_MONTH_HOURS, meetsTarget } from '@/lib/employees'
 import ProfilePage from '../profile/page'
 import MyHoursPage from '../my-hours/page'
 
@@ -33,8 +34,26 @@ export default function DashboardPage() {
   </main>
 }
 
+// This month's team hours (team members only), from the same saved Discord scan as the My hours tab.
+type Hours = { member: string | null; reports?: { date: string; duration: string; status: string }[] }
+const toMinutes = (d: string) => { const m = d.match(/(\d+)h\s*(\d+)m/); return m ? Number(m[1]) * 60 + Number(m[2]) : 0 }
+const hm = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
+function useMonthHours() {
+  const [hours, setHours] = useState<{ member: string; minutes: number; days: number; review: number } | null>(null)
+  useEffect(() => {
+    const now = new Date()
+    fetch(`/api/my-hours?month=${now.getMonth()}&year=${now.getFullYear()}`).then(r => r.ok ? r.json() : null).then((d: Hours | null) => {
+      if (!d?.member) return
+      const ok = (d.reports ?? []).filter(r => r.status === 'accepted')
+      setHours({ member: d.member, minutes: ok.reduce((n, r) => n + toMinutes(r.duration), 0), days: new Set(ok.map(r => r.date)).size, review: (d.reports ?? []).filter(r => r.status === 'review').length })
+    }).catch(() => {})
+  }, [])
+  return hours
+}
+
 function Overview() {
   const { data, error, at, live } = usePoll<Data>('/api/me/dashboard', 10000)
+  const hours = useMonthHours()
   const updated = useAgo(at)
   if (error && !data) return <p className="lv-err">{error}</p>
   if (!data) return <p className="lv-empty" style={{ marginTop: 20 }}><Loader2 className="spin" size={16} /> Loading your dashboard…</p>
@@ -46,6 +65,7 @@ function Overview() {
     ['AI metadata', t.ai, `${month.ai} in the last 30 days`, <Sparkles key="i" size={15} />, '#a855f7'],
     ['Tools used', t.tools, 'different tools', <Wrench key="i" size={15} />, 'var(--blurple)'],
   ]
+  const monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
   return <>
     <section className="lv-head" style={{ marginTop: 18 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -58,7 +78,12 @@ function Overview() {
         <Link className="lv-btn" href="/notifications"><Bell size={15} /> Notifications</Link>
       </div>
     </section>
-    <section className="lv-kpis">{kpis.map(([label, value, sub, icon, color]) => <div key={label} className="lv-kpi" style={{ ['--kc' as string]: color }}><span>{icon}{label}</span><strong>{fmt(value)}</strong><em>{sub}</em></div>)}</section>
+    <section className="lv-kpis">
+      {hours && <a href="#hours" className="lv-kpi" style={{ ['--kc' as string]: meetsTarget(hours.minutes) ? 'var(--green)' : 'var(--yellow)', textDecoration: 'none' }} title="Open My hours">
+        <span><Clock3 size={15} />Hours in {monthName}</span><strong>{hm(hours.minutes)}</strong>
+        <em>{hours.days} days worked · {meetsTarget(hours.minutes) ? `${MIN_MONTH_HOURS}h target met` : `${hm(Math.max(0, MIN_MONTH_HOURS * 60 - hours.minutes))} to ${MIN_MONTH_HOURS}h`}{hours.review ? ` · ${hours.review} to review` : ''}</em>
+      </a>}
+      {kpis.map(([label, value, sub, icon, color]) => <div key={label} className="lv-kpi" style={{ ['--kc' as string]: color }}><span>{icon}{label}</span><strong>{fmt(value)}</strong><em>{sub}</em></div>)}</section>
     <div className="lv-grid">
       <section className="lv-card">
         <h2>Your last 30 days</h2>
