@@ -113,7 +113,7 @@ export default function LoginPage() {
 
     {mode !== 'reset' && <>
       <p className="a2-or"><span>or</span></p>
-      <a className="a2-btn ghost" href="/work-hours"><Eye size={16} aria-hidden="true" /> Continue as guest</a>
+      <a className="a2-btn ghost" href="/"><Eye size={16} aria-hidden="true" /> Continue as guest</a>
       <p className="a2-fine a2-guest-note">See team hours without an account. Tools need a free account.</p>
     </>}
     {mode !== 'reset' && <p className="a2-switch">{mode === 'signin' ? <>New to BAPPI? <button type="button" className="a2-link" onClick={() => go('signup')}>Create a free account</button></> : <>Already have an account? <button type="button" className="a2-link" onClick={() => go('signin')}>Sign in</button></>}</p>}

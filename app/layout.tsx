@@ -19,13 +19,13 @@ const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', displa
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite()
   void site
-  const description = 'Free design tools that run in your browser: image converters, Adobe Stock metadata, color and type helpers, plus team work hours.'
+  const description = 'Free design tools that run in your browser: image converters, Adobe Stock metadata, color and type helpers, and practical guides for designers.'
   return {
     metadataBase: new URL('https://bappi.online'),
-    title: { default: 'BAPPI – Free design tools and team hours', template: '%s | BAPPI' },
+    title: { default: 'BAPPI – Free design tools and guides for designers', template: '%s | BAPPI' },
     description,
     icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }] },
-    openGraph: { type: 'website', siteName: 'BAPPI', title: 'BAPPI – Free design tools and team hours', description, url: 'https://bappi.online' },
+    openGraph: { type: 'website', siteName: 'BAPPI', title: 'BAPPI – Free design tools and guides for designers', description, url: 'https://bappi.online' },
     twitter: { card: 'summary_large_image' },
   }
 }

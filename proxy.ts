@@ -7,8 +7,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/api/visits', '/api/events', '/software-library', '/api/software', '/about', '/portfolio', '/batch', '/notifications', '/privacy', '/terms', '/contact', '/api/contact', '/guides', '/opengraph-image', '/robots.txt', '/sitemap.xml']
 // The Software Library can be browsed without an account. /api/downloads checks sign-in itself,
 // so a signed-out visitor is sent to the login page (and back) instead of getting a JSON error.
-// Guests can look at team hours (the page and its saved data). Scanning Discord (POST) still needs an account.
-const OPEN_GET = ['/work-hours', '/api/discord/team', '/api/batch', '/api/notifications']
+// Team hours (the page and its saved data) are for signed-in team members only.
+const OPEN_GET = ['/api/batch', '/api/notifications']
 // The data backup checks for the super admin or the backup key itself (see app/api/admin/backup).
 const OPEN_SELF_CHECKED = ['/api/admin/backup']
 // ReelFly (Chrome extension) premium: payment callbacks from BDGate and the extension's license checks.

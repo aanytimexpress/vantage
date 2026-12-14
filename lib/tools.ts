@@ -19,7 +19,7 @@ export const CATEGORIES: Category[] = [
 ]
 
 export const TOOLS: Tool[] = [
-  { id: 'team-hours', name: 'Team Hours', description: 'Everyone’s monthly office hours, read from the Discord report channel.', category: 'work', icon: 'Users', route: '/work-hours', status: 'active', access: 'public', version: '1.4', createdAt: '2026-10-20', updatedAt: '2026-11-01' },
+  { id: 'team-hours', name: 'Team Hours', description: 'Everyone’s monthly office hours, read from the Discord report channel.', category: 'work', icon: 'Users', route: '/work-hours', status: 'active', access: 'user', version: '1.4', createdAt: '2026-10-20', updatedAt: '2026-11-01' },
   { id: 'my-hours', name: 'My Work Hours', description: 'Your own hours, days worked and reports that need review.', category: 'work', icon: 'Clock3', route: '/my-hours', status: 'active', access: 'user', version: '1.0', createdAt: '2026-11-01', updatedAt: '2026-11-01' },
   { id: 'activity-history', name: 'Activity History', description: 'Who scanned, fixed or changed what, and when.', category: 'work', icon: 'Activity', route: '/admin#activity', status: 'active', access: 'admin', version: '1.0', createdAt: '2026-11-01', updatedAt: '2026-11-01' },
   { id: 'monthly-reports', name: 'Monthly Reports', description: 'Printable monthly reports for the whole team.', category: 'work', icon: 'FileBarChart', route: '/work-hours/reports', status: 'active', access: 'admin', version: '1.0', createdAt: '2026-11-02', updatedAt: '2026-11-02' },
@@ -54,5 +54,7 @@ export function canSee(tool: Tool, role: string | null) {
   const admin = role === 'admin' || role === 'super_admin'
   if (tool.status === 'hidden') return false
   if (tool.access === 'admin') return admin
+  // Team tools (hours, reports) are for signed-in team members, not public visitors.
+  if (tool.category === 'work') return role !== null
   return true
 }
