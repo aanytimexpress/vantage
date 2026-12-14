@@ -124,9 +124,38 @@ async function allowWrite(dir: Dir) {
   if (await d.queryPermission(o) === 'granted') return true
   return await d.requestPermission(o) === 'granted'
 }
+// Where child sits inside parent, as folder names ([] = the same folder). null when it isn't inside.
+const pathInside = async (parent: Dir, child: Dir) => (await (parent as ResolveDir).resolve?.(child).catch(() => null)) ?? null
+// Folders given with edit permission are remembered in this browser (IndexedDB), so templates dropped or chosen
+// later from inside one of them need no new folder choice: the remembered folder's permission covers them.
+// Chrome then asks at most "Allow" once per visit (or never, with "Allow on every visit").
+function rootsDb<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> {
+  return new Promise(resolve => {
+    try {
+      const open = indexedDB.open('bappi-asm', 1)
+      open.onupgradeneeded = () => open.result.createObjectStore('kv')
+      open.onerror = () => resolve(undefined)
+      open.onsuccess = () => {
+        try {
+          const tx = open.result.transaction('kv', mode), req = fn(tx.objectStore('kv'))
+          req.onsuccess = () => resolve(req.result); req.onerror = () => resolve(undefined)
+          tx.oncomplete = () => open.result.close()
+        } catch { resolve(undefined) }
+      }
+    } catch { resolve(undefined) }
+  })
+}
+const loadRoots = async () => ((await rootsDb<Dir[]>('readonly', s => s.get('roots'))) ?? []).filter(Boolean)
+async function rememberRoot(dir: Dir) {
+  try {
+    const kept: Dir[] = []
+    for (const d of await loadRoots()) if (!await d.isSameEntry(dir).catch(() => false)) kept.push(d)
+    await rootsDb('readwrite', s => s.put([dir, ...kept].slice(0, 8), 'roots'))
+  } catch { /* remembering is only a convenience */ }
+}
 // The same folder reached through a parent folder, so it shares the parent's permission. null when it isn't inside.
 async function inside(parent: Dir, child: Dir) {
-  const path = await (parent as ResolveDir).resolve?.(child).catch(() => null)
+  const path = await pathInside(parent, child)
   if (!path) return null
   let dir = parent
   for (const s of path) dir = await dir.getDirectoryHandle(s)
@@ -455,7 +484,7 @@ export default function AdobeMetadataGenerator() {
         else other++
       }
       if (other) onlyFolders()
-      else if (dirs > 1) say(`${dirs} folders added. On Generate, choose the folder that holds them and permission is asked only once.`)
+      else if (dirs > 1) say(`${dirs} folders added. Tip: drop the one folder that holds them instead, then saving needs just one Allow click.`)
     })()
   }
   // Drops in browsers that can't edit files: folders are read and come back as a ZIP download.
@@ -475,6 +504,7 @@ export default function AdobeMetadataGenerator() {
     if (!inPlaceOk || !picker) { folderInput.current?.click(); return }
     let dir: Dir
     try { dir = await picker.call(window, { mode: 'readwrite', id: 'bappi-asm' }) } catch { return } // closed or refused
+    void rememberRoot(dir)
     await openFolderHandle(dir)
   }
   const addFolderInput = (files: FileList) => {
@@ -694,11 +724,24 @@ export default function AdobeMetadataGenerator() {
     const ids = [...new Set(list.filter(i => i.bundle && folders.current.has(i.bundle.zipId)).map(i => i.bundle!.zipId))]
     const need: string[] = []
     for (const id of ids) if (!await hasWrite(folders.current.get(id)!)) need.push(id)
+    // A folder chosen before (remembered in this browser) that holds them: its permission covers them all,
+    // so nothing has to be chosen again.
+    if (need.length) for (const root of await loadRoots()) {
+      if (!need.length) break
+      const found: string[] = []
+      for (const id of need) if (await pathInside(root, folders.current.get(id)!)) found.push(id)
+      if (!found.length || !await allowWrite(root).catch(() => false)) continue
+      for (const id of found) {
+        const dir = await inside(root, folders.current.get(id)!).catch(() => null)
+        if (dir) { folders.current.set(id, dir); need.splice(need.indexOf(id), 1) }
+      }
+    }
     const picker = (window as PickerWindow).showDirectoryPicker
     if (need.length > 1 && picker) {
-      say(`Choose the one folder that holds these ${need.length} folders, so permission is asked only once`)
+      say(`Choose the one folder that holds these ${need.length} folders. This is asked only once: the folder is remembered for next time`)
       try {
         const parent = await picker.call(window, { mode: 'readwrite', id: 'bappi-asm', startIn: folders.current.get(need[0]) })
+        void rememberRoot(parent)
         for (const id of [...need]) {
           const dir = await inside(parent, folders.current.get(id)!).catch(() => null)
           if (dir) { folders.current.set(id, dir); need.splice(need.indexOf(id), 1) }
@@ -708,6 +751,7 @@ export default function AdobeMetadataGenerator() {
     for (const id of need) {
       const dir = folders.current.get(id)!
       if (!await allowWrite(dir).catch(() => false)) { say(`No permission to change files in ${dir.name}, so nothing is saved there. Press Generate to try again.`); return false }
+      void rememberRoot(dir)
     }
     return true
   }
