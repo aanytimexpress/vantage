@@ -470,7 +470,7 @@ export default function AdobeMetadataGenerator() {
     try { await addFiles(await readDir(dir), dir.name, dir) } catch { say(`${dir.name} could not be read`); setZipBusy('') }
   }
   // A drop. In Chrome and Edge a dropped folder comes with a handle to the real folder, so it is edited in place
-  // like a chosen one (the browser asks once for permission to save). The handles must be asked for before the
+  // like a chosen one. Permission to save is asked for at the drop (if the browser won't ask yet, Generate asks). The handles must be asked for before the
   // drop event ends. Dropped ZIPs and loose files are not taken.
   const onDrop = (data: DataTransfer) => {
     type HandleItem = DataTransferItem & { getAsFileSystemHandle?(): Promise<FileSystemHandle | null> }
@@ -478,13 +478,12 @@ export default function AdobeMetadataGenerator() {
     if (!inPlaceOk || !items.length || !items.every(i => typeof i.getAsFileSystemHandle === 'function')) { void addDropped(data); return }
     const handles = items.map(i => i.getAsFileSystemHandle!().catch(() => null))
     void (async () => {
-      let other = 0, dirs = 0
-      for (const h of await Promise.all(handles)) {
-        if (h?.kind === 'directory') { await openFolderHandle(h as Dir); dirs++ }
-        else other++
-      }
-      if (other) onlyFolders()
-      else if (dirs > 1) say(`${dirs} folders added. Tip: drop the one folder that holds them instead, then saving needs just one Allow click.`)
+      const all = await Promise.all(handles)
+      const dirs = all.filter(h => h?.kind === 'directory') as Dir[]
+      // Permission to save is asked for now, while you're adding them, so Generate can just write.
+      for (const d of dirs) if (await allowWrite(d).catch(() => false)) void rememberRoot(d)
+      for (const d of dirs) await openFolderHandle(d)
+      if (dirs.length < all.length) onlyFolders()
     })()
   }
   // Drops in browsers that can't edit files: folders are read and come back as a ZIP download.
@@ -717,9 +716,9 @@ export default function AdobeMetadataGenerator() {
   // written; a renamed template replaces the old file. Nothing is downloaded.
   const sigOf = (i: Item) => JSON.stringify([i.title, uniqueKeywords(i.keywords).slice(0, MAX_KW), i.bundle?.comment ?? '', i.category ?? null])
   const needsSave = (i: Item) => i.status === 'done' && i.selected && !!i.title.trim() && !!i.bundle && folders.current.has(i.bundle.zipId) && i.savedSig !== sigOf(i)
-  // The browser gives edit permission per folder it handed over. Several folders dropped together would each ask
-  // again, so when more than one still needs it, one folder that holds them all is chosen instead: one permission
-  // covers them all. Folders it doesn't hold (or a closed picker) are asked for one by one.
+  // Edit permission for the folders you chose or dropped that don't have it yet. Generate never opens a folder
+  // chooser: only the folders you gave are written, each asked for with the browser's Allow at most once. A
+  // folder you refuse is skipped and the others are still saved.
   const askWrite = async (list: Item[]) => {
     const ids = [...new Set(list.filter(i => i.bundle && folders.current.has(i.bundle.zipId)).map(i => i.bundle!.zipId))]
     const need: string[] = []
@@ -736,24 +735,14 @@ export default function AdobeMetadataGenerator() {
         if (dir) { folders.current.set(id, dir); need.splice(need.indexOf(id), 1) }
       }
     }
-    const picker = (window as PickerWindow).showDirectoryPicker
-    if (need.length > 1 && picker) {
-      say(`Choose the one folder that holds these ${need.length} folders. This is asked only once: the folder is remembered for next time`)
-      try {
-        const parent = await picker.call(window, { mode: 'readwrite', id: 'bappi-asm', startIn: folders.current.get(need[0]) })
-        void rememberRoot(parent)
-        for (const id of [...need]) {
-          const dir = await inside(parent, folders.current.get(id)!).catch(() => null)
-          if (dir) { folders.current.set(id, dir); need.splice(need.indexOf(id), 1) }
-        }
-      } catch { /* closed: each folder is asked for below */ }
-    }
+    const refused: string[] = []
     for (const id of need) {
       const dir = folders.current.get(id)!
-      if (!await allowWrite(dir).catch(() => false)) { say(`No permission to change files in ${dir.name}, so nothing is saved there. Press Generate to try again.`); return false }
-      void rememberRoot(dir)
+      if (await allowWrite(dir).catch(() => false)) void rememberRoot(dir)
+      else refused.push(dir.name)
     }
-    return true
+    if (refused.length) say(`No permission to change files in ${refused.join(', ')}, so nothing is saved there. Press Generate to try again.`)
+    return refused.length < ids.length || !ids.length
   }
   // Saves run one at a time, so two templates of the same folder never write at once.
   const saves = useRef<Promise<void>>(Promise.resolve())
