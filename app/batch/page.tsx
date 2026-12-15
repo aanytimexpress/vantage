@@ -1,6 +1,7 @@
 import { batchAccessFor, canUseBatch, type BatchAccess } from '@/lib/batch-access'
 import { currentUser } from '@/lib/session'
 import BatchTool from './BatchTool'
+import ToolVideo from '@/components/ToolVideo'
 import './batch.css'
 
 export const dynamic = 'force-dynamic'
@@ -11,5 +12,8 @@ export const dynamic = 'force-dynamic'
 export default async function BatchPage() {
   const me = await currentUser().catch(() => null)
   const access: BatchAccess = me ? await batchAccessFor(me).catch(() => 'none' as const) : 'none'
-  return <BatchTool locked={!canUseBatch(access)} gate={{ signedIn: Boolean(me), access, user: me ? { name: me.name, email: me.email } : undefined }} />
+  return <>
+    <BatchTool locked={!canUseBatch(access)} gate={{ signedIn: Boolean(me), access, user: me ? { name: me.name, email: me.email } : undefined }} />
+    <section className="site-prose batch-video" aria-label="Video guide"><ToolVideo id="batch" /></section>
+  </>
 }
