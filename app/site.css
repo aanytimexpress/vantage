@@ -8,6 +8,10 @@
 .site-prose a { color: #8b93ff; }
 :root[data-theme="light"] .site-prose a { color: #4752c4; }
 .tool-guide { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 32px; }
+.tool-video { margin: 0 0 8px; }
+.tool-video h2 { margin-top: 0; }
+.tool-video video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 14px; background: #0a0b22; }
+.tool-video figcaption { margin-top: 8px; color: var(--muted); font-size: 14px; }
 .site-faq { margin: 0 0 14px; }
 .site-faq div { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .site-faq dt { color: var(--head); font-weight: 700; }
