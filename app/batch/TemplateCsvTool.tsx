@@ -92,7 +92,8 @@ export default function TemplateCsvTool() {
       const s = JSON.parse(localStorage.getItem(LS) || "{}");
       if (Array.isArray(s.rows)) setRows(s.rows.map((r: Row) => ({ ...r, preview: undefined, keywords: fitKeywords(r.keywords || []) })));
       if (s.batch) setBatch(s.batch);
-      if (s.date) setDate(s.date);
+      // A saved date only comes back while a sheet is still open; an empty sheet starts on today.
+      if (s.date && Array.isArray(s.rows) && s.rows.length) setDate(s.date);
       if (s.rootName) setRootName(s.rootName);
       if (s.prefix !== undefined && s.prefixEdited) { setPrefix(s.prefix); setPrefixEdited(true); }
       prevPrefix.current = s.prefix || "";
@@ -232,7 +233,7 @@ export default function TemplateCsvTool() {
   }));
   const removeRow = (id: string) => { sources.current.delete(id); zipIds.current.delete(id); setRows((rs) => rs.filter((r) => r.id !== id)); };
   const addRow = () => { const r = emptyRow(opts); setRows((rs) => [...rs, r]); setView("form"); setTimeout(() => focusCell(r.id, "A"), 30); };
-  const clearAll = () => { if (rows.length && confirm("Clear all rows from this sheet?")) { setRows([]); setRootName(""); setSel(null); sources.current.clear(); } };
+  const clearAll = () => { if (rows.length && confirm("Clear all rows from this sheet?")) { setRows([]); setRootName(""); setSel(null); setDate(today()); sources.current.clear(); } };
 
   const focusCell = (id: string, col: Col) => {
     setView("form");
@@ -384,7 +385,7 @@ export default function TemplateCsvTool() {
 
       <section className={`tcsv-controls ${batch ? "" : "needs-batch"}`}>
         <div className="tcsv-once"><b>Batch setup</b><span>Write it once. It is added to every template name.</span></div>
-        <label><span>Date</span><input value={date} inputMode="numeric" maxLength={8} onChange={(e) => setDate(e.target.value.replace(/\D/g, "").slice(0, 8))} /></label>
+        <label><span>Date {date !== today() && <button className="tcsv-link" onClick={() => setDate(today())}>today</button>}</span><input value={date} inputMode="numeric" maxLength={8} onChange={(e) => setDate(e.target.value.replace(/\D/g, "").slice(0, 8))} /></label>
         <label><span>Batch no.</span><input ref={batchInput} value={batch} placeholder="196" autoFocus onChange={(e) => setBatch(e.target.value.replace(/[^\w-]/g, ""))} /></label>
         <label className="grow">
           <span>Prefix {prefixEdited && <button className="tcsv-link" onClick={() => setPrefixEdited(false)}>auto</button>}</span>
