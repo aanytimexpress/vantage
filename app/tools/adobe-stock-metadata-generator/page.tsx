@@ -5,11 +5,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, HardDriveDownload, GripVertical, History, Loader2, LogIn, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from 'lucide-react'
 import { track } from '@/lib/track'
 import { addKeywords, AI_TAGS, categoryName, cleanKeywords, findBrand, MAX_KEYWORDS, tidyKeywords, uniqueKeywords } from '@/lib/adobe-metadata'
+import { readJpegMeta } from '@/lib/template-csv/jpeg-meta'
 import { ADOBE, describeArt, jpegSize, readArtInfo, TEMPLATE_EXT, writeJpegMeta, writeTemplateMeta } from '@/lib/stock-files'
 import type JSZip from 'jszip'
 import '../tools.css'
 import './metadata.css'
 
+// A page or option count in a Comments text: "16 Pages", "1 Page", "3 Options".
+const PAGES_RE = /(\d+)\s*(pages?|options?)\b/i
 const TOOL = 'adobe-stock-metadata-generator'
 const MAX_KW = MAX_KEYWORDS
 const TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -474,6 +477,17 @@ export default function AdobeMetadataGenerator() {
         const info = await readArtInfo(bytes, ait).catch(() => null)
         comment = info ? describeArt(info) : ''
       }
+      // No page count in the template (InDesign keeps none we can read): use the size and pages already written
+      // in the preview's Comments, e.g. "A4, 16 Pages" typed earlier. The size read from the template wins.
+      if (!PAGES_RE.test(comment)) {
+        for (const p of [preview, ...pics.filter(x => x !== preview)]) {
+          const saved = await zip.file(p)!.async('uint8array').then(b => readJpegMeta(b).comment.trim()).catch(() => '')
+          if (!saved) continue
+          const pm = saved.match(PAGES_RE)
+          comment = comment ? (pm ? `${comment}, ${pm[1]} ${/^opt/i.test(pm[2]) ? (pm[1] === '1' ? 'Option' : 'Options') : pm[1] === '1' ? 'Page' : 'Pages'}` : comment) : saved
+          break
+        }
+      }
       const dims = async (name: string) => { const p = pics.find(x => baseName(x) === name); return p ? jpegSize(await zip.file(p)!.async('uint8array')) ?? [0, 0] as [number, number] : null }
       const thumb = await dims(ADOBE.thumbnail.name), prev = await dims(ADOBE.preview.name)
       const ext = preview.split('.').pop()!.toLowerCase()
@@ -830,6 +844,7 @@ export default function AdobeMetadataGenerator() {
       else if (!ADOBE.formats.test(b.ait)) out.push({ level: 'bad', text: `Adobe Stock only accepts .ait, .psdt or .indt. Save ${baseName(b.ait)} as a template` })
       if (b.fileMb && b.fileMb > ADOBE.maxFileMb) out.push({ level: 'bad', text: `Template file is ${Math.round(b.fileMb)} MB; the limit is ${ADOBE.maxFileMb} MB` })
       if (b.ait && !b.comment) out.push({ level: 'warn', text: 'Size and page count not found: type them in Comments' })
+      else if (b.ait && !/\d+\s*(pages?|options?)\b/i.test(b.comment)) out.push({ level: 'warn', text: 'Page count not found in the file: add it after the size, e.g. "210 x 297 mm, 20 Pages"' })
       for (const kind of ['thumbnail', 'preview'] as const) {
         const d = kind === 'thumbnail' ? b.thumb : b.prev, r = ADOBE[kind]
         const want = kind === 'thumbnail' ? `${ADOBE.thumbnail.w} x ${ADOBE.thumbnail.h} px` : `${ADOBE.preview.w} px wide, ${ADOBE.preview.minH}–${ADOBE.preview.maxH} px tall`
@@ -1087,7 +1102,7 @@ export default function AdobeMetadataGenerator() {
 
                     {b && <div className="md2-facts">
                       <label><span>Size & pages</span><input value={b.comment} onChange={e => update(item.id, { bundle: { ...b, comment: e.target.value.slice(0, 200) } })} placeholder="e.g. 1080 x 1920 px, 16 Pages" aria-label="Size and pages (Comments)" /></label>
-                      <em className={!b.comment ? 'warn' : ''}>{!b.ait ? 'No template file' : !b.comment ? 'Not found in the file, please type it' : b.comment === b.autoComment ? 'Read from the file' : 'Typed by you'}</em>
+                      <em className={!b.comment || !/\d+\s*(pages?|options?)\b/i.test(b.comment) ? 'warn' : ''}>{!b.ait ? 'No template file' : !b.comment ? 'Not found in the file, please type it' : b.comment === b.autoComment ? (/\d+\s*(pages?|options?)\b/i.test(b.comment) ? 'Read from the file' : 'Size read from the file, please add the page count') : 'Typed by you'}</em>
                     </div>}
 
                     {(item.status === 'pending' || item.status === 'failed') && !item.title && <div className="md2-wait"><Sparkles size={15} /> <span>Waiting for the AI</span><button className="md2-btn" onClick={() => writeManually(item)}><Pencil size={13} /> Write it myself</button></div>}

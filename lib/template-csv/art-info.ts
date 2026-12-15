@@ -3,6 +3,7 @@
 // what the generator writes into the preview's Comments: "4500 x 3000 px, 1 Page".
 
 import { fromPoints, unitForPoints } from "../print-size";
+import { indesignPageSize, isIndesignFile } from "../indesign";
 
 export type ArtInfo = { width: number; height: number; unit: string; pages: number };
 
@@ -47,6 +48,7 @@ export function readArtInfo(bytes: Uint8Array): ArtInfo | null {
     const pages = Number(p?.match(/xmpTPg:NPages(?:>|=")\s*(\d+)/)?.[1] ?? 0);
     return { ...psd, pages: pages || 1 };
   }
+  const indesign = isIndesignFile(bytes);
   if (p) {
     const pages = Number(p.match(/xmpTPg:NPages(?:>|=")\s*(\d+)/)?.[1] ?? 0);
     const box = p.match(/xmpTPg:MaxPageSize[\s\S]*?(?:<\/xmpTPg:MaxPageSize>|\/>)/)?.[0] ?? "";
@@ -61,6 +63,14 @@ export function readArtInfo(bytes: Uint8Array): ArtInfo | null {
     }
     if (pages && w && h) return { width: w, height: h, unit: UNITS[unitName] ?? "px", pages };
   }
+  // InDesign: no size in its XMP and no PDF part (PDF boxes in it belong to placed graphics), so the page size
+  // comes from the file's own page records. The page count isn't readable there: pages 0, left out of the text.
+  if (indesign) {
+    const page = indesignPageSize(bytes);
+    if (!page) return null;
+    const unit = unitForPoints(page[0], page[1]);
+    return { width: fromPoints(page[0], unit), height: fromPoints(page[1], unit), unit, pages: 0 };
+  }
   const text = latin1.decode(bytes);
   const pages = (text.match(/\/Type\s*\/Page(?![\s\w])/g) ?? []).length;
   const mb = text.match(/\/(?:ArtBox|TrimBox|MediaBox)\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]/);
@@ -72,7 +82,8 @@ export function readArtInfo(bytes: Uint8Array): ArtInfo | null {
 
 export const describeArt = (a: ArtInfo) => {
   const n = (v: number) => (a.unit === "px" ? String(Math.round(v)) : round(v));
-  return `${n(a.width)} x ${n(a.height)} ${a.unit}, ${a.pages} ${a.pages === 1 ? "Page" : "Pages"}`;
+  const size = `${n(a.width)} x ${n(a.height)} ${a.unit}`;
+  return a.pages ? `${size}, ${a.pages} ${a.pages === 1 ? "Page" : "Pages"}` : size;
 };
 
 /** Reads only what is needed: the first 8 MB, and the whole file only if that was not enough (max 600 MB). */
