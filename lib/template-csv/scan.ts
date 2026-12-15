@@ -98,6 +98,7 @@ export async function scanSources(
     let keywords: string[] = [];
     let size = "";
     let pages = "";
+    let pagesUnknown = false;
     let metaTitle = "";
     if (preview) {
       try {
@@ -111,6 +112,9 @@ export async function scanSources(
     if (!size && anchor) {
       const tf = g.files.find((f) => f.path.replace(/\//g, "\\") === anchor.path);
       if (tf) [size, pages] = splitComment(await artInfoFromBlob(await tf.blob()));
+      // Size found but no page count (InDesign keeps none we can read): leave Pages empty so the sheet asks
+      // for it, instead of quietly filling in the default "01 Page".
+      if (size && !pages) pagesUnknown = true;
     }
 
     const nameTitle = withoutBatchPrefix(newFolder, opts.prefix).trim() || newFolder;
@@ -131,7 +135,7 @@ export async function scanSources(
       keywords,
       size,
       colorspace: size ? detectColorspace(size) : "RGB",
-      pages: pages || opts.defaultPages,
+      pages: pages || (pagesUnknown ? "" : opts.defaultPages),
       disclaimer: autoDisclaimer(category, title),
     });
     onProgress?.(++done, groups.length);

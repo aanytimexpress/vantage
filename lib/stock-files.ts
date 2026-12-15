@@ -5,6 +5,7 @@
 export const TEMPLATE_EXT = /\.(ait|ai|indt|indd|psdt|psd|psb)$/i
 import { Decompress as Zstd } from 'fzstd' // Illustrator 2024+ keeps its document data Zstandard-compressed
 import { fromPoints, unitForPoints } from './print-size'
+import { indesignPageSize, isIndesignFile } from './indesign'
 
 const enc = new TextEncoder()
 const utf8 = new TextDecoder('utf-8')
@@ -279,7 +280,7 @@ export async function readArtInfo(bytes: Uint8Array, name = ''): Promise<ArtInfo
     const sizes = sizeList(boards)
     return { width: boards[0][0], height: boards[0][1], unit: 'px', pages: boards.length, ...(sizes.length > 1 ? { sizes } : {}) }
   }
-  const isIndesign = /\.(indt|indd)$/i.test(name)
+  const isIndesign = /\.(indt|indd)$/i.test(name) || isIndesignFile(bytes)
   let fromXmp: ArtInfo | null = null
   if (p && hasPages(p.text)) {
     const pages = Number(p.text.match(/xmpTPg:NPages(?:>|=")\s*(\d+)/)?.[1] ?? 0)
@@ -290,7 +291,13 @@ export async function readArtInfo(bytes: Uint8Array, name = ''): Promise<ArtInfo
     if (unitName === 'picas') { w *= 12; h *= 12 }
     if (pages && w && h) fromXmp = unitName === 'points' || unitName === 'picas' ? pointsInfo([[w, h]], undefined, pages) : { width: w, height: h, unit: UNITS[unitName] ?? 'px', pages }
   }
-  if (isIndesign) return fromXmp
+  if (isIndesign) {
+    if (fromXmp) return fromXmp
+    // Not in the XMP (the usual case for .indt/.indd): the page size from the file's own page records.
+    // The page count is not readable this way, so pages is 0 and describeArt leaves it out.
+    const page = indesignPageSize(bytes)
+    return page ? pointsInfo([page], undefined, 0) : null
+  }
   // A print unit named in the XMP (the document's rulers) decides the unit for the artboard sizes below.
   const hint = fromXmp && fromXmp.unit !== 'px' ? fromXmp.unit : undefined
   // Illustrator: the artboard list in its own data is the most reliable source of the count and sizes.
@@ -337,7 +344,7 @@ function pdfPageBoxes(bytes: Uint8Array): [number, number][] {
 export const describeArt = (a: ArtInfo) => {
   const n = (v: number) => a.unit === 'px' ? String(Math.round(v)) : round(v)
   const size = a.sizes?.length ? `${a.sizes.join(' / ')} ${a.unit}` : `${n(a.width)} x ${n(a.height)} ${a.unit}`
-  return `${size}, ${a.pages} ${a.pages === 1 ? 'Page' : 'Pages'}`
+  return a.pages ? `${size}, ${a.pages} ${a.pages === 1 ? 'Page' : 'Pages'}` : size
 }
 
 const dcBlock = (title: string, keywords: string[], comment?: string) =>
