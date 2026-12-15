@@ -161,6 +161,47 @@ async function inside(parent: Dir, child: Dir) {
   for (const s of path) dir = await dir.getDirectoryHandle(s)
   return dir
 }
+// Edit permission for several folders with as few of Chrome's "Allow" prompts as it allows. Chrome asks once
+// per folder and never per file. A folder inside one remembered from before, or inside another folder given here,
+// is reached through that outer folder and shares its single Allow. Only separate folders side by side need one
+// Allow each: Chrome has no way to give them one together. Returns the handle to write each folder through
+// (null where it was refused) and how many Allow prompts were shown.
+async function grantFor(dirs: Dir[]) {
+  const out = new Map<Dir, Dir | null>()
+  let asked = 0
+  const ask = async (d: Dir) => { if (await hasWrite(d)) return true; asked++; return await allowWrite(d).catch(() => false) }
+  let left = [...dirs]
+  for (const root of await loadRoots()) {
+    if (!left.length) break
+    const found: Dir[] = []
+    for (const d of left) if (await pathInside(root, d)) found.push(d)
+    if (!found.length || !await ask(root)) continue
+    for (const d of found) {
+      const h = await inside(root, d).catch(() => null)
+      if (h) { out.set(d, h); left = left.filter(x => x !== d) }
+    }
+  }
+  // Of the rest, only the outermost ones are asked for; one inside another (or the same folder twice) goes through it.
+  const tops: Dir[] = []
+  for (const [k, d] of left.entries()) {
+    let under = false
+    for (const [j, o] of left.entries()) {
+      if (j === k) continue
+      const path = await pathInside(o, d)
+      if (path && (path.length > 0 || j < k)) { under = true; break }
+    }
+    if (!under) tops.push(d)
+  }
+  const granted: Dir[] = []
+  for (const t of tops) { const ok = await ask(t); out.set(t, ok ? t : null); if (ok) granted.push(t) }
+  for (const d of left) if (!out.has(d)) {
+    let h: Dir | null = null
+    for (const t of granted) if (await pathInside(t, d)) { h = await inside(t, d).catch(() => null); if (h) break }
+    out.set(d, h)
+  }
+  for (const t of granted.reverse()) await rememberRoot(t)
+  return { out, asked }
+}
 // What one export step hands to its destination (the ZIP, or the folder on disk). from is the file's path in
 // the source (null for a new Thumbnail.jpg / Preview1.jpg); to is where it should end up; changed is false for
 // files that are copied as they are. Returns the path the file was actually saved at.
@@ -480,10 +521,12 @@ export default function AdobeMetadataGenerator() {
     void (async () => {
       const all = await Promise.all(handles)
       const dirs = all.filter(h => h?.kind === 'directory') as Dir[]
-      // Permission to save is asked for now, while you're adding them, so Generate can just write.
-      for (const d of dirs) if (await allowWrite(d).catch(() => false)) void rememberRoot(d)
-      for (const d of dirs) await openFolderHandle(d)
+      // Permission to save is asked for now, while you're adding them, so Generate can just write. Folders inside
+      // one allowed before share its permission, so Chrome asks once at most (or never, after "Allow on every visit").
+      const { out, asked } = await grantFor(dirs)
+      for (const d of dirs) await openFolderHandle(out.get(d) ?? d)
       if (dirs.length < all.length) onlyFolders()
+      else if (asked > 1) say(`Chrome asks Allow once per folder. Drop the one folder that holds all ${dirs.length} and it asks just once.`)
     })()
   }
   // Drops in browsers that can't edit files: folders are read and come back as a ZIP download.
@@ -503,7 +546,7 @@ export default function AdobeMetadataGenerator() {
     if (!inPlaceOk || !picker) { folderInput.current?.click(); return }
     let dir: Dir
     try { dir = await picker.call(window, { mode: 'readwrite', id: 'bappi-asm' }) } catch { return } // closed or refused
-    void rememberRoot(dir)
+    await rememberRoot(dir)
     await openFolderHandle(dir)
   }
   const addFolderInput = (files: FileList) => {
@@ -723,22 +766,12 @@ export default function AdobeMetadataGenerator() {
     const ids = [...new Set(list.filter(i => i.bundle && folders.current.has(i.bundle.zipId)).map(i => i.bundle!.zipId))]
     const need: string[] = []
     for (const id of ids) if (!await hasWrite(folders.current.get(id)!)) need.push(id)
-    // A folder chosen before (remembered in this browser) that holds them: its permission covers them all,
-    // so nothing has to be chosen again.
-    if (need.length) for (const root of await loadRoots()) {
-      if (!need.length) break
-      const found: string[] = []
-      for (const id of need) if (await pathInside(root, folders.current.get(id)!)) found.push(id)
-      if (!found.length || !await allowWrite(root).catch(() => false)) continue
-      for (const id of found) {
-        const dir = await inside(root, folders.current.get(id)!).catch(() => null)
-        if (dir) { folders.current.set(id, dir); need.splice(need.indexOf(id), 1) }
-      }
-    }
+    // One Allow per separate folder at most: folders inside a remembered or given folder share its permission.
+    const { out } = await grantFor(need.map(id => folders.current.get(id)!))
     const refused: string[] = []
     for (const id of need) {
-      const dir = folders.current.get(id)!
-      if (await allowWrite(dir).catch(() => false)) void rememberRoot(dir)
+      const dir = folders.current.get(id)!, h = out.get(dir)
+      if (h) folders.current.set(id, h)
       else refused.push(dir.name)
     }
     if (refused.length) say(`No permission to change files in ${refused.join(', ')}, so nothing is saved there. Press Generate to try again.`)
@@ -894,7 +927,7 @@ export default function AdobeMetadataGenerator() {
     <span className="md2-drop-btns">
       <button type="button" className="md2-btn" onClick={() => void chooseFolder()}><FolderOpen size={14} /> Choose folder</button>
     </span>
-    <small className="md2-drop-note">{inPlaceOk ? 'Folders only. Press Generate and the metadata is saved straight into your files, no download.' : 'Folders only. Use Chrome or Edge on a computer to save straight into your files.'}</small>
+    <small className="md2-drop-note">{inPlaceOk ? 'Folders only. Drop the one folder that holds all your templates: Chrome asks Allow just once, and Generate saves straight into your files.' : 'Folders only. Use Chrome or Edge on a computer to save straight into your files.'}</small>
   </div>
   const sw = (on: boolean, set: (v: boolean) => void, label: string, hint?: string, sub = false) =>
     <label className={`md2-switch${sub ? ' sub' : ''}`}><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} /><i aria-hidden="true" /><span>{label}{hint && <small>{hint}</small>}</span></label>
