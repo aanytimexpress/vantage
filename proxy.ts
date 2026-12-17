@@ -34,12 +34,26 @@ async function validSession(raw: string | undefined) {
   } catch { return false }
 }
 
+// Every page says which address is the real one (rel="canonical", as an HTTP header, which Google reads like the
+// <link> tag): always https://bappi.online plus the path, without query strings. The same pages are also reachable
+// on the project's *.vercel.app addresses and with ?next=… or tracking parameters, and without this Google files
+// them as "Duplicate without user-selected canonical".
+const SITE = 'https://bappi.online'
+const next = (request: NextRequest) => {
+  const res = NextResponse.next()
+  const { pathname } = request.nextUrl
+  if ((request.method === 'GET' || request.method === 'HEAD') && !pathname.startsWith('/api/') && pathname !== '/opengraph-image') {
+    res.headers.set('Link', `<${SITE}${pathname === '/' ? '/' : pathname.replace(/\/+$/, '')}>; rel="canonical"`)
+  }
+  return res
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
-  if ((request.method === 'GET' || request.method === 'HEAD') && OPEN_GET.includes(pathname)) return NextResponse.next()
-  if (OPEN_SELF_CHECKED.includes(pathname)) return NextResponse.next()
-  if (OPEN_EXACT.includes(pathname) || OPEN_PREFIX.some(p => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return NextResponse.next()
-  if (await validSession(request.cookies.get('dx_session')?.value)) return NextResponse.next()
+  if ((request.method === 'GET' || request.method === 'HEAD') && OPEN_GET.includes(pathname)) return next(request)
+  if (OPEN_SELF_CHECKED.includes(pathname)) return next(request)
+  if (OPEN_EXACT.includes(pathname) || OPEN_PREFIX.some(p => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return next(request)
+  if (await validSession(request.cookies.get('dx_session')?.value)) return next(request)
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
   const login = new URL('/login', request.url)
   if (pathname !== '/') login.searchParams.set('next', `${pathname}${search}`)
