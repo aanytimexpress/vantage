@@ -34,6 +34,44 @@ async function validSession(raw: string | undefined) {
   } catch { return false }
 }
 
+// Template Studio (cm-factory, its own Vercel project) is served at a hidden path of this site, only to the super
+// admin who unlocked it with the Studio PIN (app/admin/studio): the request needs the site session AND a studio
+// pass for the same account, signed after the server checked the super admin role. Everyone else lands on the
+// PIN page (which itself is super admin only).
+const STUDIO_BASE = process.env.STUDIO_BASE || '/studio-124a1a2af74e'
+const STUDIO_ORIGIN = process.env.STUDIO_ORIGIN || 'https://cm-factory-shahadat-hossains-projects-7d622de1.vercel.app'
+
+async function hmacOk(data: string, signature: string) {
+  const secret = process.env.AUTH_SECRET
+  if (!secret) return false
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
+  return crypto.subtle.verify('HMAC', key, b64urlToBytes(signature), new TextEncoder().encode(data))
+}
+const uidOf = (raw: string) => JSON.parse(new TextDecoder().decode(b64urlToBytes(raw.split('.')[0]))) as { uid?: number; exp?: number; scope?: string }
+
+// Single sign-on: the studio trusts this fresh signed header instead of asking for its own password.
+async function studioSso() {
+  const secret = process.env.STUDIO_SSO_SECRET
+  if (!secret) return null
+  const ts = String(Date.now())
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`sso:${ts}`)))
+  return `${ts}.${btoa(String.fromCharCode(...sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`
+}
+
+async function studioAllowed(request: NextRequest) {
+  const session = request.cookies.get('dx_session')?.value
+  const pass = request.cookies.get('studio_pass')?.value
+  if (!session || !pass || !(await validSession(session))) return false
+  const [payload, signature] = pass.split('.')
+  if (!payload || !signature) return false
+  try {
+    if (!(await hmacOk(`studio:${payload}`, signature))) return false
+    const p = uidOf(pass)
+    return p.scope === 'studio' && typeof p.exp === 'number' && p.exp > Date.now() && p.uid === uidOf(session).uid
+  } catch { return false }
+}
+
 // Every page says which address is the real one (rel="canonical", as an HTTP header, which Google reads like the
 // <link> tag): always https://bappi.online plus the path, without query strings. The same pages are also reachable
 // on the project's *.vercel.app addresses and with ?next=… or tracking parameters, and without this Google files
@@ -50,6 +88,17 @@ const next = (request: NextRequest) => {
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
+  if (pathname === STUDIO_BASE || pathname.startsWith(`${STUDIO_BASE}/`)) {
+    if (await studioAllowed(request)) {
+      const headers = new Headers(request.headers)
+      headers.delete('x-studio-sso')
+      const sso = await studioSso()
+      if (sso) headers.set('x-studio-sso', sso)
+      return NextResponse.rewrite(new URL(`${pathname}${search}`, STUDIO_ORIGIN), { request: { headers } })
+    }
+    if (pathname.startsWith(`${STUDIO_BASE}/api/`)) return NextResponse.json({ error: 'Studio is locked.' }, { status: 401 })
+    return NextResponse.redirect(new URL('/admin/studio', request.url))
+  }
   if ((request.method === 'GET' || request.method === 'HEAD') && OPEN_GET.includes(pathname)) return next(request)
   if (OPEN_SELF_CHECKED.includes(pathname)) return next(request)
   if (OPEN_EXACT.includes(pathname) || OPEN_PREFIX.some(p => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return next(request)
@@ -61,4 +110,4 @@ export async function proxy(request: NextRequest) {
 }
 
 // Skip Next.js internals and files with an extension (logo, icons, images).
-export const config = { matcher: ['/((?!_next/|.*\\.[a-zA-Z0-9]+$).*)'] }
+export const config = { matcher: ['/((?!_next/|.*\\.[a-zA-Z0-9]+$).*)', '/studio-124a1a2af74e', '/studio-124a1a2af74e/:path*'] }

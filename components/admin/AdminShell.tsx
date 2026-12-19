@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, Globe, Hash, LayoutDashboard, Layers, Menu, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from 'lucide-react'
+import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, Globe, Hash, LayoutDashboard, LayoutTemplate, Layers, Menu, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from 'lucide-react'
 import './admin-shell.css'
 
 type Me = { id: number; name: string; role: 'super_admin' | 'admin' | 'user'; avatarUrl?: string | null }
@@ -22,6 +22,7 @@ const GROUPS: Group[] = [
     { href: '/admin/tools', label: 'Tool manager', icon: <Wrench size={16} /> },
     { href: '/admin/ai', label: 'AI settings', icon: <Bot size={16} />, superOnly: true },
     { href: '/admin/software-library', label: 'Software Library', icon: <Package size={16} /> },
+    { href: '/admin/studio', label: 'Template Studio', icon: <LayoutTemplate size={16} />, superOnly: true },
   ] },
   { title: 'Team hours', items: [
     { href: '/work-hours', label: 'Team hours', icon: <Clock3 size={16} />, external: true },
