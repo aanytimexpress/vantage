@@ -36,7 +36,7 @@ export default function StudioPage() {
     <div className="home-wrap tool-page">
       <section className="head"><div><p className="crumb"><Link href="/admin">Admin panel</Link></p>
         <h1><LayoutTemplate size={26} aria-hidden="true" /> Template Studio</h1>
-        <p>Make template batches, approve them and send them to Creative Market. Locked with your PIN; after unlocking it stays open on this device for 12 hours.</p></div></section>
+        <p>Generate designs, review them, then upload with one click. Locked with your PIN; after unlocking it stays open on this device for 12 hours.</p></div></section>
       {message && <div className="adm-done" role="status">{message}</div>}
 
       {!info.pinSet ? (
