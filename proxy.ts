@@ -49,6 +49,16 @@ async function hmacOk(data: string, signature: string) {
 }
 const uidOf = (raw: string) => JSON.parse(new TextDecoder().decode(b64urlToBytes(raw.split('.')[0]))) as { uid?: number; exp?: number; scope?: string }
 
+// Single sign-on: the studio trusts this fresh signed header instead of asking for its own password.
+async function studioSso() {
+  const secret = process.env.STUDIO_SSO_SECRET
+  if (!secret) return null
+  const ts = String(Date.now())
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`sso:${ts}`)))
+  return `${ts}.${btoa(String.fromCharCode(...sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`
+}
+
 async function studioAllowed(request: NextRequest) {
   const session = request.cookies.get('dx_session')?.value
   const pass = request.cookies.get('studio_pass')?.value
@@ -79,7 +89,13 @@ const next = (request: NextRequest) => {
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
   if (pathname === STUDIO_BASE || pathname.startsWith(`${STUDIO_BASE}/`)) {
-    if (await studioAllowed(request)) return NextResponse.rewrite(new URL(`${pathname}${search}`, STUDIO_ORIGIN))
+    if (await studioAllowed(request)) {
+      const headers = new Headers(request.headers)
+      headers.delete('x-studio-sso')
+      const sso = await studioSso()
+      if (sso) headers.set('x-studio-sso', sso)
+      return NextResponse.rewrite(new URL(`${pathname}${search}`, STUDIO_ORIGIN), { request: { headers } })
+    }
     if (pathname.startsWith(`${STUDIO_BASE}/api/`)) return NextResponse.json({ error: 'Studio is locked.' }, { status: 401 })
     return NextResponse.redirect(new URL('/admin/studio', request.url))
   }
