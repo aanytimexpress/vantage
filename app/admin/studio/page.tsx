@@ -46,15 +46,15 @@ export default function StudioPage() {
           const d = await post({ action: 'set', pin }); if (d) open(d.studio)
         }}>
           <h2><KeyRound size={17} /> Set your Studio PIN</h2>
-          <label>New PIN (4 to 8 digits)<input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
-          <label>Type it again<input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} value={pin2} onChange={e => setPin2(e.target.value.replace(/\D/g, ''))} /></label>
+          <label className="field"><span>New PIN (4 to 8 digits)</span><input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
+          <label className="field"><span>Type it again</span><input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} value={pin2} onChange={e => setPin2(e.target.value.replace(/\D/g, ''))} /></label>
           {error && <div className="alert" role="alert"><div><strong>That didn’t work</strong><p>{error}</p></div></div>}
           <button className="btn primary" disabled={busy || pin.length < 4}>{busy ? <Loader2 className="spin" size={15} /> : <Lock size={15} />} Save PIN and open</button>
         </form>
       ) : !changing ? (
         <form className="adm-box adm-form" style={{ maxWidth: 420 }} onSubmit={async e => { e.preventDefault(); const d = await post({ action: 'unlock', pin }); if (d) open(d.studio) }}>
           <h2><Lock size={17} /> Enter your PIN</h2>
-          <label>PIN<input type="password" inputMode="numeric" autoComplete="current-password" autoFocus maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
+          <label className="field"><span>PIN</span><input type="password" inputMode="numeric" autoComplete="current-password" autoFocus maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
           {error && <div className="alert" role="alert"><div><strong>That didn’t work</strong><p>{error}</p></div></div>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" disabled={busy || pin.length < 4}>{busy ? <Loader2 className="spin" size={15} /> : <LockOpen size={15} />} Unlock Studio</button>
@@ -65,8 +65,8 @@ export default function StudioPage() {
       ) : (
         <form className="adm-box adm-form" style={{ maxWidth: 420 }} onSubmit={async e => { e.preventDefault(); if (await post({ action: 'change', pin, newPin })) { setChanging(false); setPin(''); setNewPin(''); setMessage('PIN changed.') } }}>
           <h2><KeyRound size={17} /> Change PIN</h2>
-          <label>Current PIN<input type="password" inputMode="numeric" maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
-          <label>New PIN (4 to 8 digits)<input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} value={newPin} onChange={e => setNewPin(e.target.value.replace(/\D/g, ''))} /></label>
+          <label className="field"><span>Current PIN</span><input type="password" inputMode="numeric" maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
+          <label className="field"><span>New PIN (4 to 8 digits)</span><input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} value={newPin} onChange={e => setNewPin(e.target.value.replace(/\D/g, ''))} /></label>
           {error && <div className="alert" role="alert"><div><strong>That didn’t work</strong><p>{error}</p></div></div>}
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn primary" disabled={busy || pin.length < 4 || newPin.length < 4}>{busy ? <Loader2 className="spin" size={15} /> : <KeyRound size={15} />} Save new PIN</button>
