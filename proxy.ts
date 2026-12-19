@@ -94,4 +94,4 @@ export async function proxy(request: NextRequest) {
 }
 
 // Skip Next.js internals and files with an extension (logo, icons, images).
-export const config = { matcher: ['/((?!_next/|.*\\.[a-zA-Z0-9]+$).*)', '/studio-:path*'] }
+export const config = { matcher: ['/((?!_next/|.*\\.[a-zA-Z0-9]+$).*)', '/studio-124a1a2af74e', '/studio-124a1a2af74e/:path*'] }
