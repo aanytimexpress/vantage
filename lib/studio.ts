@@ -51,15 +51,30 @@ export async function checkPin(pin: string): Promise<{ ok: boolean; lockedFor?: 
   return { ok: false, lockedFor: n >= 5 ? 15 : undefined }
 }
 
-function secret() {
-  const value = process.env.AUTH_SECRET
-  if (!value || value.length < 32) throw new Error('AUTH_SECRET is not set')
+// The pass is checked by the studio itself (cm-factory, lib/studio-pass.ts), so it is signed with the secret both
+// projects share (STUDIO_SSO_SECRET), not with this site's session secret.
+function passSecret() {
+  const value = process.env.STUDIO_SSO_SECRET
+  if (!value || value.length < 32) throw new Error('STUDIO_SSO_SECRET is not set')
   return value
 }
 
-/** Signed pass for the super admin who entered the PIN (checked in proxy.ts together with the session). */
+/** Signed pass for the super admin who entered the PIN: the studio lets in only requests that carry it. */
 export function passCookie(uid: number) {
   const payload = Buffer.from(JSON.stringify({ uid, scope: 'studio', exp: Date.now() + PASS_HOURS * 3600_000 })).toString('base64url')
-  const sig = createHmac('sha256', secret()).update(`studio:${payload}`).digest('base64url')
+  const sig = createHmac('sha256', passSecret()).update(`studio:${payload}`).digest('base64url')
   return `${payload}.${sig}`
+}
+
+/** True when this browser already holds a valid pass (the admin Studio page then offers "Open Studio"). */
+export function passValid(raw: string | undefined, uid: number) {
+  if (!raw) return false
+  const [payload, sig] = raw.split('.')
+  if (!payload || !sig) return false
+  try {
+    const expected = createHmac('sha256', passSecret()).update(`studio:${payload}`).digest('base64url')
+    if (expected.length !== sig.length || !timingSafeEqual(Buffer.from(expected), Buffer.from(sig))) return false
+    const p = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { uid?: number; scope?: string; exp?: number }
+    return p.scope === 'studio' && p.uid === uid && typeof p.exp === 'number' && p.exp > Date.now()
+  } catch { return false }
 }

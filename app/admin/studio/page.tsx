@@ -2,12 +2,12 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { KeyRound, LayoutTemplate, Loader2, Lock, LockOpen } from 'lucide-react'
+import { ArrowRight, KeyRound, LayoutTemplate, Loader2, Lock, LockOpen } from 'lucide-react'
 import '../../tools/tools.css'
 
 // Super admin panel → Template Studio: the template factory, behind a PIN that only the super admin sets.
 export default function StudioPage() {
-  const [info, setInfo] = useState<{ pinSet: boolean; studio: string } | null | undefined>(undefined)
+  const [info, setInfo] = useState<{ pinSet: boolean; studio: string; unlocked?: boolean } | null | undefined>(undefined)
   const [pin, setPin] = useState('')
   const [pin2, setPin2] = useState('')
   const [changing, setChanging] = useState(false)
@@ -27,7 +27,7 @@ export default function StudioPage() {
       return d as { studio?: string }
     } catch (e) { setError((e as Error).message); return null } finally { setBusy(false) }
   }
-  const open = (studio?: string) => { window.location.href = `${studio ?? info?.studio}/` }
+  const open = (studio?: string) => { window.location.assign(`${studio ?? info?.studio}/`) }
 
   if (info === undefined) return <main className="home"><div className="home-wrap"><p><Loader2 className="spin" size={18} /> Loading…</p></div></main>
   if (!info) return <main className="home"><div className="home-wrap"><div className="admin-gate"><h1>Super admin only</h1><p>Only the super admin can open the Template Studio.</p><Link className="btn primary" href="/">Home</Link></div></div></main>
@@ -39,7 +39,17 @@ export default function StudioPage() {
         <p>Generate designs, review them, then upload with one click. Locked with your PIN; after unlocking it stays open on this device for 12 hours.</p></div></section>
       {message && <div className="adm-done" role="status">{message}</div>}
 
-      {!info.pinSet ? (
+      {info.unlocked && !changing ? (
+        <div className="adm-box adm-form" style={{ maxWidth: 420 }}>
+          <h2><LockOpen size={17} /> Studio is unlocked on this device</h2>
+          <p style={{ margin: 0, color: 'var(--muted)' }}>Open it right away. Inside the Studio, the Admin button at the top brings you back here.</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <a className="btn primary" href={`${info.studio}/`}>Open Studio <ArrowRight size={15} /></a>
+            <button type="button" className="btn ghost" disabled={busy} onClick={async () => { if (await post({ action: 'lock' })) { setInfo({ ...info, unlocked: false }); setMessage('Studio locked on this device.') } }}>Lock now</button>
+            <button type="button" className="btn ghost" onClick={() => { setChanging(true); setError(''); setPin('') }}>Change PIN</button>
+          </div>
+        </div>
+      ) : !info.pinSet ? (
         <form className="adm-box adm-form" style={{ maxWidth: 420 }} onSubmit={async e => {
           e.preventDefault()
           if (pin !== pin2) { setError('The two PINs are not the same.'); return }
@@ -58,7 +68,6 @@ export default function StudioPage() {
           {error && <div className="alert" role="alert"><div><strong>That didn’t work</strong><p>{error}</p></div></div>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn primary" disabled={busy || pin.length < 4}>{busy ? <Loader2 className="spin" size={15} /> : <LockOpen size={15} />} Unlock Studio</button>
-            <button type="button" className="btn ghost" disabled={busy} onClick={async () => { if (await post({ action: 'lock' })) setMessage('Studio locked on this device.') }}>Lock now</button>
             <button type="button" className="btn ghost" onClick={() => { setChanging(true); setError(''); setPin('') }}>Change PIN</button>
           </div>
         </form>
