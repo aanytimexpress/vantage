@@ -1,8 +1,8 @@
 'use client'
 
 import TeamFace from './TeamFace'
-import { RankBadge, TargetBadge } from './HourBadges'
-import { MIN_MONTH_HOURS, meetsTarget } from '@/lib/employees'
+import { HeadFace, RankBadge, TargetBadge } from './HourBadges'
+import { MIN_MONTH_HOURS, meetsTarget, taglineOf } from '@/lib/employees'
 
 type Summary = { employee: string; minutes: number; dayMap: Map<string, { minutes: number }> }
 const hours = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
@@ -22,11 +22,11 @@ export default function Charts({ summaries, year, month, daysInMonth }: { summar
   const busiest = days.reduce((best, d) => d.minutes > best.minutes ? d : best, days[0])
   if (!people.length) return null
   return <section className="charts" aria-label="Charts">
-    <div className="chart-card">
+    <div className="chart-card chart-people">
       <div className="chart-head"><h2>Hours by person</h2><span><i className="zdot ok" />{MIN_MONTH_HOURS}h+ · <i className="zdot low" />under {MIN_MONTH_HOURS}h</span></div>
       <div className="hbars">
         {people.map((s, i) => <div className={`hbar${i < 3 ? ` podium p${i + 1}` : ''}`} key={s.employee} title={`${short(s.employee)}: ${hours(s.minutes)}`}>
-          <span className="hbar-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><RankBadge rank={i + 1} /><TeamFace name={s.employee} size={20} /><span className="hbar-who">{short(s.employee)}</span><TargetBadge minutes={s.minutes} rank={i + 1} /></span>
+          <span className="hbar-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{i >= 3 && <RankBadge rank={i + 1} />}<HeadFace name={s.employee} rank={i + 1} minutes={s.minutes} size={20} bigSize={32} /><span className="hbar-text"><span className="hbar-who">{short(s.employee)}</span>{taglineOf(s.employee) && <small className="tagline">{taglineOf(s.employee)}</small>}</span><TargetBadge minutes={s.minutes} /></span>
           <span className="hbar-track"><span className={`hbar-fill ${meetsTarget(s.minutes) ? 'zone-ok' : 'zone-low'}`} style={{ width: `${Math.max(3, (s.minutes / top) * 100)}%`, animationDelay: `${i * 40}ms` }} />{target <= top && <i className="hbar-target" style={{ left: `${(target / top) * 100}%` }} aria-hidden="true" />}</span>
           <span className="hbar-val">{hours(s.minutes)}</span>
         </div>)}

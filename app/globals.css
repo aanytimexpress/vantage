@@ -307,3 +307,47 @@ button.day:hover { filter: brightness(1.15); }
 .hbar.podium.p2 .hbar-fill::after { animation-delay: .4s; } .hbar.podium.p3 .hbar-fill::after { animation-delay: .8s; }
 @keyframes bar-shine { 0% { background-position: -60% 0; } 70%, 100% { background-position: 160% 0; } }
 .hbar.podium.p1 .hbar-who { color: #ffd84d; font-weight: 700; }
+/* Badge on the head: medal for the top three (bigger photo), radish for the rest under target */
+.headface { position: relative; flex: none; display: inline-grid; place-items: center; }
+.headface > .avatar { width: 100% !important; height: 100% !important; }
+.hf-badge { position: absolute; left: 50%; bottom: 72%; transform: translateX(-50%); z-index: 2; line-height: 0; pointer-events: auto; }
+.hf-top > .avatar { box-shadow: 0 0 0 2px var(--hf-ring), 0 0 14px var(--hf-glow); animation: hf-glow 2.6s ease-in-out infinite; }
+.hf1 { --hf-ring: #f5b301; --hf-glow: rgba(245, 179, 1, .55); }
+.hf2 { --hf-ring: #cfd6e2; --hf-glow: rgba(207, 214, 226, .45); }
+.hf3 { --hf-ring: #d98a4e; --hf-glow: rgba(217, 138, 78, .5); }
+@keyframes hf-glow { 50% { box-shadow: 0 0 0 2px var(--hf-ring), 0 0 22px var(--hf-glow); } }
+.hf-top .medal { width: 20px; height: 24px; margin: 0; }
+.hf-top .medal svg { width: 20px; height: 24px; }
+.hf-top .medal-crown { top: -10px; font-size: 10px; }
+.hf-mula svg { width: 14px; height: 18px; animation: mula-wobble 2.8s ease-in-out infinite; transform-origin: 50% 90%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.4)); }
+/* room above the head */
+.row .who { overflow: visible; }
+.row.podium { overflow: visible; padding-top: 22px; }
+.row.podium.p1 { padding-top: 30px; }
+.row:has(.hf-low) { padding-top: 16px; }
+.charts .hbar:has(.hf-top) { padding-top: 16px; }
+.charts .hbar.podium.p1 { padding-top: 24px; }
+.charts .hbar:has(.hf-low) { padding-top: 8px; }
+.charts .hf-mula svg { width: 11px; height: 14px; }
+.charts .hf-top .medal, .charts .hf-top .medal svg { width: 16px; height: 19px; }
+.charts .hf-top .medal-crown { top: -9px; font-size: 9px; }
+.charts .hbar .rank { margin-right: 2px; }
+/* Hours by person: full width, everyone visible, titles under names */
+.charts .chart-people { grid-column: 1 / -1; }
+.charts .chart-people .hbars { max-height: none; overflow: visible; gap: 10px; }
+.charts .hbar { grid-template-columns: minmax(240px, 300px) 1fr 84px; }
+.hbar-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.hbar-text .tagline { font-size: 11px; }
+@media (max-width: 640px) { .charts .hbar { grid-template-columns: 170px 1fr 66px; } }
+:root .charts { grid-template-columns: 1fr; }
+.charts .hf-top .medal, .charts .hf-top .medal svg { width: 20px; height: 24px; }
+.charts .hf-top .medal-crown { top: -10px; font-size: 10px; }
+.charts .hf-mula svg { width: 13px; height: 17px; }
+.charts .hf-top { margin: 0 7px; }
+.row .hf-top { margin: 0 9px; }
+.charts .hbar.podium { padding-top: 20px; } .charts .hbar.podium.p1 { padding-top: 28px; }
+:root .charts .hf-top .medal, :root .charts .hf-top .medal svg { width: 24px; height: 28px; }
+:root .row .hf-top .medal, :root .row .hf-top .medal svg { width: 26px; height: 30px; }
+:root .charts .hf-top .medal-crown, :root .row .hf-top .medal-crown { top: -11px; font-size: 12px; }
+:root .charts .hbar.podium { padding-top: 24px; } :root .charts .hbar.podium.p1 { padding-top: 32px; }
+:root .row.podium { padding-top: 28px; } :root .row.podium.p1 { padding-top: 36px; }

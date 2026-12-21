@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowDownUp, Megaphone, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, Hash, Loader2, RefreshCw, Search, Settings2, X } from 'lucide-react'
-import { RankBadge, TargetBadge } from '@/components/HourBadges'
+import { HeadFace, RankBadge, TargetBadge } from '@/components/HourBadges'
 import { EMPLOYEES, MIN_MONTH_HOURS, meetsTarget, taglineOf } from '@/lib/employees'
 import AccountButton from '@/components/AccountButton'
 import Charts from '@/components/Charts'
@@ -388,7 +388,7 @@ export default function Page() {
             const zone = scanned ? (meetsTarget(s.minutes) ? ' zone-ok' : ' zone-low') : ''
             return <Fragment key={s.employee}>
               <button className={`row${isOpen ? ' open' : ''}${empty ? ' empty' : ''}${zone}${scanned && (rankOf.get(s.employee) ?? 9) <= 3 ? ` podium p${rankOf.get(s.employee)}` : ''}`} onClick={() => setOpen(isOpen ? '' : s.employee)} aria-expanded={isOpen} disabled={!scanned}>
-                <span className="who">{scanned && rankOf.has(s.employee) ? <RankBadge rank={rankOf.get(s.employee)!} /> : <b className="rank none" aria-hidden="true">–</b>}<Avatar name={s.employee} /><span className="name-wrap"><span className="name">{displayName(s.employee)}</span>{taglineOf(s.employee) && <small className="tagline">{taglineOf(s.employee)}</small>}</span>{scanned && <TargetBadge minutes={s.minutes} rank={rankOf.get(s.employee)} />}</span>
+                <span className="who">{scanned && rankOf.has(s.employee) ? ((rankOf.get(s.employee) ?? 9) > 3 && <RankBadge rank={rankOf.get(s.employee)!} />) : <b className="rank none" aria-hidden="true">–</b>}{scanned ? <HeadFace name={s.employee} rank={rankOf.get(s.employee)} minutes={s.minutes} size={32} bigSize={48} /> : <Avatar name={s.employee} />}<span className="name-wrap"><span className="name">{displayName(s.employee)}</span>{taglineOf(s.employee) && <small className="tagline">{taglineOf(s.employee)}</small>}</span>{scanned && <TargetBadge minutes={s.minutes} />}</span>
                 <span className="c-strip"><DayStrip summary={scanned ? s : undefined} year={calYear} month={calMonth} daysInMonth={daysInMonth} maxMinutes={maxDayMinutes} /></span>
                 <span className="num">{scanned ? s.days : '—'}</span>
                 <span className="num">{scanned ? (s.review ? <span className="badge">{s.review}</span> : <span className="zero">0</span>) : '—'}</span>
