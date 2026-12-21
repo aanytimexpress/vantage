@@ -36,13 +36,13 @@ function Mula() {
 
 // A face with its badge on the head: the top three get a bigger photo with their medal,
 // everyone else under the monthly target gets a radish.
-export function HeadFace({ name, rank, minutes, size, bigSize }: { name: string; rank?: number; minutes: number; size: number; bigSize: number }) {
+export function HeadFace({ name, rank, minutes, size, bigSize, mulas = 1 }: { name: string; rank?: number; minutes: number; size: number; bigSize: number; mulas?: number }) {
   const top = !!rank && rank <= 3
   const s = top ? bigSize : size
   const mula = !top && !meetsTarget(minutes)
   return <span className={`headface${top ? ` hf-top hf${rank}` : ''}${mula ? ' hf-low' : ''}`} style={{ width: s, height: s }}>
     <TeamFace name={name} size={s} />
     {top && <span className="hf-badge"><RankBadge rank={rank!} /></span>}
-    {mula && <span className="hf-badge hf-mula" title={`${MIN_MONTH_HOURS} hours not reached yet`} aria-label={`${MIN_MONTH_HOURS} hours not reached yet`}><Mula /></span>}
+    {mula && <span className={`hf-badge hf-mula n${mulas}`} title={`${MIN_MONTH_HOURS} hours not reached yet`} aria-label={`${mulas} radish: ${MIN_MONTH_HOURS} hours not reached yet`}>{Array.from({ length: mulas }, (_, i) => <Mula key={i} />)}</span>}
   </span>
 }

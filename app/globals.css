@@ -351,3 +351,11 @@ button.day:hover { filter: brightness(1.15); }
 :root .charts .hf-top .medal-crown, :root .row .hf-top .medal-crown { top: -11px; font-size: 12px; }
 :root .charts .hbar.podium { padding-top: 24px; } :root .charts .hbar.podium.p1 { padding-top: 32px; }
 :root .row.podium { padding-top: 28px; } :root .row.podium.p1 { padding-top: 36px; }
+/* 1 to 3 radishes fanned out on the head */
+.hf-mula { display: flex; align-items: flex-end; }
+.hf-mula svg + svg { margin-left: -6px; }
+.hf-mula.n2 svg:nth-child(1), .hf-mula.n3 svg:nth-child(1) { rotate: -22deg; }
+.hf-mula.n2 svg:nth-child(2), .hf-mula.n3 svg:nth-child(3) { rotate: 22deg; }
+.hf-mula.n3 svg:nth-child(2) { position: relative; z-index: 1; margin-bottom: 3px; }
+.hf-mula svg:nth-child(2) { animation-delay: -.9s; } .hf-mula svg:nth-child(3) { animation-delay: -1.8s; }
+.charts .hf-mula svg + svg { margin-left: -5px; }
