@@ -6,6 +6,9 @@ export const meetsTarget = (minutes: number) => minutes >= MIN_MONTH_HOURS * 60
 
 // Job titles from designxpress.agency, shown under each name in Team hours. Leave a name out to show nothing.
 export const TAGLINES: Record<string, string> = {
+  'Fahim Khan': 'Senior Graphic Designer',
+  'Hasibur Rahman': 'Coordinator & Senior Designer',
+  'Nahid Hossain': 'Graphic Designer',
   'Noman': 'Graphic Designer',
   'Partho Sarkar': 'Senior Graphic Designer',
   'Rj Raju Ahmed': 'Graphic Designer',
