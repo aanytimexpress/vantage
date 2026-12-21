@@ -254,6 +254,8 @@ export default function Page() {
   const metTarget = summaries.filter(s => meetsTarget(s.minutes)).length
   const shownTeam = useCountUp(teamMinutes, scanCount)
 
+  // Rank by most hours across the whole team, so the number stays the same whatever the sort or search.
+  const rankOf = useMemo(() => new Map([...summaries].filter(s => s.minutes > 0).sort((a, b) => b.minutes - a.minutes || displayName(a.employee).localeCompare(displayName(b.employee))).map((s, i) => [s.employee, i + 1])), [summaries])
   const visible = summaries
     .filter(s => displayName(s.employee).toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => sort === 'name' ? displayName(a.employee).localeCompare(displayName(b.employee)) : sort === 'review' ? b.review - a.review || b.minutes - a.minutes : b.minutes - a.minutes || displayName(a.employee).localeCompare(displayName(b.employee)))
@@ -385,7 +387,7 @@ export default function Page() {
             const zone = scanned ? (meetsTarget(s.minutes) ? ' zone-ok' : ' zone-low') : ''
             return <Fragment key={s.employee}>
               <button className={`row${isOpen ? ' open' : ''}${empty ? ' empty' : ''}${zone}`} onClick={() => setOpen(isOpen ? '' : s.employee)} aria-expanded={isOpen} disabled={!scanned}>
-                <span className="who"><Avatar name={s.employee} /><span className="name">{displayName(s.employee)}</span></span>
+                <span className="who">{scanned && rankOf.has(s.employee) ? <b className={`rank r${rankOf.get(s.employee)}`} aria-label={`Rank ${rankOf.get(s.employee)}`}>{rankOf.get(s.employee)}</b> : <b className="rank none" aria-hidden="true">–</b>}<Avatar name={s.employee} /><span className="name">{displayName(s.employee)}</span></span>
                 <span className="c-strip"><DayStrip summary={scanned ? s : undefined} year={calYear} month={calMonth} daysInMonth={daysInMonth} maxMinutes={maxDayMinutes} /></span>
                 <span className="num">{scanned ? s.days : '—'}</span>
                 <span className="num">{scanned ? (s.review ? <span className="badge">{s.review}</span> : <span className="zero">0</span>) : '—'}</span>
