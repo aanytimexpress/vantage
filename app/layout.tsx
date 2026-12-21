@@ -14,6 +14,7 @@ import { VisitBeacon } from '@/components/VisitCounter'
 import CommandPalette from '@/components/CommandPalette'
 import ThemeSync from '@/components/ThemeSync'
 import SiteFooter from '@/components/SiteFooter'
+import UpdatePopup from '@/components/UpdatePopup'
 
 const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap' })
 const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap' })
@@ -56,6 +57,7 @@ export default function RootLayout({
         <CommandPalette />
         <VisitBeacon />
         <ThemeSync />
+        <UpdatePopup />
         {children}
         <SiteFooter />
         {process.env.NODE_ENV === 'production' && <Analytics />}
