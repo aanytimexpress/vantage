@@ -53,7 +53,7 @@ export default function GlobalNav() {
   return <header className="gnav" ref={bar}>
     <div className="gnav-in">
       <button className="gnav-burger" onClick={() => setDrawer(d => !d)} aria-label={drawer ? 'Close menu' : 'Open menu'} aria-expanded={drawer}>{drawer ? <X size={20} /> : <Menu size={20} />}</button>
-      <Link href="/" className="gnav-brand"><img src="/logo.svg" alt="" /><span><strong>BAPPI</strong></span></Link>
+      <Link href="/" className="gnav-brand"><img src="/logo.png" alt="" width={34} height={34} /><span><strong>BAPPI</strong></span></Link>
       {/* Five items: one Tools menu (every category in columns), Metadata (the Adobe Stock generator), Batch (Template CSV, approved accounts only), Scripts (the Scripts category of the Software Library), Software, Team hours (signed-in members only) and Portfolio. */}
       <nav className="gnav-links" aria-label="Main">
         <div className="gnav-group">

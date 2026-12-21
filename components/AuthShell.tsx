@@ -8,7 +8,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
   return <main className="a2">
     <aside className="a2-brand">
       <div className="a2-brand-in">
-        <Link href="/" className="a2-logo"><img src="/logo.svg" alt="" /><span>BAPPI</span></Link>
+        <Link href="/" className="a2-logo"><img src="/logo.png" alt="" width={34} height={34} /><span>BAPPI</span></Link>
         <div className="a2-pitch">
           <h2>Design tools that just work, in one place.</h2>
           <p>Free tools for designers and stock contributors, plus a simple way for our team to track work.</p>

@@ -28,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     // Each page points to its own clean URL (no ?utm or other query), so Google stops treating variants as duplicates.
     alternates: { canonical: './' },
-    icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }] },
+    icons: { icon: [{ url: '/favicon-48.png', sizes: '48x48', type: 'image/png' }, { url: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { url: '/icon-512.png', sizes: '512x512', type: 'image/png' }], apple: [{ url: '/apple-icon.png', sizes: '180x180' }] },
     openGraph: { type: 'website', siteName: 'BAPPI', title: 'BAPPI – Free design tools and guides for designers', description, url: 'https://bappi.online' },
     twitter: { card: 'summary_large_image' },
   }

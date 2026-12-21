@@ -43,7 +43,7 @@ function html(kind: Kind, name: string, link: string, site: string) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
     <tr><td style="padding:0 4px 20px">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-        <td style="width:32px;height:32px;border-radius:9px;background:#5b4cf0;color:#ffffff;font:800 17px/32px ${FONT};text-align:center">B</td>
+        <td style="width:32px;height:32px"><img src="https://bappi.online/logo.png" width="32" height="32" alt="BAPPI" style="display:block;border-radius:9px"></td>
         <td style="padding-left:10px;font:700 16px ${FONT};color:#111827">BAPPI</td>
       </tr></table>
     </td></tr>

@@ -73,7 +73,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   return <div className={`ash${slim ? ' slim' : ''}${open ? ' open' : ''}`}>
     <aside className="ash-side" aria-label="Admin sections">
       <div className="ash-brand">
-        <span className="ash-logo"><ShieldCheck size={18} /></span>
+        <span className="ash-logo"><img src="/logo.png" alt="" width={34} height={34} /></span>
         <div><strong>{isSuper ? 'Super admin' : 'Admin'}</strong><span>bappi.online control panel</span></div>
         <button className="ash-icon ash-close" onClick={() => setOpen(false)} aria-label="Close menu"><X size={18} /></button>
       </div>

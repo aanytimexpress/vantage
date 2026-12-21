@@ -7,7 +7,7 @@ export default async function SiteFooter() {
   return <footer className="site-foot">
     <div className="site-foot-in">
       <div className="site-foot-brand">
-        <strong>BAPPI</strong>
+        <strong className="site-foot-logo"><img src="/logo.png" alt="" width={30} height={30} />BAPPI</strong>
         <p>Free design tools and guides for designers and stock contributors. Most tools run in your browser, so your files stay on your computer.</p>
       </div>
       <nav aria-label="Site">
