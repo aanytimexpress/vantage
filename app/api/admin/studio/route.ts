@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { readBody, str } from '@/lib/auth-route'
 import { logActivity } from '@/lib/extras'
 import { currentUser } from '@/lib/session'
-import { checkPin, passCookie, PASS_HOURS, pinIsSet, setPin, STUDIO_BASE, STUDIO_PASS_COOKIE, validPin } from '@/lib/studio'
+import { checkPin, passCookie, passValid, PASS_HOURS, pinIsSet, setPin, STUDIO_BASE, STUDIO_PASS_COOKIE, validPin } from '@/lib/studio'
 
 // Template Studio PIN lock. Super admin only: set the PIN once, then unlock with it for 12 hours.
 const deny = () => NextResponse.json({ error: 'Only the super admin can open the Template Studio.' }, { status: 403 })
@@ -11,7 +11,8 @@ const deny = () => NextResponse.json({ error: 'Only the super admin can open the
 export async function GET() {
   const me = await currentUser()
   if (me?.role !== 'super_admin') return deny()
-  return NextResponse.json({ pinSet: await pinIsSet(), studio: STUDIO_BASE })
+  const unlocked = passValid((await cookies()).get(STUDIO_PASS_COOKIE)?.value, me.id)
+  return NextResponse.json({ pinSet: await pinIsSet(), studio: STUDIO_BASE, unlocked })
 }
 
 export async function POST(request: Request) {

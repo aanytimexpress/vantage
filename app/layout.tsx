@@ -14,6 +14,7 @@ import { VisitBeacon } from '@/components/VisitCounter'
 import CommandPalette from '@/components/CommandPalette'
 import ThemeSync from '@/components/ThemeSync'
 import SiteFooter from '@/components/SiteFooter'
+import UpdatePopup from '@/components/UpdatePopup'
 
 const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap' })
 const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap' })
@@ -26,7 +27,9 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL('https://bappi.online'),
     title: { default: 'BAPPI – Free design tools and guides for designers', template: '%s | BAPPI' },
     description,
-    icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }] },
+    // Each page points to its own clean URL (no ?utm or other query), so Google stops treating variants as duplicates.
+    alternates: { canonical: './' },
+    icons: { icon: [{ url: '/favicon-48.png', sizes: '48x48', type: 'image/png' }, { url: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { url: '/icon-512.png', sizes: '512x512', type: 'image/png' }], apple: [{ url: '/apple-icon.png', sizes: '180x180' }] },
     openGraph: { type: 'website', siteName: 'BAPPI', title: 'BAPPI – Free design tools and guides for designers', description, url: 'https://bappi.online' },
     twitter: { card: 'summary_large_image' },
   }
@@ -54,6 +57,7 @@ export default function RootLayout({
         <CommandPalette />
         <VisitBeacon />
         <ThemeSync />
+        <UpdatePopup />
         {children}
         <SiteFooter />
         {process.env.NODE_ENV === 'production' && <Analytics />}

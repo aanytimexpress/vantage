@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowDownUp, Megaphone, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, Hash, Loader2, RefreshCw, Search, Settings2, X } from 'lucide-react'
-import { EMPLOYEES, MIN_MONTH_HOURS, meetsTarget } from '@/lib/employees'
+import { HeadFace, RankBadge, TargetBadge } from '@/components/HourBadges'
+import { EMPLOYEES, MIN_MONTH_HOURS, meetsTarget, mulaCounts, taglineOf } from '@/lib/employees'
 import AccountButton from '@/components/AccountButton'
 import Charts from '@/components/Charts'
 import TeamFace from '@/components/TeamFace'
@@ -254,6 +255,9 @@ export default function Page() {
   const metTarget = summaries.filter(s => meetsTarget(s.minutes)).length
   const shownTeam = useCountUp(teamMinutes, scanCount)
 
+  // Rank by most hours across the whole team, so the number stays the same whatever the sort or search.
+  const mulaOf = useMemo(() => mulaCounts(summaries), [summaries])
+  const rankOf = useMemo(() => new Map([...summaries].filter(s => s.minutes > 0).sort((a, b) => b.minutes - a.minutes || displayName(a.employee).localeCompare(displayName(b.employee))).map((s, i) => [s.employee, i + 1])), [summaries])
   const visible = summaries
     .filter(s => displayName(s.employee).toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => sort === 'name' ? displayName(a.employee).localeCompare(displayName(b.employee)) : sort === 'review' ? b.review - a.review || b.minutes - a.minutes : b.minutes - a.minutes || displayName(a.employee).localeCompare(displayName(b.employee)))
@@ -312,7 +316,7 @@ export default function Page() {
   return <main className="app">
     <header className="top">
       <div className="brand">
-        <img src="/logo.svg" alt="" />
+        <img src="/logo.png" alt="" className="brand-logo" />
         <div><strong>{site?.siteName ?? 'JUST BAPPI'}</strong><span>{site?.tagline ?? ''}</span></div>
       </div>
       <div className="top-right">
@@ -384,8 +388,8 @@ export default function Page() {
             const empty = scanned && !s.reports.length
             const zone = scanned ? (meetsTarget(s.minutes) ? ' zone-ok' : ' zone-low') : ''
             return <Fragment key={s.employee}>
-              <button className={`row${isOpen ? ' open' : ''}${empty ? ' empty' : ''}${zone}`} onClick={() => setOpen(isOpen ? '' : s.employee)} aria-expanded={isOpen} disabled={!scanned}>
-                <span className="who"><Avatar name={s.employee} /><span className="name">{displayName(s.employee)}</span></span>
+              <button className={`row${isOpen ? ' open' : ''}${empty ? ' empty' : ''}${zone}${scanned && (rankOf.get(s.employee) ?? 9) <= 3 ? ` podium p${rankOf.get(s.employee)}` : ''}`} onClick={() => setOpen(isOpen ? '' : s.employee)} aria-expanded={isOpen} disabled={!scanned}>
+                <span className="who">{scanned && rankOf.has(s.employee) ? ((rankOf.get(s.employee) ?? 9) > 3 && <RankBadge rank={rankOf.get(s.employee)!} />) : <b className="rank none" aria-hidden="true">–</b>}{scanned ? <HeadFace name={s.employee} rank={rankOf.get(s.employee)} minutes={s.minutes} size={32} bigSize={48} mulas={mulaOf.get(s.employee)} /> : <Avatar name={s.employee} />}<span className="name-wrap"><span className="name">{displayName(s.employee)}</span>{taglineOf(s.employee) && <small className="tagline">{taglineOf(s.employee)}</small>}</span>{scanned && <TargetBadge minutes={s.minutes} />}</span>
                 <span className="c-strip"><DayStrip summary={scanned ? s : undefined} year={calYear} month={calMonth} daysInMonth={daysInMonth} maxMinutes={maxDayMinutes} /></span>
                 <span className="num">{scanned ? s.days : '—'}</span>
                 <span className="num">{scanned ? (s.review ? <span className="badge">{s.review}</span> : <span className="zero">0</span>) : '—'}</span>

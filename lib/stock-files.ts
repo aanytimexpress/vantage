@@ -406,7 +406,9 @@ export function writeTemplateMeta(bytes: Uint8Array, title: string, keywords: st
   return null
 }
 
-// ---- JPEG: only Tags, Rating and Comments (what Windows shows in Properties > Details), in EXIF and XMP.
+// ---- JPEG: only Tags, Rating and Comments (what Windows shows in Properties > Details).
+// Tags are written once, in XMP dc:subject (Windows, Adobe and Lightroom all read it). They are not also put in
+// EXIF XPKeywords: apps that add both lists together would otherwise show every tag twice (40 became 80).
 // Title and Subject are left empty on purpose: every old EXIF, XMP and IPTC header is removed, so nothing
 // from before (an old title, subject or description) is carried over.
 const ucs2 = (s: string) => { const b = new Uint8Array(s.length * 2 + 2); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b[i * 2] = c & 255; b[i * 2 + 1] = c >> 8 } return b }
@@ -418,7 +420,6 @@ function exifSegment(keywords: string[], comment: string) {
     [0x4746, 3, 1, short(JPEG_RATING)], // Rating → 5 stars
     [0x4749, 3, 1, short(99)], // RatingPercent: Windows' value for 5 stars
     ...(comment ? [[0x9c9c, 1, 0, ucs2(comment)] as [number, number, number, Uint8Array]] : []), // XPComment → Comments
-    ...(keywords.length ? [[0x9c9e, 1, 0, ucs2(keywords.join(', '))] as [number, number, number, Uint8Array]] : []), // XPKeywords → Tags, comma separated
   ]
   const ifdSize = 2 + entries.length * 12 + 4
   let dataLen = 0
