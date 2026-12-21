@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Bot, CheckCircle2, Crown, Database, Download, Eye, FileDown, KeyRound, Loader2, MousePointerClick, Package, Sparkles, UserPlus, Users, Wrench, XCircle } from 'lucide-react'
 import { Face } from '@/components/LiveUsers'
 import { AreaChart, Bars, fmt, Ring, Spark } from './Charts'
@@ -38,6 +38,7 @@ export default function LiveDashboard({ name, isSuper }: { name: string; isSuper
   const [days, setDays] = useState(7)
   const [shown, setShown] = useState<Record<string, boolean>>({ views: true, visitors: true, runs: true, ai: true, fails: false })
   const [person, setPerson] = useState<number | null>(null)
+  const closePerson = useCallback(() => setPerson(null), [])
   const { data, error, at, live } = usePoll<Live>(`/api/admin/live?days=${days}`, 10000)
   const updated = useAgo(at)
   const seen = useRef(new Set<string>())
@@ -153,7 +154,7 @@ export default function LiveDashboard({ name, isSuper }: { name: string; isSuper
         </section>
       </div>
     </>}
-    {person !== null && <UserPanel id={person} onClose={() => setPerson(null)} />}
+    {person !== null && <UserPanel id={person} onClose={closePerson} />}
   </>
 }
 
