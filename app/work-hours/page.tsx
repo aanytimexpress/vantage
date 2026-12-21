@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowDownUp, Megaphone, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, Hash, Loader2, RefreshCw, Search, Settings2, X } from 'lucide-react'
+import { RankBadge, TargetBadge } from '@/components/HourBadges'
 import { EMPLOYEES, MIN_MONTH_HOURS, meetsTarget } from '@/lib/employees'
 import AccountButton from '@/components/AccountButton'
 import Charts from '@/components/Charts'
@@ -387,7 +388,7 @@ export default function Page() {
             const zone = scanned ? (meetsTarget(s.minutes) ? ' zone-ok' : ' zone-low') : ''
             return <Fragment key={s.employee}>
               <button className={`row${isOpen ? ' open' : ''}${empty ? ' empty' : ''}${zone}`} onClick={() => setOpen(isOpen ? '' : s.employee)} aria-expanded={isOpen} disabled={!scanned}>
-                <span className="who">{scanned && rankOf.has(s.employee) ? <b className={`rank r${rankOf.get(s.employee)}`} aria-label={`Rank ${rankOf.get(s.employee)}`}>{rankOf.get(s.employee)}</b> : <b className="rank none" aria-hidden="true">–</b>}<Avatar name={s.employee} /><span className="name">{displayName(s.employee)}</span></span>
+                <span className="who">{scanned && rankOf.has(s.employee) ? <RankBadge rank={rankOf.get(s.employee)!} /> : <b className="rank none" aria-hidden="true">–</b>}<Avatar name={s.employee} /><span className="name">{displayName(s.employee)}</span>{scanned && <TargetBadge minutes={s.minutes} />}</span>
                 <span className="c-strip"><DayStrip summary={scanned ? s : undefined} year={calYear} month={calMonth} daysInMonth={daysInMonth} maxMinutes={maxDayMinutes} /></span>
                 <span className="num">{scanned ? s.days : '—'}</span>
                 <span className="num">{scanned ? (s.review ? <span className="badge">{s.review}</span> : <span className="zero">0</span>) : '—'}</span>

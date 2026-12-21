@@ -252,3 +252,27 @@ button.day:hover { filter: brightness(1.15); }
 /* Wider name column now that a rank badge sits before the face */
 .charts .hbar { grid-template-columns: 168px 1fr 76px; }
 @media (max-width: 640px) { .charts .hbar { grid-template-columns: 128px 1fr 64px; } }
+/* Medals for the top three (1st gets a crown) */
+.medal { position: relative; flex: none; display: inline-grid; place-items: center; width: 24px; height: 28px; margin-top: -4px; }
+.medal svg { width: 24px; height: 28px; overflow: visible; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.medal text { font: 800 10px/1 system-ui, sans-serif; }
+.medal-ribbon { fill: #4f6bff; }
+.medal.m1 .medal-ribbon { fill: #e5484d; } .medal.m2 .medal-ribbon { fill: #3e63dd; } .medal.m3 .medal-ribbon { fill: #30a46c; }
+.medal.m1 .medal-disc { fill: #f5b301; } .medal.m1 .medal-ring { fill: #ffe17a; stroke: #d99a00; stroke-width: .8; } .medal.m1 text { fill: #6b4600; }
+.medal.m2 .medal-disc { fill: #9aa6b8; } .medal.m2 .medal-ring { fill: #eef1f6; stroke: #8994a6; stroke-width: .8; } .medal.m2 text { fill: #3a4252; }
+.medal.m3 .medal-disc { fill: #b8642a; } .medal.m3 .medal-ring { fill: #f0a96f; stroke: #a65520; stroke-width: .8; } .medal.m3 text { fill: #4a2108; }
+.medal.m1 svg { filter: drop-shadow(0 0 6px rgba(245,179,1,.6)); animation: medal-shine 2.4s ease-in-out infinite; }
+.medal-crown { position: absolute; top: -11px; left: 50%; transform: translateX(-50%) rotate(-8deg); font-size: 11px; font-style: normal; line-height: 1; }
+@keyframes medal-shine { 50% { filter: drop-shadow(0 0 11px rgba(255,209,64,.95)); } }
+/* 46h target: green tick when done, a radish until then */
+.tbadge { flex: none; display: inline-flex; align-items: center; gap: 3px; line-height: 1; }
+.tbadge.ok { padding: 3px 7px 3px 4px; border-radius: 999px; font-size: 10.5px; font-weight: 800; color: #0b3d1f; background: linear-gradient(135deg, #6ee7a0, #22c55e); box-shadow: 0 0 8px rgba(34,197,94,.45); }
+.tbadge.ok svg { width: 12px; height: 12px; fill: none; stroke: #0b3d1f; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.tbadge.mula svg { width: 16px; height: 21px; animation: mula-wobble 2.8s ease-in-out infinite; transform-origin: 50% 35%; }
+@keyframes mula-wobble { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+.hbar-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.charts .hbar { grid-template-columns: 210px 1fr 76px; }
+@media (max-width: 640px) { .charts .hbar { grid-template-columns: 150px 1fr 64px; } .charts .tbadge.ok { font-size: 0; gap: 0; padding: 3px; } }
+.charts .hbar-name { overflow: visible; }
+.charts .hbars { padding-top: 12px; padding-left: 4px; }
+.hbar .medal.m1 svg { animation: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
