@@ -249,3 +249,6 @@ button.day:hover { filter: brightness(1.15); }
 .rank.r2 { color: #1f2633; background: linear-gradient(135deg, #f1f4f9, #b7c0cf); border-color: #cfd6e2; }
 .rank.r3 { color: #3a1d08; background: linear-gradient(135deg, #f3b07a, #c06a2b); border-color: #d98a4e; }
 .rank.none { opacity: .45; }
+/* Wider name column now that a rank badge sits before the face */
+.charts .hbar { grid-template-columns: 168px 1fr 76px; }
+@media (max-width: 640px) { .charts .hbar { grid-template-columns: 128px 1fr 64px; } }
