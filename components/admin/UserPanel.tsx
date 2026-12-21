@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, X } from 'lucide-react'
 import { Face } from '@/components/LiveUsers'
 import { AreaChart, Bars } from './Charts'
@@ -19,12 +19,34 @@ const roleName: Record<string, string> = { super_admin: 'Super admin', admin: 'A
 export default function UserPanel({ id, onClose }: { id: number; onClose: () => void }) {
   const [data, setData] = useState<Activity | null>(null)
   const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  // The parent may hand a new onClose on every render (the dashboard re-renders every second for its
+  // "updated 3s ago" line). Keeping it in a ref means only a new account (or Try again) starts a new load,
+  // instead of the panel throwing away its answer and starting over every second.
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose }, [onClose])
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
+    document.addEventListener('keydown', esc); return () => document.removeEventListener('keydown', esc)
+  }, [])
   useEffect(() => {
     setData(null); setError('')
-    fetch(`/api/admin/user-stats?id=${id}`).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); setData(d) }).catch(e => setError(e instanceof Error && e.message ? e.message : 'Could not load.'))
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', esc); return () => document.removeEventListener('keydown', esc)
-  }, [id, onClose])
+    const ctl = new AbortController()
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; ctl.abort() }, 20000)
+    fetch(`/api/admin/user-stats?id=${id}`, { cache: 'no-store', signal: ctl.signal })
+      .then(async r => {
+        const d = await r.json().catch(() => null)
+        if (!r.ok || !d) throw new Error(d?.error || `The numbers could not be loaded (error ${r.status}).`)
+        setData(d)
+      })
+      .catch(e => {
+        if (ctl.signal.aborted && !timedOut) return
+        setError(timedOut ? 'This is taking too long. Try again.' : e instanceof Error && e.message ? e.message : 'Could not load.')
+      })
+      .finally(() => clearTimeout(timer))
+    return () => { clearTimeout(timer); ctl.abort() }
+  }, [id, attempt])
   const u = data?.user
   return <>
     <button className="up-scrim" aria-label="Close" onClick={onClose} />
@@ -34,7 +56,7 @@ export default function UserPanel({ id, onClose }: { id: number; onClose: () => 
         <div><h2>{u?.name ?? 'Account'}</h2>{u && <p>{u.email} · {roleName[u.role] ?? u.role}{u.status === 'blocked' ? ' · blocked' : ''}</p>}</div>
         <button className="ash-icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
       </div>
-      {error && <p className="lv-err">{error}</p>}
+      {error && <p className="lv-err">{error} <button className="btn ghost sm" onClick={() => setAttempt(n => n + 1)}>Try again</button></p>}
       {!data && !error && <p className="lv-empty"><Loader2 className="spin" size={16} /> Loading…</p>}
       {data && <>
         <div className="up-facts">
