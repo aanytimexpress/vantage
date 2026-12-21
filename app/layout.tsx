@@ -26,6 +26,8 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL('https://bappi.online'),
     title: { default: 'BAPPI – Free design tools and guides for designers', template: '%s | BAPPI' },
     description,
+    // Each page points to its own clean URL (no ?utm or other query), so Google stops treating variants as duplicates.
+    alternates: { canonical: './' },
     icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }] },
     openGraph: { type: 'website', siteName: 'BAPPI', title: 'BAPPI – Free design tools and guides for designers', description, url: 'https://bappi.online' },
     twitter: { card: 'summary_large_image' },
