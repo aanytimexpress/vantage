@@ -1,6 +1,6 @@
 import type { Box, Issue, Mark, Options, TemplateFacts, TextRun, Word } from './types'
 import { classify, displayFamily, type FontLists } from './fonts'
-import { brandHits, misspelled, yearHits } from './text'
+import { brandHits, misspelled, tmHits, yearHits, type BrandHit, type BrandMatcher } from './text'
 import { colorName } from './jpeg'
 import { hamming } from './image'
 import {
@@ -10,7 +10,7 @@ import {
 
 type Speller = { correct(w: string): boolean; suggest(w: string): string[] }
 export type EvalConfig = {
-  brands: string[]
+  brands: BrandMatcher
   allowWords: Set<string>
   fonts: FontLists
   speller: Speller | null
@@ -70,7 +70,8 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
 
   // ---------- Template file contents ----------
   const d = f.doc
-  if (f.template && !d) add({ id: 'unread', group: 'technical', level: 'warn', title: 'The template file could not be opened here', detail: 'Only the package and the JPGs were checked.' })
+  if (f.notice) add({ id: 'notice', group: 'technical', level: 'info', title: 'Main file not checked', detail: f.notice })
+  if (f.template && !d && !f.notice) add({ id: 'unread', group: 'technical', level: 'warn', title: 'The template file could not be opened here', detail: 'Only the package and the JPGs were checked.' })
   if (d) {
     const p0 = d.pages.find(p => p.url)
     const wholePage: Mark[] = p0 ? [{ kind: 'page', page: p0.index, box: { x: 0, y: 0, w: p0.width, h: p0.height }, whole: true }] : []
@@ -86,11 +87,32 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
     }
     // Placed images below the needed resolution, marked where they sit.
     const low = d.images.filter(i => i.ppi < target * PPI_TOLERANCE)
-    for (const [k, im] of low.entries()) add({ id: `img-ppi-${k}`, group: 'technical', level: 'fail', title: `Low-resolution image: ${round(im.ppi)} ppi`, detail: `${im.name} is drawn at ${round(im.ppi)} ppi. It needs ${target} ppi. Use a bigger image or place it smaller.`, marks: pageMark(im.page, im.box) })
+    for (const [k, im] of low.entries()) add({ id: `img-ppi-${k}`, group: 'technical', level: 'fail', title: `Low-resolution image: ${round(im.ppi)} ppi`, detail: `${im.name}${im.hidden ? ' (in a hidden layer)' : ''}${im.outside === 'fully' ? ' (outside the artboard)' : ''} is drawn at ${round(im.ppi)} ppi. It needs ${target} ppi. Use a bigger image or place it smaller.`, marks: pageMark(im.page, im.box) })
+    // Images in hidden layers, read from Illustrator's own data (not drawn, so they have no place on the page).
+    const aiHidden = (d.aiRasters ?? []).filter(r => r.hidden)
+    const aiLow = d.images.some(i => i.hidden) ? [] : (d.aiRasters ?? []).filter(r => r.hidden && r.ppi != null && r.ppi < target * PPI_TOLERANCE)
+    for (const [k, r] of aiLow.entries()) add({ id: `ai-ppi-${k}`, group: 'technical', level: 'fail', title: `Low-resolution hidden image: ${round(r.ppi!)} ppi`, detail: `${r.width} x ${r.height} px in layer "${r.layer}". It needs ${target} ppi.`, marks: wholePage })
+    // Hidden images and layers. Adobe customers get every layer, so nothing may be hidden in the file.
+    const hiddenImgs = d.images.filter(i => i.hidden)
+    for (const [k, im] of hiddenImgs.entries()) add({ id: `hidden-img-${k}`, group: 'technical', level: 'fail', title: `Hidden image${im.layer ? ` in layer "${im.layer}"` : ''}`, detail: `${im.name} sits in a layer that is switched off. Delete it or make the layer visible, and check it for logos and resolution.`, marks: pageMark(im.page, im.box) })
+    if (!hiddenImgs.length && aiHidden.length) add({ id: 'hidden-img-ai', group: 'technical', level: 'fail', title: `${aiHidden.length} hidden ${aiHidden.length === 1 ? 'image' : 'images'}`, detail: `In switched-off layers: ${list(aiHidden.map(r => `${r.width} x ${r.height} px in "${r.layer}"`), 4)}. Delete them or make the layers visible.`, marks: wholePage })
+    if (d.hiddenLayers?.length) add({ id: 'hidden-layers', group: 'technical', level: 'fail', title: `${d.hiddenLayers.length} hidden ${d.hiddenLayers.length === 1 ? 'layer' : 'layers'}`, detail: `Switched off: ${list(d.hiddenLayers)}. Delete hidden layers or make them visible before upload.`, marks: wholePage })
+    // Images outside the artboard, fully or partly (clipped images must sit fully inside the artboard).
+    for (const [k, im] of d.images.filter(i => i.outside).entries()) add({ id: `outside-img-${k}`, group: 'technical', level: 'fail', title: im.outside === 'fully' ? 'Image outside the artboard' : 'Image goes past the artboard edge', detail: im.outside === 'fully' ? `${im.name} sits off the artboard. Delete it.` : `${im.name} reaches outside the artboard. Keep every image, also when it is masked, fully inside the artboard.`, marks: pageMark(im.page, im.box) })
+    if (d.unusedImages?.length) add({ id: 'unused-img', group: 'technical', level: 'warn', title: `${d.unusedImages.length} ${d.unusedImages.length === 1 ? 'image is' : 'images are'} in the file but not on any artboard`, detail: `${list(d.unusedImages.map(u => `${u.width} x ${u.height} px ${u.color}`), 4)}. They may be hidden, off the artboard or left over. Check and delete them.`, marks: wholePage })
+    // Embedded images in the wrong color mode.
+    if (d.imageColors) {
+      const c = d.imageColors
+      if (want === 'CMYK' && c.RGB) add({ id: 'img-rgb', group: 'technical', level: 'fail', title: `${c.RGB} RGB ${c.RGB === 1 ? 'image' : 'images'} in a CMYK template`, detail: 'Convert every image to CMYK for print templates.', marks: wholePage })
+      if (want === 'RGB' && c.CMYK) add({ id: 'img-cmyk', group: 'technical', level: 'fail', title: `${c.CMYK} CMYK ${c.CMYK === 1 ? 'image' : 'images'} in an RGB template`, detail: 'Convert every image to RGB for digital templates.', marks: wholePage })
+      if (c.Spot) add({ id: 'img-spot', group: 'technical', level: 'fail', title: `${c.Spot} ${c.Spot === 1 ? 'image uses' : 'images use'} a spot color`, detail: 'Images must use the document color mode, not spot colors.', marks: wholePage })
+    }
     if (d.links.length) add({ id: 'links', group: 'technical', level: 'fail', title: `${d.links.length} linked ${d.links.length === 1 ? 'file' : 'files'}`, detail: `Linked images don't reach customers. Embed them: ${list(d.links)}.`, marks: d.images.some(i => i.linked && i.box) ? d.images.filter(i => i.linked && i.box).flatMap(i => pageMark(i.page, i.box)) : wholePage })
     for (const [k, n] of d.nestedSmart.entries()) add({ id: `nested-${k}`, group: 'technical', level: 'fail', title: `Nested Smart Object: ${n.layer}`, detail: 'A Smart Object inside a Smart Object is not allowed.', marks: pageMark(n.page, n.box) })
     if (d.outside.length) add({ id: 'outside', group: 'technical', level: 'fail', title: `${d.outside.length} ${d.outside.length === 1 ? 'layer' : 'layers'} outside the artboards`, detail: `Nothing may sit outside the artboards: ${list(d.outside.map(o => o.layer))}.` })
     if (d.spotSwatches.length) add({ id: 'spot', group: 'technical', level: 'fail', title: 'Spot or Pantone swatches', detail: `Not allowed: ${list(d.spotSwatches)}.`, marks: wholePage })
+    const artOnly = (d.artSpots ?? []).filter(n => !d.spotSwatches.some(s => s.toLowerCase() === n.toLowerCase()))
+    if (artOnly.length) add({ id: 'spot-art', group: 'technical', level: 'fail', title: 'Spot colors used in the artwork', detail: `The design itself is colored with: ${list(artOnly)}. Change them to ${want} process colors.`, marks: wholePage })
     if (d.swatchModeMismatch.length) add({ id: 'swatch-mode', group: 'technical', level: 'fail', title: 'Swatches in the wrong color mode', detail: `${want} templates may only have ${want} swatches: ${list(d.swatchModeMismatch)}.`, marks: wholePage })
     if (/indt/.test(ext) && d.pageCount > 20) add({ id: 'pages', group: 'technical', level: 'warn', title: `${d.pageCount} pages`, detail: 'Adobe suggests keeping to about 20 pages.' })
     // Sizes
@@ -120,31 +142,36 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
       if (status === 'system') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `System font: ${fam}`, detail: 'Only Arial is allowed among system fonts. Use an Adobe Font.', marks })
       else if (status === 'variable') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `Variable font: ${fam}`, detail: 'Variable fonts are not allowed, even from Adobe Fonts. Use a static style of the family.', marks })
       else if (status === 'not-adobe') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `Not an Adobe Font: ${fam}`, detail: 'Not found on fonts.adobe.com. Use an Adobe Font.', marks, approve: { kind: 'font', value: name } })
-      else if (status === 'unknown') add({ id: `font-${name}`, group: 'fonts', level: 'warn', title: `Not confirmed as an Adobe Font: ${fam}`, detail: 'It could not be found on fonts.adobe.com. Check it there.', marks, approve: { kind: 'font', value: name } })
+      else if (status === 'unknown') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `Not confirmed as an Adobe Font: ${fam}`, detail: 'It could not be found on fonts.adobe.com, so it counts as not allowed. If it is an Adobe Font, approve it.', marks, approve: { kind: 'font', value: name } })
     }
 
     // Text in the file: spelling, brands, years.
     const spell = new Map<string, { marks: Mark[]; suggest: string[] }>()
-    const brand = new Map<string, Mark[]>(), years = new Map<string, Mark[]>()
+    const brand = new Map<string, { hit: BrandHit; marks: Mark[] }>(), years = new Map<string, Mark[]>(), tm = new Map<string, Mark[]>()
+    const addBrand = (h: BrandHit, marks: Mark[]) => { const e = brand.get(h.brand) ?? { hit: h, marks: [] }; e.marks.push(...marks); brand.set(h.brand, e) }
     for (const run of d.texts) {
       if (cfg.speller) for (const m of misspelled(run.text, cfg.speller, cfg.allowWords)) {
         const e = spell.get(m.word.toLowerCase()) ?? { marks: [], suggest: m.suggest }
         e.marks.push(...pageMark(run.page, wordBox(run, m.start, m.end)))
         spell.set(m.word.toLowerCase(), e)
       }
-      for (const h of brandHits(run.text, cfg.brands)) brand.set(h.brand, [...(brand.get(h.brand) ?? []), ...pageMark(run.page, wordBox(run, h.start, h.end))])
-      if (run.layer) for (const h of brandHits(run.layer, cfg.brands)) brand.set(h.brand, [...(brand.get(h.brand) ?? []), ...pageMark(run.page, run.box)])
+      for (const h of brandHits(run.text, cfg.brands)) addBrand(h, pageMark(run.page, wordBox(run, h.start, h.end)))
+      if (run.layer) for (const h of brandHits(run.layer, cfg.brands)) addBrand(h, pageMark(run.page, run.box))
+      for (const h of tmHits(run.text)) tm.set(h.sign, [...(tm.get(h.sign) ?? []), ...pageMark(run.page, wordBox(run, h.start, h.end))])
       for (const h of yearHits(run.text)) years.set(h.year, [...(years.get(h.year) ?? []), ...pageMark(run.page, wordBox(run, h.start, h.end))])
     }
     if (!cfg.speller && d.texts.length) add({ id: 'speller', group: 'iptext', level: 'info', title: 'Spelling was not checked', detail: 'The English dictionary could not be loaded.' })
     for (const [w, e] of spell) add({ id: `spell-${w}`, group: 'iptext', level: 'fail', title: `Spelling: "${w}"`, detail: e.suggest.length ? `Did you mean ${e.suggest.map(s => `"${s}"`).join(', ')}?` : 'Not in the English dictionary.', marks: e.marks, approve: { kind: 'word', value: w } })
-    for (const [b, marks] of brand) add({ id: `brand-${b}`, group: 'iptext', level: 'fail', title: `Brand name: ${b}`, detail: 'Brand and platform names are not allowed in template text or layer names. Use generic words.', marks })
+    for (const [b, { hit, marks }] of brand) add(hit.common
+      ? { id: `brand-${b}`, group: 'iptext', level: 'warn', title: `Possible brand name: ${b}`, detail: `"${b}" is a brand (${hit.category}) and also an everyday word. If it means the brand here, change it.`, marks }
+      : { id: `brand-${b}`, group: 'iptext', level: 'fail', title: `Brand name: ${b}`, detail: `${hit.category}. Brand, product and character names are not allowed in template text or layer names. Use generic words.`, marks })
+    for (const [sign, marks] of tm) add({ id: `tm-${sign}`, group: 'iptext', level: 'fail', title: `Trademark sign ${sign} in the text`, detail: 'A trademark or registered sign points to a real brand. Remove it.', marks })
     for (const [y, marks] of years) add({ id: `year-${y}`, group: 'iptext', level: 'warn', title: `Real year: ${y}`, detail: 'Adobe asks for 20XX so the template stays current.', marks })
-    for (const [k, logo] of (d.logos ?? []).entries()) add({ id: `doc-logo-${k}`, group: 'ipasset', level: 'fail', title: `Possible logo: ${logo.name}`, detail: 'Found by the AI check on the page.', marks: [{ kind: 'page', page: logo.page, box: logo.box }] })
+    for (const [k, logo] of (d.logos ?? []).entries()) add({ id: `doc-logo-${k}`, group: 'ipasset', level: 'fail', title: `Possible logo: ${logo.name}`, detail: logo.source ? `Found by the AI check in ${logo.source}.` : 'Found by the AI check on the page.', marks: [{ kind: 'page', page: logo.page, box: logo.box }] })
   }
   // Names
   const names = [f.key, f.template?.name ?? '']
-  for (const n of names) for (const h of brandHits(n.replace(/[_-]+/g, ' '), cfg.brands)) add({ id: `name-brand-${h.brand}-${n}`, group: 'iptext', level: 'fail', title: `Brand name in the file name: ${h.brand}`, detail: n })
+  for (const n of names) for (const h of brandHits(n.replace(/[_-]+/g, ' '), cfg.brands)) if (!h.common) add({ id: `name-brand-${h.brand}-${n}`, group: 'iptext', level: 'fail', title: `Brand name in the file name: ${h.brand}`, detail: n })
 
   // ---------- Similar ----------
   const hash = f.thumb?.hash ?? f.preview?.hash
@@ -173,8 +200,14 @@ function ocrChecks(words: Word[], kind: 'thumb' | 'preview', label: string, cfg:
   let pos = 0
   const at = words.map(w => { const s = pos; pos += w.text.length + 1; return { s, e: s + w.text.length, w } })
   const brand = new Map<string, Mark[]>()
-  for (const h of brandHits(line, cfg.brands)) for (const a of at) if (a.e > h.start && a.s < h.end) brand.set(h.brand, [...(brand.get(h.brand) ?? []), { kind, box: a.w.box }])
-  for (const [b, marks] of brand) add({ id: `${kind}-brand-${b}`, group: 'iptext', level: 'fail', title: `Brand name on ${label}: ${b}`, marks })
+  const common = new Set<string>()
+  for (const h of brandHits(line, cfg.brands)) {
+    if (h.common) common.add(h.brand)
+    for (const a of at) if (a.e > h.start && a.s < h.end) brand.set(h.brand, [...(brand.get(h.brand) ?? []), { kind, box: a.w.box }])
+  }
+  for (const [b, marks] of brand) add(common.has(b)
+    ? { id: `${kind}-brand-${b}`, group: 'iptext', level: 'warn', title: `Possible brand name on ${label}: ${b}`, detail: 'Also an everyday word. If it means the brand here, change it.', marks }
+    : { id: `${kind}-brand-${b}`, group: 'iptext', level: 'fail', title: `Brand name on ${label}: ${b}`, marks })
   const years = new Map<string, Mark[]>()
   for (const w of good) for (const h of yearHits(w.text)) years.set(h.year, [...(years.get(h.year) ?? []), { kind, box: w.box }])
   for (const [y, marks] of years) add({ id: `${kind}-year-${y}`, group: 'iptext', level: 'warn', title: `Real year on ${label}: ${y}`, detail: 'Adobe asks for 20XX.', marks })

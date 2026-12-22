@@ -112,3 +112,5 @@
 .fr-what-grid li { margin: 3px 0; }
 .fr-what .adm-hint { margin-top: 14px; }
 @media (max-width: 1000px) { .fr-body { grid-template-columns: 1fr; } .fr-viewer { position: static; } .fr-two { grid-template-columns: 1fr; } .fr-list { max-height: none; } }
+
+.fr-notice { display: flex; align-items: center; gap: 8px; margin: 0 16px 12px; padding: 12px 14px; border-radius: 10px; background: rgba(99, 102, 241, .14); color: var(--head); font-size: 14px; font-weight: 600; }

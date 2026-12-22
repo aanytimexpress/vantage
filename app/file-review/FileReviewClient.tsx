@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileSearch, FolderOpen, Info, Loader2, Lock, Settings2, ShieldCheck, Trash2, UploadCloud, XCircle } from 'lucide-react'
 import type { Issue, Mark, Options, TemplateFacts } from '@/lib/file-review/types'
-import { GROUPS, MANUAL, CATEGORY_NAMES, PRINT_CATEGORIES, SCREEN_CATEGORIES, DEFAULT_BRANDS, type Group } from '@/lib/file-review/rules'
+import { GROUPS, MANUAL, CATEGORY_NAMES, PRINT_CATEGORIES, SCREEN_CATEGORIES, type Group } from '@/lib/file-review/rules'
+import { BRAND_GROUPS, brandCsv, brandList } from '@/lib/file-review/brands'
+import { makeBrandMatcher } from '@/lib/file-review/text'
 import { evaluate, csvFileIssues, parseCsv, rowIssues, type CsvRow } from '@/lib/file-review/evaluate'
 import { classify, displayFamily, key as fontKey } from '@/lib/file-review/fonts'
 import '../tools/tools.css'
 import './file-review.css'
 
-type Settings = { usable: boolean; brands: string[]; words: string[]; adobe: string[]; notAdobe: string[] }
+type Settings = { usable: boolean; brands: string[]; brandsOff: string[]; words: string[]; adobe: string[]; notAdobe: string[] }
 type Access = { canUse: boolean; isSuper: boolean; signedIn: boolean; settings: Partial<Settings> }
 type Item = { id: string; facts: TemplateFacts | null; status: 'waiting' | 'working' | 'done' | 'error'; step: string; opts: Options; ticks: Record<string, boolean>; error?: string }
 type Queued = { id: string; key: string; make: () => Promise<import('@/lib/file-review/read').Source> }
@@ -56,7 +58,7 @@ export default function FileReviewClient() {
   const loadAccess = useCallback(async () => {
     if (testMode()) {
       setAccess({ canUse: true, isSuper: false, signedIn: false, settings: {} })
-      setSettings({ usable: false, brands: DEFAULT_BRANDS, words: [], adobe: [], notAdobe: [] })
+      setSettings({ usable: false, brands: [], brandsOff: [], words: [], adobe: [], notAdobe: [] })
       return
     }
     const a = await fetch('/api/file-review/settings').then(r => r.json()).catch(() => null) as Access | null
@@ -111,13 +113,23 @@ export default function FileReviewClient() {
         }
         if (!aiNote && facts.doc) {
           facts.doc.logos = []
-          for (const p of facts.doc.pages.slice(0, 4)) {
-            if (!p.url) continue
-            const bmp = await bitmapFrom(await fetch(p.url).then(r => r.blob()))
+          // Pages with their hidden layers switched on, so logos in hidden layers are found too.
+          for (const p of facts.doc.pages.slice(0, 6)) {
+            const url = p.urlAll ?? p.url
+            if (!url) continue
+            const bmp = await bitmapFrom(await fetch(url).then(r => r.blob()))
             if (!bmp) continue
             const r = await ask(bmp); bmp.close()
             if (r.unavailable) { aiNote = r.unavailable; break }
             facts.doc.logos.push(...(r.logos ?? []).map(l => ({ page: p.index, name: l.name, box: { x: l.box.x * p.width, y: l.box.y * p.height, w: l.box.w * p.width, h: l.box.h * p.height } })))
+          }
+          // Images that can't be seen on the page (hidden, off the artboard): each looked at on its own.
+          for (const o of aiNote ? [] : (facts.doc.objectImages ?? []).slice(0, 6)) {
+            const bmp = await bitmapFrom(await fetch(o.url).then(r => r.blob()))
+            if (!bmp) continue
+            const r = await ask(bmp); bmp.close()
+            if (r.unavailable) { aiNote = r.unavailable; break }
+            for (const l of r.logos ?? []) if (o.box) facts.doc.logos.push({ page: o.page, name: l.name, box: o.box, source: o.why === 'hidden' ? `${o.name}, which is in a hidden layer` : `${o.name}, which sits outside the artboard` })
           }
         }
         if (aiNote && facts.doc) facts.doc.note = [facts.doc.note, `Logo check skipped: ${aiNote}`].filter(Boolean).join(' ')
@@ -209,13 +221,14 @@ export default function FileReviewClient() {
 
   // Results: worked out again whenever settings, choices or the CSV change.
   const lists = useMemo(() => ({ adobe: [...(settings?.adobe ?? []), ...lookedUp.adobe], notAdobe: [...(settings?.notAdobe ?? []), ...lookedUp.notAdobe].filter(k => !(settings?.adobe ?? []).includes(k)) }), [settings, items])
+  const matcher = useMemo(() => makeBrandMatcher(brandList(settings?.brands ?? [], settings?.brandsOff ?? [])), [settings])
   const results = useMemo(() => {
     const done = items.filter(i => i.facts)
     const batch = done.map(i => ({ key: i.facts!.key, hash: i.facts!.thumb?.hash ?? i.facts!.preview?.hash ?? '' })).filter(x => x.hash)
     const others = [...batch, ...past.filter(p => !batch.some(b => b.key === p.key))]
     return new Map(done.map(i => {
       const f = i.facts!
-      const cfg = { brands: settings?.brands ?? [], allowWords: new Set(settings?.words ?? []), fonts: lists, speller, others }
+      const cfg = { brands: matcher, allowWords: new Set(settings?.words ?? []), fonts: lists, speller, others }
       let issues = evaluate(f, i.opts, cfg)
       if (csv) {
         const zipName = f.kind === 'zip' ? f.key : `${f.key}.zip`
@@ -225,7 +238,7 @@ export default function FileReviewClient() {
       }
       return [i.id, issues]
     }))
-  }, [items, settings, lists, speller, past, csv])
+  }, [items, settings, lists, speller, past, csv, matcher])
 
   // Save thumbnail fingerprints of finished reviews, so later batches can be compared with them.
   const saved = useRef(new Set<string>())
@@ -278,7 +291,7 @@ export default function FileReviewClient() {
       <section className="head"><div>
         <p className="crumb">Stock Contributor Tools</p>
         <h1><FileSearch size={26} aria-hidden="true" /> File review</h1>
-        <p>Check Adobe Stock design templates before you upload: the main file (PSDT, AIT, INDT), Thumbnail.jpg and Preview1.jpg. Every problem is marked in red where it sits in the design.</p>
+        <p>Check Adobe Stock design templates before you upload: the main file (AIT, INDT), Thumbnail.jpg and Preview1.jpg. Every problem is marked in red where it sits in the design. Photoshop (PSDT) review is coming soon.</p>
       </div>
       {access?.isSuper && <button className="btn ghost sm" onClick={() => setShowSettings(v => !v)}><Settings2 size={15} aria-hidden="true" /> Settings</button>}
       </section>
@@ -329,6 +342,7 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
 }) {
   const f = item.facts
   const [view, setView] = useState<string>('')
+  const [showHidden, setShowHidden] = useState(true)
   const [focus, setFocus] = useState<string | null>(null)
   const [open, setOpen] = useState(true)
   const [filter, setFilter] = useState<'all' | 'fail' | 'warn'>('all')
@@ -347,9 +361,9 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
   const manual = MANUAL.filter(m => !m.apps || m.apps.includes(ext))
   const ticked = manual.filter(m => item.ticks[m.id]).length
 
-  type View = { id: string; label: string; url: string; w: number; h: number; target: Mark['kind']; page?: number }
+  type View = { id: string; label: string; url: string; urlAll?: string; w: number; h: number; target: Mark['kind']; page?: number }
   const views: View[] = []
-  for (const p of f.doc?.pages ?? []) if (p.url) views.push({ id: `p${p.index}`, label: f.doc!.pages.length > 1 ? p.label : 'Design', url: p.url, w: p.width, h: p.height, target: 'page', page: p.index })
+  for (const p of f.doc?.pages ?? []) if (p.url) views.push({ id: `p${p.index}`, label: f.doc!.pages.length > 1 ? p.label : 'Design', url: p.url, urlAll: p.urlAll, w: p.width, h: p.height, target: 'page', page: p.index })
   if (f.preview) views.push({ id: 'preview', label: 'Preview1.jpg', url: f.preview.url, w: f.preview.width, h: f.preview.height, target: 'preview' })
   if (f.thumb) views.push({ id: 'thumb', label: 'Thumbnail.jpg', url: f.thumb.url, w: f.thumb.width, h: f.thumb.height, target: 'thumb' })
   const on = (v: View, m: Mark) => m.kind === v.target && (v.target !== 'page' || m.page === v.page)
@@ -386,6 +400,7 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
       </div>
     </header>
     {open && <>
+      {f.notice && <div className="fr-notice"><Info size={16} aria-hidden="true" /> {f.notice}</div>}
       <div className="fr-opts">
         <div className="tl-seg" role="group" aria-label="Template type">
           <button className={item.opts.output === 'print' ? 'on' : ''} onClick={() => onOpts({ ...item.opts, output: 'print' })}>Print · CMYK 300 ppi</button>
@@ -401,14 +416,15 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
           {views.length > 0 && <div className="fr-tabs">{views.map(v => { const n = countOn(v); return <button key={v.id} className={v.id === current?.id ? 'on' : ''} onClick={() => setView(v.id)}>{v.label}{n > 0 && <span className="fr-count">{n}</span>}</button> })}</div>}
           {current ? <div className="fr-stage">
             <div className="fr-img" style={{ aspectRatio: `${current.w} / ${current.h}`, width: `min(100%, calc(70vh * ${current.w / current.h}))` }}>
-              <img src={current.url} alt={current.label} />
+              <img src={showHidden && current.urlAll ? current.urlAll : current.url} alt={current.label} />
               {wholes.length > 0 && <div className={`fr-whole ${wholes.some(x => x.i.level === 'fail') ? 'fail' : 'warn'}`}>
                 <div className="fr-whole-tags">{wholes.map(({ i, n }) => <button key={i.id} className={`fr-tag ${i.level}${focus === i.id ? ' on' : ''}`} title={i.title} onClick={() => pick(i, true)}>{n}</button>)}</div>
               </div>}
               {boxes.map(({ m, i, n }, k) => <button key={k} className={`fr-mark ${i.level}${focus === i.id ? ' on' : ''}${focus && focus !== i.id ? ' dim' : ''}${m.box.y / current.h < 0.04 ? ' in' : ''}`} title={`${n}. ${i.title}`} onClick={() => pick(i, true)}
                 style={{ left: `${m.box.x / current.w * 100}%`, top: `${m.box.y / current.h * 100}%`, width: `${Math.max(1.2, m.box.w / current.w * 100)}%`, height: `${Math.max(1.2, m.box.h / current.h * 100)}%` }}><span className="fr-num">{n}</span></button>)}
             </div>
-          </div> : <div className="fr-empty">No picture to show. {f.doc?.note}</div>}
+          </div> : <div className="fr-empty">{f.notice ?? `No picture to show. ${f.doc?.note ?? ''}`}</div>}
+          {current?.urlAll && <div className="fr-row"><button className="btn ghost sm" onClick={() => setShowHidden(v => !v)}>{showHidden ? 'Hide the hidden layers' : 'Show the hidden layers'}</button><span className="adm-hint">{showHidden ? 'Showing every layer, hidden ones too.' : 'Showing the design as it is saved.'}</span></div>}
           {fonts.length > 0 && <div className="fr-fonts"><span>Fonts</span>{fonts.map(n => {
             const s = classify(n, lists)
             return <em key={n} className={`fr-chip ${s}`} title={s === 'adobe' ? 'Adobe Fonts' : s === 'arial' ? 'Arial (allowed)' : s === 'system' ? 'System font' : s === 'variable' ? 'Variable font' : s === 'not-adobe' ? 'Not on Adobe Fonts' : 'Not confirmed'}>{s === 'adobe' || s === 'arial' ? <CheckCircle2 size={12} aria-hidden="true" /> : s === 'unknown' ? <AlertTriangle size={12} aria-hidden="true" /> : <XCircle size={12} aria-hidden="true" />}{displayFamily(n)}</em>
@@ -442,28 +458,37 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
 
 function SettingsPanel({ settings, onSave }: { settings: Settings; onSave: (b: Record<string, unknown>) => Promise<void> }) {
   const [brands, setBrands] = useState(settings.brands.join('\n'))
+  const [off, setOff] = useState(settings.brandsOff.join('\n'))
   const [words, setWords] = useState(settings.words.join('\n'))
   const [busy, setBusy] = useState(false)
   const save = async (b: Record<string, unknown>) => { setBusy(true); await onSave(b); setBusy(false) }
+  const list = brandList(settings.brands, settings.brandsOff)
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([brandCsv(list)], { type: 'text/csv' }))
+    const a = document.createElement('a'); a.href = url; a.download = 'file-review-ip-brands.csv'; a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+  }
   return <section className="adm-box fr-settings">
     <h2><ShieldCheck size={18} aria-hidden="true" /> File review settings</h2>
     <label className="tl-check"><input type="checkbox" checked={settings.usable} disabled={busy} onChange={e => save({ usable: e.target.checked })} /> Let every signed-in account upload and check files (now: {settings.usable ? 'on' : 'off, only you can use it; others see it view only'})</label>
+    <div className="fr-row"><span className="adm-hint">IP brand list: {list.length} names in {new Set(list.map(b => b.category)).size} categories.</span><button className="btn ghost sm" onClick={download}><Download size={14} aria-hidden="true" /> Download the list</button></div>
     <div className="fr-two">
-      <label className="tl-row"><span>Brand names to flag (one per line)</span><textarea rows={8} value={brands} onChange={e => setBrands(e.target.value)} /></label>
-      <label className="tl-row"><span>Words the spelling check accepts (one per line)</span><textarea rows={8} value={words} onChange={e => setWords(e.target.value)} /></label>
+      <label className="tl-row"><span>Brand names to add (one per line, &quot;Name&quot; or &quot;Name, category&quot;; start with * for a name that is also an everyday word)</span><textarea rows={6} value={brands} onChange={e => setBrands(e.target.value)} /></label>
+      <label className="tl-row"><span>Built-in names to turn off (one per line)</span><textarea rows={6} value={off} onChange={e => setOff(e.target.value)} /></label>
     </div>
-    <div className="fr-row"><button className="btn primary sm" disabled={busy} onClick={() => save({ brands: brands.split('\n'), words: words.split('\n') })}>Save lists</button>
+    <label className="tl-row"><span>Words the spelling check accepts (one per line)</span><textarea rows={5} value={words} onChange={e => setWords(e.target.value)} /></label>
+    <div className="fr-row"><button className="btn primary sm" disabled={busy} onClick={() => save({ brands: brands.split('\n'), brandsOff: off.split('\n'), words: words.split('\n') })}>Save lists</button>
       <span className="adm-hint">Fonts you marked: {settings.adobe.length} Adobe, {settings.notAdobe.length} not Adobe. Other fonts are looked up on fonts.adobe.com.</span></div>
   </section>
 }
 
 function WhatItChecks() {
   const rows: [Group, string[]][] = [
-    ['technical', ['One ZIP with exactly 3 files: the template, Thumbnail.jpg and Preview1.jpg (exact names)', '.psdt, .ait or .indt, under 500 MB', 'Print: CMYK at 300 ppi. Digital: RGB at 150 ppi, in the file and in every placed image', 'No linked images, no nested Smart Objects, nothing outside the artboards', 'No spot or Pantone swatches, swatches in the document’s color mode', 'Page and artboard sizes']],
+    ['technical', ['One ZIP with exactly 3 files: the template, Thumbnail.jpg and Preview1.jpg (exact names)', 'Main file: .ait or .indt, under 500 MB (Photoshop .psdt review is coming soon)', 'Print: CMYK at 300 ppi. Digital: RGB at 150 ppi, in every image, hidden ones too', 'Images in hidden layers, outside the artboard or reaching past its edge, and images left in the file unused', 'No linked images', 'No spot or Pantone colors in swatches or in the artwork, swatches and images in the document’s color mode', 'Page and artboard sizes']],
     ['fonts', ['Adobe Fonts only, looked up on fonts.adobe.com', 'Arial is the one system font allowed', 'Variable fonts are flagged, even from Adobe Fonts']],
     ['preview', ['Thumbnail.jpg: 2048 x 1424 px, RGB, 72 ppi or more', 'Preview1.jpg: 2048 px wide, 1536 to 6144 px high, RGB, 72 ppi or more', 'Text on the pictures read and checked']],
-    ['iptext', ['Spelling (lorem ipsum is skipped)', 'Brand and platform names in text, layer names and file names', 'Real years (Adobe asks for 20XX)']],
-    ['ipasset', ['Logos of real brands, found by AI on the preview and pages']],
+    ['iptext', ['Spelling (lorem ipsum is skipped)', `${brandList().filter(b => !b.image).length} brand, product, character and event names from ${BRAND_GROUPS.length - 1} categories, in text, on the JPGs, in layer and file names`, 'Trademark signs (™, ®)', 'Real years (Adobe asks for 20XX)']],
+    ['ipasset', ['Logos, mascots, characters and restricted landmarks, found by AI on the preview, every page with hidden layers shown, and hidden or off-artboard images']],
     ['similar', ['Templates that look almost the same as others in the batch or earlier reviews']],
     ['metadata', ['The metadata CSV: file name, title, 5 to 49 keywords, category, color space, size, pages, disclaimer']],
   ]

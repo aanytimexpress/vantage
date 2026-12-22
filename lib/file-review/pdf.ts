@@ -28,6 +28,17 @@ export async function readPdfDoc(bytes: Uint8Array, opts: { maxPages?: number; o
   const doc = await task.promise
   const OPS = pdfjs.OPS
   const pages: Page[] = [], texts: TextRun[] = [], images: PlacedImage[] = []
+  const objectImages: NonNullable<DocFacts['objectImages']> = []
+  // PDF layers (optional content): Illustrator layers when saved with "Create Acrobat Layers", InDesign layers.
+  type Occ = { isVisible(g: unknown): boolean; getGroup(id: string): { name?: string } | null; setVisibility(id: string, v: boolean): void; [Symbol.iterator](): IterableIterator<[string, { name?: string; visible?: boolean }]> }
+  const occ = await (doc as unknown as { getOptionalContentConfig(): Promise<Occ> }).getOptionalContentConfig().catch(() => null)
+  const groups: Record<string, { name?: string; visible?: boolean }> = occ ? Object.fromEntries([...occ]) : {}
+  const hiddenLayers = Object.values(groups).filter(g => g.visible === false).map(g => g.name || 'Layer')
+  let occAll: Occ | null = null
+  if (hiddenLayers.length) {
+    occAll = await (doc as unknown as { getOptionalContentConfig(): Promise<Occ> }).getOptionalContentConfig().catch(() => null)
+    for (const id of Object.keys(groups)) occAll?.setVisibility(id, true)
+  }
   const fonts = new Map<string, FontUse>()
   let renderError = ''
   const count = Math.min(doc.numPages, opts.maxPages ?? 60)
@@ -48,8 +59,18 @@ export async function readPdfDoc(bytes: Uint8Array, opts: { maxPages?: number; o
       const blob: Blob = await new Promise(res => canvas.toBlob(b => res(b ?? new Blob()), 'image/jpeg', 0.86))
       url = URL.createObjectURL(blob)
     } catch (e) { renderError = e instanceof Error ? e.message : String(e) }
+    // The same page with the hidden layers switched on, so marks on hidden images can be seen and logos found.
+    let urlAll: string | undefined
+    if (occAll) {
+      try {
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
+        await page.render({ canvas, canvasContext: ctx, viewport: vp, optionalContentConfigPromise: Promise.resolve(occAll) } as never).promise
+        const blob: Blob = await new Promise(res => canvas.toBlob(b => res(b ?? new Blob()), 'image/jpeg', 0.86))
+        urlAll = URL.createObjectURL(blob)
+      } catch { /* the normal render is enough */ }
+    }
     const wPt = base.width, hPt = base.height
-    pages.push({ index: n - 1, url, width: canvas.width, height: canvas.height, label: `Page ${n}`, widthMm: wPt / 72 * 25.4, heightMm: hPt / 72 * 25.4, widthPx: Math.round(wPt), heightPx: Math.round(hPt) })
+    pages.push({ index: n - 1, url, urlAll, width: canvas.width, height: canvas.height, label: `Page ${n}`, widthMm: wPt / 72 * 25.4, heightMm: hPt / 72 * 25.4, widthPx: Math.round(wPt), heightPx: Math.round(hPt) })
     const view = vp.transform as Matrix
 
     // Text, with the real font name (the subset prefix "ABCDEF+" taken off).
@@ -77,9 +98,17 @@ export async function readPdfDoc(bytes: Uint8Array, opts: { maxPages?: number; o
     const ops = await page.getOperatorList()
     let ctm: Matrix = [1, 0, 0, 1, 0, 0]
     const stack: Matrix[] = []
+    const marked: { oc: unknown | null }[] = [] // marked content; oc: the layer (optional content) it belongs to
+    const hiddenNow = () => !!occ && marked.some(m => m.oc && !occ.isVisible(m.oc))
+    const layerNow = () => { for (let k = marked.length - 1; k >= 0; k--) { const oc = marked[k].oc as { id?: string } | null; if (oc?.id) return occ?.getGroup(oc.id)?.name } return undefined }
+    const pageBox: Box = { x: 0, y: 0, w: canvas.width, h: canvas.height }
+    const pending: { id: string; idx: number }[] = []
     for (let i = 0; i < ops.fnArray.length; i++) {
       const fn = ops.fnArray[i], args = ops.argsArray[i] as unknown[]
-      if (fn === OPS.save) stack.push(ctm)
+      if (fn === OPS.beginMarkedContentProps) marked.push({ oc: args?.[0] === 'OC' ? args[1] ?? null : null })
+      else if (fn === OPS.beginMarkedContent) marked.push({ oc: null })
+      else if (fn === OPS.endMarkedContent) marked.pop()
+      else if (fn === OPS.save) stack.push(ctm)
       else if (fn === OPS.restore) ctm = stack.pop() ?? ctm
       else if (fn === OPS.transform) ctm = mul(ctm, args as Matrix)
       else if (fn === OPS.paintFormXObjectBegin) { stack.push(ctm); if (Array.isArray(args[0]) && (args[0] as number[]).length === 6) ctm = mul(ctm, args[0] as Matrix) }
@@ -92,8 +121,21 @@ export async function readPdfDoc(bytes: Uint8Array, opts: { maxPages?: number; o
         const ppi = Math.min(w / (drawnW / 72), h / (drawnH / 72))
         const m = mul(view, ctm)
         const box = boxOf([apply(m, 0, 0), apply(m, 1, 0), apply(m, 0, 1), apply(m, 1, 1)])
-        images.push({ page: n - 1, box, ppi, name: `Image ${images.filter(x => x.page === n - 1).length + 1} (${w} x ${h} px)` })
+        const hidden = hiddenNow()
+        // Outside the artboard: the image's box goes past the page edges (a little slack for rounding).
+        const tol = 2
+        const fully = box.x >= pageBox.w - tol || box.y >= pageBox.h - tol || box.x + box.w <= tol || box.y + box.h <= tol
+        const partly = !fully && (box.x < -tol || box.y < -tol || box.x + box.w > pageBox.w + tol || box.y + box.h > pageBox.h + tol)
+        const img: PlacedImage = { page: n - 1, box, ppi, width: w, height: h, hidden, layer: layerNow(), outside: fully ? 'fully' : partly ? 'partly' : undefined, name: `Image ${images.filter(x => x.page === n - 1).length + 1} (${w} x ${h} px)` }
+        images.push(img)
+        if ((hidden || fully) && fn === OPS.paintImageXObject && typeof args[0] === 'string') pending.push({ id: args[0], idx: images.length - 1 })
       }
+    }
+    // Pictures of hidden and off-artboard images, for the logo check (they can't be seen on the drawn page).
+    for (const { id, idx } of pending.slice(0, 6)) {
+      const img = images[idx]
+      const url = await objectPicture(page, id)
+      if (url) objectImages.push({ name: img.name, url, page: img.page, box: img.box, why: img.hidden ? 'hidden' : 'outside' })
     }
     page.cleanup()
   }
@@ -102,7 +144,38 @@ export async function readPdfDoc(bytes: Uint8Array, opts: { maxPages?: number; o
   return {
     source: 'pdf', colorMode: null, docPpi: null, pages, pageCount: total,
     sizes: pages.map(p => ({ label: p.label, wMm: p.widthMm, hMm: p.heightMm, wPx: p.widthPx, hPx: p.heightPx })),
-    texts, fonts: [...fonts.values()], images, links: [], spotSwatches: [], swatchModeMismatch: [], outside: [], nestedSmart: [],
+    texts, fonts: [...fonts.values()], images, objectImages, hiddenLayers, links: [], spotSwatches: [], swatchModeMismatch: [], outside: [], nestedSmart: [],
     creator: null, note: [total > count ? `Only the first ${count} of ${total} pages were drawn.` : '', renderError ? `Pages could not be drawn (${renderError}).` : ''].filter(Boolean).join(' ') || undefined,
   }
+}
+
+// An image of the page drawn into a small JPEG, from pdf.js's decoded image objects.
+type PdfPage = { objs: { has(id: string): boolean; get(id: string): unknown }; commonObjs: { has(id: string): boolean; get(id: string): unknown } }
+async function objectPicture(page: unknown, id: string): Promise<string | null> {
+  const p = page as PdfPage
+  const store = p.objs.has(id) ? p.objs : p.commonObjs.has(id) ? p.commonObjs : null
+  if (!store) return null
+  try {
+    const o = store.get(id) as { bitmap?: ImageBitmap; data?: Uint8ClampedArray | Uint8Array; width?: number; height?: number; kind?: number } | null
+    if (!o?.width || !o?.height) return null
+    const scale = Math.min(1, 1200 / Math.max(o.width, o.height))
+    const c = document.createElement('canvas')
+    c.width = Math.max(1, Math.round(o.width * scale)); c.height = Math.max(1, Math.round(o.height * scale))
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height)
+    if (o.bitmap) ctx.drawImage(o.bitmap, 0, 0, c.width, c.height)
+    else if (o.data) {
+      const full = document.createElement('canvas')
+      full.width = o.width; full.height = o.height
+      const id2 = full.getContext('2d')!.createImageData(o.width, o.height)
+      const src = o.data, dst = id2.data, px = o.width * o.height
+      if (o.kind === 3) dst.set(src.subarray(0, px * 4))
+      else if (o.kind === 2) for (let i = 0; i < px; i++) { dst[i * 4] = src[i * 3]; dst[i * 4 + 1] = src[i * 3 + 1]; dst[i * 4 + 2] = src[i * 3 + 2]; dst[i * 4 + 3] = 255 }
+      else return null
+      full.getContext('2d')!.putImageData(id2, 0, 0)
+      ctx.drawImage(full, 0, 0, c.width, c.height)
+    } else return null
+    const blob: Blob = await new Promise(res => c.toBlob(b => res(b ?? new Blob()), 'image/jpeg', 0.85))
+    return URL.createObjectURL(blob)
+  } catch { return null }
 }

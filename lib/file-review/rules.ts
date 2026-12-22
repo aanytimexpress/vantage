@@ -96,6 +96,11 @@ export const ADOBE_SEED = [
 
 // Brand and platform names that should not be in template text or layer names. The super admin can add and remove
 // names on the File review page (stored with the section's settings).
+// Photoshop templates: the reader stays in the code; switch this on to review .psdt main files again.
+export const PSD_REVIEW = false
+export const PSD_NOTICE = 'Photoshop (PSDT) file review is coming soon. For now the main file is checked for Illustrator (AIT) and InDesign (INDT) templates. Thumbnail.jpg and Preview1.jpg were checked.'
+
+// Earlier built-in brand list, kept so saved settings from before the IP brand list are read right.
 export const DEFAULT_BRANDS = [
   'Adobe', 'Photoshop', 'Illustrator', 'InDesign', 'Creative Cloud', 'Apple', 'iPhone', 'iPad', 'iOS', 'macOS', 'MacBook', 'iMac', 'App Store',
   'Android', 'Google', 'Google Play', 'Gmail', 'YouTube', 'Chrome', 'Microsoft', 'Windows', 'Office', 'PowerPoint', 'Excel', 'Facebook',

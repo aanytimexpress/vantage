@@ -39,8 +39,8 @@ export type ImageFacts = JpegFacts & {
 
 export type TextRun = { page: number; box: Box | null; text: string; font: string; hidden?: boolean; layer?: string }
 export type FontUse = { name: string; boxes: { page: number; box: Box }[] }
-export type PlacedImage = { page: number; box: Box | null; ppi: number; name: string; linked?: boolean }
-export type Page = { index: number; url: string; width: number; height: number; label: string; widthMm?: number; heightMm?: number; widthPx?: number; heightPx?: number }
+export type PlacedImage = { page: number; box: Box | null; ppi: number; name: string; linked?: boolean; hidden?: boolean; layer?: string; outside?: 'partly' | 'fully'; width?: number; height?: number }
+export type Page = { index: number; url: string; urlAll?: string; width: number; height: number; label: string; widthMm?: number; heightMm?: number; widthPx?: number; heightPx?: number }
 
 export type DocFacts = {
   source: 'psd' | 'pdf' | 'xmp'
@@ -58,7 +58,14 @@ export type DocFacts = {
   outside: { page: number; box: Box; layer: string }[]
   nestedSmart: { page: number; box: Box | null; layer: string }[]
   creator: string | null
-  logos?: { page: number; name: string; box: Box }[]
+  logos?: { page: number; name: string; box: Box; source?: string }[]
+  // Pictures of images that can't be seen on the drawn page (hidden layers, outside the artboard), for the logo check.
+  objectImages?: { name: string; url: string; page: number; box: Box | null; why: 'hidden' | 'outside' }[]
+  hiddenLayers?: string[] // layers switched off (Illustrator layers, PDF layers)
+  unusedImages?: { width: number; height: number; color: string }[] // embedded in the file but not drawn on any page
+  imageColors?: { RGB: number; CMYK: number; Gray: number; Spot: number; Other: number } // embedded images by color mode
+  artSpots?: string[] // spot colors used in the artwork itself
+  aiRasters?: { layer: string; hidden: boolean; width: number; height: number; ppi: number | null }[] // from Illustrator's own data
   note?: string // why the file could only be read in part
 }
 
@@ -73,6 +80,7 @@ export type TemplateFacts = {
   preview: ImageFacts | null
   doc: DocFacts | null
   pdfCompanion: boolean // an extra PDF export was given for an InDesign file
+  notice?: string // the main file was not checked, and why (Photoshop review switched off)
   error?: string
 }
 

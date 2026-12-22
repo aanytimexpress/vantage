@@ -5,7 +5,7 @@ import FileReviewClient from './FileReviewClient'
 // account once the super admin turns that on (the page asks /api/file-review/settings).
 export const metadata: Metadata = {
   title: 'File review for Adobe Stock templates',
-  description: 'Check Adobe Stock design templates (PSDT, AIT, INDT, thumbnail and preview) against Adobe Stock’s template rules before you upload.',
+  description: 'Check Adobe Stock design templates (AIT, INDT, thumbnail and preview) against Adobe Stock’s template rules before you upload.',
   robots: { index: false, follow: false },
 }
 

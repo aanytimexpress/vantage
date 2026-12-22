@@ -2,6 +2,7 @@ import type { DocFacts, ImageFacts, TemplateFacts } from './types'
 import { readJpeg } from './jpeg'
 import { readXmp } from './xmp'
 import { bitmapFrom, dHash, displayUrl, readWords } from './image'
+import { PSD_NOTICE, PSD_REVIEW } from './rules'
 import { PREVIEW, TEMPLATE_EXT, THUMB, WRONG_EXT } from './rules'
 
 // One template to review: a ZIP, or a folder (as the designer has it before zipping), plus an optional PDF export
@@ -77,12 +78,13 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
       facts.template.app = xmp.creator
       let doc: DocFacts | null = null
       if (/^(psdt|psd|psb)$/.test(ext)) {
+        if (!PSD_REVIEW) { facts.notice = PSD_NOTICE; return facts }
         const { readPhotoshop } = await import('./psd')
         doc = await readPhotoshop(bytes, steps)
       } else if (/^(ait|ai)$/.test(ext)) {
         const { readPdfDoc, isPdf } = await import('./pdf')
         if (isPdf(bytes)) {
-          try { doc = await readPdfDoc(bytes, { onStep: steps }) }
+          try { doc = await readPdfDoc(bytes, { onStep: steps }); await addScan(doc, bytes, steps) }
           catch (e) { doc = xmpDoc(`The artboards could not be drawn (${e instanceof Error ? e.message : String(e)}). Fonts and swatches were read from the file information.`) }
         } else doc = xmpDoc('Saved without "Create PDF Compatible File", so the artboards could not be drawn. Fonts were read from the file information.')
       } else if (/^(indt|indd)$/.test(ext)) {
@@ -90,7 +92,7 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
           const { readPdfDoc, isPdf } = await import('./pdf')
           const pdf = new Uint8Array(await companion.arrayBuffer())
           if (isPdf(pdf)) {
-            try { doc = await readPdfDoc(pdf, { onStep: steps }); facts.pdfCompanion = true }
+            try { doc = await readPdfDoc(pdf, { onStep: steps }); facts.pdfCompanion = true; await addScan(doc, pdf, steps) }
             catch (e) { doc = xmpDoc(`The PDF export could not be read (${e instanceof Error ? e.message : String(e)}).`) }
           }
         }
@@ -138,6 +140,29 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
     }
   }
   return facts
+}
+
+// The raw scan of the PDF bytes: every embedded image with its color mode, spot colors in the artwork, and
+// Illustrator's layers and images (hidden ones too).
+async function addScan(doc: DocFacts, bytes: Uint8Array, steps: (s: string) => void) {
+  steps('Looking through every object in the file')
+  try {
+    const { scanPdf } = await import('./pdfscan')
+    const s = await scanPdf(bytes)
+    const colors = { RGB: 0, CMYK: 0, Gray: 0, Spot: 0, Other: 0 }
+    for (const im of s.images) colors[im.color]++
+    doc.imageColors = colors
+    doc.artSpots = s.spots
+    const drawn = new Set(doc.images.map(i => `${i.width}x${i.height}`))
+    doc.unusedImages = s.images.filter(im => !drawn.has(`${im.width}x${im.height}`)).map(im => ({ width: im.width, height: im.height, color: im.color }))
+    if (s.ai) {
+      doc.aiRasters = s.ai.rasters
+      const off = s.ai.layers.filter(l => !l.visible).map(l => l.name || 'Layer')
+      doc.hiddenLayers = [...new Set([...(doc.hiddenLayers ?? []), ...off])]
+    }
+  } catch (e) {
+    doc.note = [doc.note, `The deep object scan did not finish (${e instanceof Error ? e.message : String(e)}).`].filter(Boolean).join(' ')
+  }
 }
 
 function xmpDoc(note: string): DocFacts {

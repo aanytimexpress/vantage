@@ -1,15 +1,20 @@
 import { sql } from '../db'
 import type { User } from '../users'
 import { DEFAULT_BRANDS } from './rules'
+import { brandList } from './brands'
 import { key } from './fonts'
 
 // Settings of the File review section, kept in app_settings as JSON:
 // - usable: false while only the super admin may run checks; true lets every signed-in account use it.
 //   Everyone can always open the page and see what it checks (view only).
-// - brands: names flagged in template text. words: words the spelling check accepts.
+// - brands: brand names the super admin added to the built-in IP list (brands.ts), as "Name" or "Name, category".
+//   brandsOff: built-in names the super admin turned off. words: words the spelling check accepts.
 // - adobe / notAdobe: font family keys decided by the super admin (override the fonts.adobe.com lookup).
-export type ReviewSettings = { usable: boolean; brands: string[]; words: string[]; adobe: string[]; notAdobe: string[] }
-export const DEFAULT_REVIEW: ReviewSettings = { usable: false, brands: DEFAULT_BRANDS, words: [], adobe: [], notAdobe: [] }
+export type ReviewSettings = { usable: boolean; brands: string[]; brandsOff: string[]; words: string[]; adobe: string[]; notAdobe: string[] }
+export const DEFAULT_REVIEW: ReviewSettings = { usable: false, brands: [], brandsOff: [], words: [], adobe: [], notAdobe: [] }
+// Earlier versions kept the whole brand list in the settings: names that are built in now are not "added".
+const builtIn = () => new Set([...brandList().flatMap(b => [b.name, ...b.aliases]), ...DEFAULT_BRANDS].map(n => n.toLowerCase()))
+const extras = (v: string[]) => { const b = builtIn(); return v.filter(n => !b.has(n.split(',')[0].trim().replace(/^\*/, '').toLowerCase())) }
 
 let ready: Promise<unknown> | null = null
 async function ensure() {
@@ -32,7 +37,7 @@ export async function getReviewSettings(): Promise<ReviewSettings> {
     const saved = rows[0] ? JSON.parse(rows[0].value as string) as Partial<ReviewSettings> : {}
     return {
       usable: saved.usable === true,
-      brands: saved.brands ? clean(saved.brands, 2000) : DEFAULT_REVIEW.brands,
+      brands: extras(clean(saved.brands, 2000)), brandsOff: clean(saved.brandsOff, 2000),
       words: clean(saved.words, 5000), adobe: clean(saved.adobe, 5000), notAdobe: clean(saved.notAdobe, 5000),
     }
   } catch { return DEFAULT_REVIEW }
@@ -43,7 +48,8 @@ export async function saveReviewSettings(change: Partial<ReviewSettings>) {
   const now = await getReviewSettings()
   const next: ReviewSettings = {
     usable: typeof change.usable === 'boolean' ? change.usable : now.usable,
-    brands: change.brands ? clean(change.brands, 2000) : now.brands,
+    brands: change.brands ? extras(clean(change.brands, 2000)) : now.brands,
+    brandsOff: change.brandsOff ? clean(change.brandsOff, 2000) : now.brandsOff,
     words: change.words ? clean(change.words, 5000).map(w => w.toLowerCase()) : now.words,
     adobe: change.adobe ? clean(change.adobe, 5000).map(key) : now.adobe,
     notAdobe: change.notAdobe ? clean(change.notAdobe, 5000).map(key) : now.notAdobe,
