@@ -29,6 +29,7 @@ export async function readPdfDoc(bytes: Uint8Array, opts: { maxPages?: number; o
   const OPS = pdfjs.OPS
   const pages: Page[] = [], texts: TextRun[] = [], images: PlacedImage[] = []
   const fonts = new Map<string, FontUse>()
+  let renderError = ''
   const count = Math.min(doc.numPages, opts.maxPages ?? 60)
   for (let n = 1; n <= count; n++) {
     opts.onStep?.(`Drawing page ${n} of ${count}`)
@@ -40,10 +41,15 @@ export async function readPdfDoc(bytes: Uint8Array, opts: { maxPages?: number; o
     canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height)
     const ctx = canvas.getContext('2d')!
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
-    await page.render({ canvas, canvasContext: ctx, viewport: vp } as never).promise
-    const blob: Blob = await new Promise(res => canvas.toBlob(b => res(b ?? new Blob()), 'image/jpeg', 0.86))
+    // A page that can't be drawn still gets its text and images checked.
+    let url = ''
+    try {
+      await page.render({ canvas, canvasContext: ctx, viewport: vp } as never).promise
+      const blob: Blob = await new Promise(res => canvas.toBlob(b => res(b ?? new Blob()), 'image/jpeg', 0.86))
+      url = URL.createObjectURL(blob)
+    } catch (e) { renderError = e instanceof Error ? e.message : String(e) }
     const wPt = base.width, hPt = base.height
-    pages.push({ index: n - 1, url: URL.createObjectURL(blob), width: canvas.width, height: canvas.height, label: `Page ${n}`, widthMm: wPt / 72 * 25.4, heightMm: hPt / 72 * 25.4, widthPx: Math.round(wPt), heightPx: Math.round(hPt) })
+    pages.push({ index: n - 1, url, width: canvas.width, height: canvas.height, label: `Page ${n}`, widthMm: wPt / 72 * 25.4, heightMm: hPt / 72 * 25.4, widthPx: Math.round(wPt), heightPx: Math.round(hPt) })
     const view = vp.transform as Matrix
 
     // Text, with the real font name (the subset prefix "ABCDEF+" taken off).
@@ -97,6 +103,6 @@ export async function readPdfDoc(bytes: Uint8Array, opts: { maxPages?: number; o
     source: 'pdf', colorMode: null, docPpi: null, pages, pageCount: total,
     sizes: pages.map(p => ({ label: p.label, wMm: p.widthMm, hMm: p.heightMm, wPx: p.widthPx, hPx: p.heightPx })),
     texts, fonts: [...fonts.values()], images, links: [], spotSwatches: [], swatchModeMismatch: [], outside: [], nestedSmart: [],
-    creator: null, note: total > count ? `Only the first ${count} of ${total} pages were drawn.` : undefined,
+    creator: null, note: [total > count ? `Only the first ${count} of ${total} pages were drawn.` : '', renderError ? `Pages could not be drawn (${renderError}).` : ''].filter(Boolean).join(' ') || undefined,
   }
 }

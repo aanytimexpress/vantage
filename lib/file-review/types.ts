@@ -3,7 +3,7 @@ import type { Group } from './rules'
 // A box in the pixels of the image it belongs to (a page render, the thumbnail or the preview).
 export type Box = { x: number; y: number; w: number; h: number }
 export type Target = { kind: 'thumb' | 'preview' | 'page'; page?: number }
-export type Mark = Target & { box: Box }
+export type Mark = Target & { box: Box; whole?: boolean } // whole: the issue is about the whole picture or page
 
 export type Level = 'fail' | 'warn' | 'info'
 export type Issue = {
@@ -34,6 +34,7 @@ export type ImageFacts = JpegFacts & {
   words: Word[] // read from the image (OCR)
   hash: string | null // 64-bit dHash, hex
   logos: { name: string; box: Box }[]
+  ocrFailed?: boolean
 }
 
 export type TextRun = { page: number; box: Box | null; text: string; font: string; hidden?: boolean; layer?: string }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileSearch, FolderOpen, Info, Loader2, Lock, Settings2, ShieldCheck, Trash2, UploadCloud, XCircle } from 'lucide-react'
 import type { Issue, Mark, Options, TemplateFacts } from '@/lib/file-review/types'
-import { GROUPS, MANUAL, CATEGORY_NAMES, PRINT_CATEGORIES, SCREEN_CATEGORIES, type Group } from '@/lib/file-review/rules'
+import { GROUPS, MANUAL, CATEGORY_NAMES, PRINT_CATEGORIES, SCREEN_CATEGORIES, DEFAULT_BRANDS, type Group } from '@/lib/file-review/rules'
 import { evaluate, csvFileIssues, parseCsv, rowIssues, type CsvRow } from '@/lib/file-review/evaluate'
 import { classify, displayFamily, key as fontKey } from '@/lib/file-review/fonts'
 import '../tools/tools.css'
@@ -14,6 +14,9 @@ type Access = { canUse: boolean; isSuper: boolean; signedIn: boolean; settings: 
 type Item = { id: string; facts: TemplateFacts | null; status: 'waiting' | 'working' | 'done' | 'error'; step: string; opts: Options; ticks: Record<string, boolean>; error?: string }
 type Queued = { id: string; key: string; make: () => Promise<import('@/lib/file-review/read').Source> }
 
+// Preview deployments only (they sit behind Vercel's own sign-in): ?test opens the checks without the site's sign-in,
+// running everything in the browser and nothing on the server (no font lookup, AI or saved fingerprints).
+const testMode = () => process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('test')
 const lookedUp = { adobe: new Set<string>(), notAdobe: new Set<string>() }
 const uid = () => Math.random().toString(36).slice(2, 10)
 const fileOf = (entry: FileSystemFileEntry) => new Promise<File>((res, rej) => entry.file(res, rej))
@@ -51,6 +54,11 @@ export default function FileReviewClient() {
   const pickFolder = useRef<HTMLInputElement>(null)
 
   const loadAccess = useCallback(async () => {
+    if (testMode()) {
+      setAccess({ canUse: true, isSuper: false, signedIn: false, settings: {} })
+      setSettings({ usable: false, brands: DEFAULT_BRANDS, words: [], adobe: [], notAdobe: [] })
+      return
+    }
     const a = await fetch('/api/file-review/settings').then(r => r.json()).catch(() => null) as Access | null
     setAccess(a ?? { canUse: false, isSuper: false, signedIn: false, settings: {} })
     if (a?.canUse) setSettings(a.settings as Settings)
@@ -59,6 +67,7 @@ export default function FileReviewClient() {
   useEffect(() => {
     if (!access?.canUse) return
     import('@/lib/file-review/text').then(m => m.loadSpeller()).then(setSpeller)
+    if (testMode()) return
     fetch('/api/file-review/hashes').then(r => r.json()).then(d => setPast(d.hashes ?? [])).catch(() => {})
   }, [access?.canUse])
 
@@ -78,7 +87,7 @@ export default function FileReviewClient() {
         const facts = await readSource(src, step => update(q.id, { step }))
         // Fonts not decided yet: look them up on fonts.adobe.com.
         const names = (facts.doc?.fonts ?? []).map(f => f.name).filter(n => classify(n, { adobe: [...lookedUp.adobe], notAdobe: [...lookedUp.notAdobe] }) === 'unknown')
-        if (names.length) {
+        if (names.length && !testMode()) {
           update(q.id, { step: 'Looking fonts up on fonts.adobe.com' })
           const res = await fetch('/api/file-review/fonts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ families: names.map(displayFamily) }) }).then(r => r.json()).catch(() => ({ fonts: [] }))
           for (const f of res.fonts ?? []) { if (f.adobe === true) lookedUp.adobe.add(f.key); if (f.adobe === false) lookedUp.notAdobe.add(f.key) }
@@ -90,8 +99,8 @@ export default function FileReviewClient() {
           const r = await fetch('/api/file-review/logos', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }) }).then(x => x.json()).catch(() => ({}))
           return r as { logos?: { name: string; box: { x: number; y: number; w: number; h: number } }[]; unavailable?: string }
         }
-        let aiNote = ''
-        for (const img of [facts.preview, facts.thumb]) {
+        let aiNote = testMode() ? 'test mode on a preview' : ''
+        for (const img of aiNote ? [] : [facts.preview, facts.thumb]) {
           if (!img?.url) continue
           const bmp = await bitmapFrom(await fetch(img.url).then(r => r.blob()))
           if (!bmp) continue
@@ -222,7 +231,7 @@ export default function FileReviewClient() {
   const saved = useRef(new Set<string>())
   useEffect(() => {
     const fresh = items.filter(i => i.facts && !saved.current.has(i.id)).map(i => ({ id: i.id, key: i.facts!.key, hash: i.facts!.thumb?.hash ?? i.facts!.preview?.hash ?? '' })).filter(x => x.hash)
-    if (!fresh.length) return
+    if (!fresh.length || testMode()) return
     fresh.forEach(f => saved.current.add(f.id))
     fetch('/api/file-review/hashes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: fresh.map(({ key, hash }) => ({ key, hash })) }) }).catch(() => {})
   }, [items])
@@ -319,46 +328,68 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
   onOpts: (o: Options) => void; onTick: (id: string, v: boolean) => void; onApprove: (a: NonNullable<Issue['approve']>) => void; onRemove: () => void; onRefresh: () => void
 }) {
   const f = item.facts
-  const [view, setView] = useState<string>('preview')
+  const [view, setView] = useState<string>('')
   const [focus, setFocus] = useState<string | null>(null)
   const [open, setOpen] = useState(true)
+  const [filter, setFilter] = useState<'all' | 'fail' | 'warn'>('all')
+  const listRef = useRef<HTMLOListElement>(null)
   if (!f) return <article className="fr-card"><header className="fr-top">
     <div className="fr-name"><strong>{item.status === 'error' ? 'Could not be read' : 'Reading…'}</strong><em>{item.error ?? item.step}</em></div>
     {item.status === 'error' ? <button className="btn ghost sm" onClick={onRemove}>Remove</button> : <Loader2 className="spin" size={18} aria-hidden="true" />}
   </header></article>
 
-  const fails = issues.filter(i => i.level === 'fail').length, warns = issues.filter(i => i.level === 'warn').length
+  // Numbered issues: errors first, then warnings. Notes (info) are listed apart without numbers.
+  const real = [...issues.filter(i => i.level === 'fail'), ...issues.filter(i => i.level === 'warn')]
+  const notes = issues.filter(i => i.level === 'info')
+  const num = new Map(real.map((i, k) => [i.id, k + 1]))
+  const fails = real.filter(i => i.level === 'fail').length, warns = real.length - fails
   const ext = (f.template?.ext ?? '') as 'psdt' | 'ait' | 'indt'
   const manual = MANUAL.filter(m => !m.apps || m.apps.includes(ext))
   const ticked = manual.filter(m => item.ticks[m.id]).length
-  const views: { id: string; label: string; url: string; w: number; h: number; target: Mark['kind']; page?: number }[] = []
+
+  type View = { id: string; label: string; url: string; w: number; h: number; target: Mark['kind']; page?: number }
+  const views: View[] = []
+  for (const p of f.doc?.pages ?? []) if (p.url) views.push({ id: `p${p.index}`, label: f.doc!.pages.length > 1 ? p.label : 'Design', url: p.url, w: p.width, h: p.height, target: 'page', page: p.index })
   if (f.preview) views.push({ id: 'preview', label: 'Preview1.jpg', url: f.preview.url, w: f.preview.width, h: f.preview.height, target: 'preview' })
   if (f.thumb) views.push({ id: 'thumb', label: 'Thumbnail.jpg', url: f.thumb.url, w: f.thumb.width, h: f.thumb.height, target: 'thumb' })
-  for (const p of f.doc?.pages ?? []) if (p.url) views.push({ id: `p${p.index}`, label: p.label, url: p.url, w: p.width, h: p.height, target: 'page', page: p.index })
+  const on = (v: View, m: Mark) => m.kind === v.target && (v.target !== 'page' || m.page === v.page)
+  const marksOn = (v: View) => real.flatMap(i => (i.marks ?? []).filter(m => on(v, m)).map(m => ({ m, i, n: num.get(i.id)! })))
   const current = views.find(v => v.id === view) ?? views[0]
-  const marksOn = (v: typeof current) => issues.flatMap(i => (i.marks ?? []).filter(m => m.kind === v.target && (v.target !== 'page' || m.page === v.page)).map(m => ({ m, i })))
   const shown = current ? marksOn(current) : []
-  const countOn = (v: typeof current) => new Set(marksOn(v).map(x => x.i.id)).size
-  const pick = (i: Issue) => {
+  const boxes = shown.filter(x => !x.m.whole), wholes = [...new Map(shown.filter(x => x.m.whole).map(x => [x.i.id, x])).values()]
+  const countOn = (v: View) => new Set(marksOn(v).map(x => x.i.id)).size
+  const where = (i: Issue) => {
+    const ms = i.marks ?? []
+    if (!ms.length) return 'Whole file'
+    const v = views.find(x => on(x, ms[0]))
+    return v ? (ms[0].whole ? `${v.label} (whole)` : `${v.label}${ms.length > 1 ? ` · ${ms.length} places` : ''}`) : 'Whole file'
+  }
+  const pick = (i: Issue, scroll = false) => {
     setFocus(i.id)
     const m = i.marks?.[0]
-    if (!m) return
-    const v = views.find(x => x.target === m.kind && (m.kind !== 'page' || x.page === m.page))
+    const v = m && views.find(x => on(x, m))
     if (v) setView(v.id)
+    if (scroll) listRef.current?.querySelector(`[data-id="${CSS.escape(i.id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
+  const listed = real.filter(i => filter === 'all' || i.level === filter)
   const fonts = [...new Set((f.doc?.fonts ?? []).map(x => x.name))]
+  const groupLabel = (g: string) => GROUPS.find(x => x.id === g)?.label ?? g
 
   return <article className="fr-card">
     <header className="fr-top">
-      <button className="fr-fold" onClick={() => setOpen(v => !v)} aria-expanded={open}><ChevronDown size={18} className={open ? '' : 'shut'} aria-hidden="true" /></button>
+      <button className="fr-fold" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-label={open ? 'Fold' : 'Open'}><ChevronDown size={18} className={open ? '' : 'shut'} aria-hidden="true" /></button>
       <div className="fr-name"><strong title={f.key}>{f.key}</strong><em>{f.template ? `${f.template.name} · ${(f.template.bytes / 1024 / 1024).toFixed(1)} MB` : 'No template file'}{f.doc?.colorMode ? ` · ${f.doc.colorMode}` : ''}{f.doc?.docPpi ? ` · ${Math.round(f.doc.docPpi)} ppi` : ''}{f.doc?.pageCount ? ` · ${f.doc.pageCount} ${f.doc.pageCount === 1 ? 'page' : 'pages'}` : ''}</em></div>
-      <span className={`fr-badge ${fails ? 'bad' : warns ? 'warn' : 'good'}`}>{fails ? `Fix needed · ${fails}` : warns ? `Check ${warns} ${warns === 1 ? 'warning' : 'warnings'}` : 'Ready'}</span>
+      <div className="fr-tally">
+        <span className={`fr-pill bad${fails ? '' : ' zero'}`}><XCircle size={14} aria-hidden="true" /> {fails} {fails === 1 ? 'error' : 'errors'}</span>
+        <span className={`fr-pill warn${warns ? '' : ' zero'}`}><AlertTriangle size={14} aria-hidden="true" /> {warns} {warns === 1 ? 'warning' : 'warnings'}</span>
+        {!real.length && <span className="fr-pill good"><CheckCircle2 size={14} aria-hidden="true" /> Ready</span>}
+      </div>
     </header>
     {open && <>
       <div className="fr-opts">
         <div className="tl-seg" role="group" aria-label="Template type">
-          <button className={item.opts.output === 'print' ? 'on' : ''} onClick={() => onOpts({ ...item.opts, output: 'print' })}>Print · CMYK 300</button>
-          <button className={item.opts.output === 'screen' ? 'on' : ''} onClick={() => onOpts({ ...item.opts, output: 'screen' })}>Digital · RGB 150</button>
+          <button className={item.opts.output === 'print' ? 'on' : ''} onClick={() => onOpts({ ...item.opts, output: 'print' })}>Print · CMYK 300 ppi</button>
+          <button className={item.opts.output === 'screen' ? 'on' : ''} onClick={() => onOpts({ ...item.opts, output: 'screen' })}>Digital · RGB 150 ppi</button>
         </div>
         <label className="fr-cat"><span>Category</span><select value={item.opts.category} onChange={e => { const c = e.target.value; onOpts({ category: c, output: PRINT_CATEGORIES.has(c) ? 'print' : SCREEN_CATEGORIES.has(c) ? 'screen' : item.opts.output }) }}>
           <option value="">Not chosen</option>{Object.entries(CATEGORY_NAMES).map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}
@@ -367,38 +398,42 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
       </div>
       <div className="fr-body">
         <div className="fr-viewer">
-          {views.length > 1 && <div className="fr-tabs">{views.map(v => { const n = countOn(v); return <button key={v.id} className={v.id === current?.id ? 'on' : ''} onClick={() => setView(v.id)}>{v.label}{n > 0 && <span className="fr-count">{n}</span>}</button> })}</div>}
+          {views.length > 0 && <div className="fr-tabs">{views.map(v => { const n = countOn(v); return <button key={v.id} className={v.id === current?.id ? 'on' : ''} onClick={() => setView(v.id)}>{v.label}{n > 0 && <span className="fr-count">{n}</span>}</button> })}</div>}
           {current ? <div className="fr-stage">
-            <div className="fr-img" style={{ aspectRatio: `${current.w} / ${current.h}`, width: `min(100%, calc(72vh * ${current.w / current.h}))` }}>
+            <div className="fr-img" style={{ aspectRatio: `${current.w} / ${current.h}`, width: `min(100%, calc(70vh * ${current.w / current.h}))` }}>
               <img src={current.url} alt={current.label} />
-              {shown.map(({ m, i }, k) => <button key={k} className={`fr-mark ${i.level}${focus === i.id ? ' on' : ''}`} title={i.title} onClick={() => setFocus(i.id)}
-                style={{ left: `${m.box.x / current.w * 100}%`, top: `${m.box.y / current.h * 100}%`, width: `${Math.max(0.6, m.box.w / current.w * 100)}%`, height: `${Math.max(0.6, m.box.h / current.h * 100)}%` }} />)}
+              {wholes.length > 0 && <div className={`fr-whole ${wholes.some(x => x.i.level === 'fail') ? 'fail' : 'warn'}`}>
+                <div className="fr-whole-tags">{wholes.map(({ i, n }) => <button key={i.id} className={`fr-tag ${i.level}${focus === i.id ? ' on' : ''}`} title={i.title} onClick={() => pick(i, true)}>{n}</button>)}</div>
+              </div>}
+              {boxes.map(({ m, i, n }, k) => <button key={k} className={`fr-mark ${i.level}${focus === i.id ? ' on' : ''}${focus && focus !== i.id ? ' dim' : ''}`} title={`${n}. ${i.title}`} onClick={() => pick(i, true)}
+                style={{ left: `${m.box.x / current.w * 100}%`, top: `${m.box.y / current.h * 100}%`, width: `${Math.max(1.2, m.box.w / current.w * 100)}%`, height: `${Math.max(1.2, m.box.h / current.h * 100)}%` }}><span className="fr-num">{n}</span></button>)}
             </div>
-          </div> : <p className="adm-hint">No picture to show.</p>}
-          {fonts.length > 0 && <div className="fr-fonts"><strong>Fonts in the file</strong><ul>{fonts.map(n => {
+          </div> : <div className="fr-empty">No picture to show. {f.doc?.note}</div>}
+          {fonts.length > 0 && <div className="fr-fonts"><span>Fonts</span>{fonts.map(n => {
             const s = classify(n, lists)
-            return <li key={n} className={`fr-font ${s}`}><span>{displayFamily(n)}</span><em>{s === 'adobe' ? 'Adobe Fonts' : s === 'arial' ? 'Arial (allowed)' : s === 'system' ? 'System font' : s === 'variable' ? 'Variable font' : s === 'not-adobe' ? 'Not on Adobe Fonts' : 'Not confirmed'}</em></li>
-          })}</ul></div>}
+            return <em key={n} className={`fr-chip ${s}`} title={s === 'adobe' ? 'Adobe Fonts' : s === 'arial' ? 'Arial (allowed)' : s === 'system' ? 'System font' : s === 'variable' ? 'Variable font' : s === 'not-adobe' ? 'Not on Adobe Fonts' : 'Not confirmed'}>{s === 'adobe' || s === 'arial' ? <CheckCircle2 size={12} aria-hidden="true" /> : s === 'unknown' ? <AlertTriangle size={12} aria-hidden="true" /> : <XCircle size={12} aria-hidden="true" />}{displayFamily(n)}</em>
+          })}</div>}
         </div>
-        <div className="fr-issues">
-          {GROUPS.map(g => {
-            const list = issues.filter(i => i.group === g.id)
-            const m = manual.filter(x => x.group === g.id)
-            if (!list.length && !m.length) return null
-            const worst = list.some(i => i.level === 'fail') ? 'fail' : list.some(i => i.level === 'warn') ? 'warn' : 'ok'
-            return <section key={g.id} className="fr-group">
-              <h3 className={worst}>{worst === 'fail' ? <XCircle size={16} aria-hidden="true" /> : worst === 'warn' ? <AlertTriangle size={16} aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />} {g.label}<span>{list.filter(i => i.level !== 'info').length || ''}</span></h3>
-              {list.map(i => <div key={i.id} className={`fr-issue ${i.level}${focus === i.id ? ' on' : ''}`} onClick={() => pick(i)} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') pick(i) }}>
-                {levelIcon(i.level)}
-                <div><strong>{i.title}</strong>{i.detail && <p>{i.detail}</p>}
-                  {(i.marks?.length ?? 0) > 0 && <em>{i.marks!.length} red {i.marks!.length === 1 ? 'mark' : 'marks'} · click to see</em>}
-                  {isSuper && i.approve && <button className="fr-ok" onClick={e => { e.stopPropagation(); onApprove(i.approve!) }}>{i.approve.kind === 'word' ? 'Word is fine, remember it' : 'It is an Adobe Font, remember it'}</button>}
-                </div>
-              </div>)}
-              {m.length > 0 && <ul className="fr-manual">{m.map(x => <li key={x.id}><label className="tl-check"><input type="checkbox" checked={!!item.ticks[x.id]} onChange={e => onTick(x.id, e.target.checked)} /> {x.text}</label></li>)}</ul>}
-            </section>
-          })}
-          <p className="adm-hint">Manual checks done: {ticked} of {manual.length}</p>
+
+        <div className="fr-side">
+          <div className="fr-side-head">
+            <strong>{real.length ? `${real.length} ${real.length === 1 ? 'issue' : 'issues'} to fix` : 'No issues found'}</strong>
+            {real.length > 0 && <div className="fr-filter">{(['all', 'fail', 'warn'] as const).map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{k === 'all' ? 'All' : k === 'fail' ? `Errors ${fails}` : `Warnings ${warns}`}</button>)}</div>}
+          </div>
+          {real.length > 0 ? <ol className="fr-list" ref={listRef}>{listed.map(i => <li key={i.id} data-id={i.id} className={`${i.level}${focus === i.id ? ' on' : ''}`} onClick={() => pick(i)} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') pick(i) }}>
+            <span className="fr-n">{num.get(i.id)}</span>
+            <div className="fr-li">
+              <strong>{i.title}</strong>
+              {i.detail && <p>{i.detail}</p>}
+              <div className="fr-meta"><span>{groupLabel(i.group)}</span><span>{where(i)}</span></div>
+              {isSuper && i.approve && <button className="fr-ok" onClick={e => { e.stopPropagation(); onApprove(i.approve!) }}>{i.approve.kind === 'word' ? 'Word is fine, remember it' : 'It is an Adobe Font, remember it'}</button>}
+            </div>
+          </li>)}</ol> : <div className="fr-allgood"><CheckCircle2 size={22} aria-hidden="true" /><p>The automatic checks found nothing. Go through the checklist below before you upload.</p></div>}
+          {notes.length > 0 && <div className="fr-notes"><strong><Info size={14} aria-hidden="true" /> Notes</strong>{notes.map(i => <p key={i.id}>{i.title}{i.detail ? `: ${i.detail}` : ''}</p>)}</div>}
+          <details className="fr-check">
+            <summary>Manual checklist <span>{ticked} of {manual.length} done</span></summary>
+            <ul>{manual.map(x => <li key={x.id}><label className="tl-check"><input type="checkbox" checked={!!item.ticks[x.id]} onChange={e => onTick(x.id, e.target.checked)} /> {x.text}</label></li>)}</ul>
+          </details>
         </div>
       </div>
     </>}

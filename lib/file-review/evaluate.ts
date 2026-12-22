@@ -54,15 +54,17 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
   for (const [img, spec, label] of [[f.thumb, THUMB, 'Thumbnail.jpg'], [f.preview, PREVIEW, 'Preview1.jpg']] as const) {
     const kind = label === 'Thumbnail.jpg' ? 'thumb' : 'preview'
     if (!img) { add({ id: `${kind}-missing`, group: 'preview', level: 'fail', title: `${label} is missing` }); continue }
-    if (img.name !== label) add({ id: `${kind}-name`, group: 'preview', level: 'fail', title: `Named "${img.name}"`, detail: `The name must be exactly ${label}, with the same capital letters.` })
+    const whole: Mark[] = img.width && img.height ? [{ kind, box: { x: 0, y: 0, w: img.width, h: img.height }, whole: true }] : []
+    if (img.name !== label) add({ id: `${kind}-name`, group: 'preview', level: 'fail', title: `Named "${img.name}"`, detail: `The name must be exactly ${label}, with the same capital letters.`, marks: whole })
     if (!img.ok) { add({ id: `${kind}-jpeg`, group: 'preview', level: 'fail', title: `${label} is not a real JPEG` }); continue }
     const sizeOk = kind === 'thumb' ? img.width === THUMB.width && img.height === THUMB.height
       : img.width === PREVIEW.width && img.height >= PREVIEW.minHeight && img.height <= PREVIEW.maxHeight
-    if (!sizeOk) add({ id: `${kind}-size`, group: 'preview', level: 'fail', title: `${label} is ${img.width} x ${img.height} px`, detail: kind === 'thumb' ? 'It must be 2048 x 1424 px.' : 'It must be 2048 px wide and 1536 to 6144 px high.' })
-    if (img.components !== 3) add({ id: `${kind}-color`, group: 'preview', level: 'fail', title: `${label} is ${colorName(img.components)}`, detail: 'Thumbnail and preview must be RGB.' })
-    if (img.ppi == null) add({ id: `${kind}-ppi`, group: 'preview', level: 'warn', title: `${label} has no resolution saved`, detail: 'Save it with at least 72 ppi.' })
-    else if (img.ppi < spec.minPpi - 0.5) add({ id: `${kind}-ppi`, group: 'preview', level: 'fail', title: `${label} is ${round(img.ppi)} ppi`, detail: 'At least 72 ppi.' })
+    if (!sizeOk) add({ id: `${kind}-size`, group: 'preview', level: 'fail', title: `${label} is ${img.width} x ${img.height} px`, detail: kind === 'thumb' ? 'It must be 2048 x 1424 px.' : 'It must be 2048 px wide and 1536 to 6144 px high.', marks: whole })
+    if (img.components !== 3) add({ id: `${kind}-color`, group: 'preview', level: 'fail', title: `${label} is ${colorName(img.components)}`, detail: 'Thumbnail and preview must be RGB.', marks: whole })
+    if (img.ppi == null) add({ id: `${kind}-ppi`, group: 'preview', level: 'warn', title: `${label} has no resolution saved`, detail: 'Save it with at least 72 ppi.', marks: whole })
+    else if (img.ppi < spec.minPpi - 0.5) add({ id: `${kind}-ppi`, group: 'preview', level: 'fail', title: `${label} is ${round(img.ppi)} ppi`, detail: 'At least 72 ppi.', marks: whole })
     ocrChecks(img.words, kind, label, cfg, add)
+    if (img.ocrFailed) add({ id: `${kind}-ocr`, group: 'preview', level: 'info', title: `Text on ${label} could not be read`, detail: 'Spelling and brand names on this picture were not checked.' })
     for (const [i, logo] of img.logos.entries()) add({ id: `${kind}-logo-${i}`, group: 'ipasset', level: 'fail', title: `Possible logo on ${label}: ${logo.name}`, detail: 'Found by the AI check. Remove it unless it is your own generic design.', marks: [{ kind, box: logo.box }] })
   }
 
@@ -70,24 +72,26 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
   const d = f.doc
   if (f.template && !d) add({ id: 'unread', group: 'technical', level: 'warn', title: 'The template file could not be opened here', detail: 'Only the package and the JPGs were checked.' })
   if (d) {
+    const p0 = d.pages.find(p => p.url)
+    const wholePage: Mark[] = p0 ? [{ kind: 'page', page: p0.index, box: { x: 0, y: 0, w: p0.width, h: p0.height }, whole: true }] : []
     if (d.note) add({ id: 'note', group: 'technical', level: 'info', title: 'Read in part', detail: d.note })
     // Color mode
     const want = opts.output === 'print' ? 'CMYK' : 'RGB'
-    if (d.colorMode && d.colorMode !== want) add({ id: 'colormode', group: 'technical', level: 'fail', title: `${opts.output === 'print' ? 'Print' : 'Digital'} template in ${d.colorMode}`, detail: `${opts.output === 'print' ? 'Print templates must be CMYK at 300 ppi.' : 'Screen and digital templates must be RGB at 150 ppi.'}` })
+    if (d.colorMode && d.colorMode !== want) add({ id: 'colormode', group: 'technical', level: 'fail', title: `${opts.output === 'print' ? 'Print' : 'Digital'} template in ${d.colorMode}`, detail: `${opts.output === 'print' ? 'Print templates must be CMYK at 300 ppi.' : 'Screen and digital templates must be RGB at 150 ppi.'}`, marks: wholePage })
     if (!d.colorMode) add({ id: 'colormode-unknown', group: 'technical', level: 'warn', title: 'Color mode could not be read from the file', detail: `Check that it is ${want}.` })
     // Document resolution (Photoshop)
     if (d.docPpi != null) {
-      if (d.docPpi < target * PPI_TOLERANCE) add({ id: 'docppi', group: 'technical', level: 'fail', title: `Document is ${round(d.docPpi)} ppi`, detail: `${opts.output === 'print' ? 'Print' : 'Digital'} templates must be ${target} ppi.` })
+      if (d.docPpi < target * PPI_TOLERANCE) add({ id: 'docppi', group: 'technical', level: 'fail', title: `Document is ${round(d.docPpi)} ppi`, detail: `${opts.output === 'print' ? 'Print' : 'Digital'} templates must be ${target} ppi.`, marks: wholePage })
       else if (d.docPpi > target * 1.05) add({ id: 'docppi-high', group: 'technical', level: 'warn', title: `Document is ${round(d.docPpi)} ppi`, detail: `Adobe asks for ${target} ppi for ${opts.output === 'print' ? 'print' : 'digital'} templates.` })
     }
     // Placed images below the needed resolution, marked where they sit.
     const low = d.images.filter(i => i.ppi < target * PPI_TOLERANCE)
     for (const [k, im] of low.entries()) add({ id: `img-ppi-${k}`, group: 'technical', level: 'fail', title: `Low-resolution image: ${round(im.ppi)} ppi`, detail: `${im.name} is drawn at ${round(im.ppi)} ppi. It needs ${target} ppi. Use a bigger image or place it smaller.`, marks: pageMark(im.page, im.box) })
-    if (d.links.length) add({ id: 'links', group: 'technical', level: 'fail', title: `${d.links.length} linked ${d.links.length === 1 ? 'file' : 'files'}`, detail: `Linked images don't reach customers. Embed them: ${list(d.links)}.`, marks: d.images.filter(i => i.linked && i.box).flatMap(i => pageMark(i.page, i.box)) })
+    if (d.links.length) add({ id: 'links', group: 'technical', level: 'fail', title: `${d.links.length} linked ${d.links.length === 1 ? 'file' : 'files'}`, detail: `Linked images don't reach customers. Embed them: ${list(d.links)}.`, marks: d.images.some(i => i.linked && i.box) ? d.images.filter(i => i.linked && i.box).flatMap(i => pageMark(i.page, i.box)) : wholePage })
     for (const [k, n] of d.nestedSmart.entries()) add({ id: `nested-${k}`, group: 'technical', level: 'fail', title: `Nested Smart Object: ${n.layer}`, detail: 'A Smart Object inside a Smart Object is not allowed.', marks: pageMark(n.page, n.box) })
     if (d.outside.length) add({ id: 'outside', group: 'technical', level: 'fail', title: `${d.outside.length} ${d.outside.length === 1 ? 'layer' : 'layers'} outside the artboards`, detail: `Nothing may sit outside the artboards: ${list(d.outside.map(o => o.layer))}.` })
-    if (d.spotSwatches.length) add({ id: 'spot', group: 'technical', level: 'fail', title: 'Spot or Pantone swatches', detail: `Not allowed: ${list(d.spotSwatches)}.` })
-    if (d.swatchModeMismatch.length) add({ id: 'swatch-mode', group: 'technical', level: 'fail', title: 'Swatches in the wrong color mode', detail: `${want} templates may only have ${want} swatches: ${list(d.swatchModeMismatch)}.` })
+    if (d.spotSwatches.length) add({ id: 'spot', group: 'technical', level: 'fail', title: 'Spot or Pantone swatches', detail: `Not allowed: ${list(d.spotSwatches)}.`, marks: wholePage })
+    if (d.swatchModeMismatch.length) add({ id: 'swatch-mode', group: 'technical', level: 'fail', title: 'Swatches in the wrong color mode', detail: `${want} templates may only have ${want} swatches: ${list(d.swatchModeMismatch)}.`, marks: wholePage })
     if (/indt/.test(ext) && d.pageCount > 20) add({ id: 'pages', group: 'technical', level: 'warn', title: `${d.pageCount} pages`, detail: 'Adobe suggests keeping to about 20 pages.' })
     // Sizes
     const odd: string[] = []
@@ -99,7 +103,7 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
         if (!SCREEN_SIZES.some(p => p.w === s.wPx && p.h === s.hPx)) odd.push(`${s.label}: ${s.wPx} x ${s.hPx} px`)
       }
     }
-    if (odd.length) add({ id: 'sizes', group: 'technical', level: 'warn', title: `${odd.length === 1 ? 'Size' : `${odd.length} sizes`} not in the common size list`, detail: `${list(odd, 4)}. Adobe asks for standard paper and screen sizes.` })
+    if (odd.length) add({ id: 'sizes', group: 'technical', level: 'warn', title: `${odd.length === 1 ? 'Size' : `${odd.length} sizes`} not in the common size list`, detail: `${list(odd, 4)}. Adobe asks for standard paper and screen sizes.`, marks: wholePage })
 
     // Fonts
     const seen = new Map<string, { marks: Mark[]; type: string }>()

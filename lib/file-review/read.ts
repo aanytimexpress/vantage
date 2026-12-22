@@ -36,7 +36,9 @@ async function image(blob: Blob, name: string, steps: (s: string) => void): Prom
     facts.url = (await displayUrl(bmp, 1600)).url
     facts.hash = dHash(bmp)
     steps(`Reading text on ${name}`)
-    facts.words = (await readWords(bmp)) ?? []
+    const words = await readWords(bmp)
+    facts.words = words ?? []
+    facts.ocrFailed = words === null
     bmp.close()
   }
   return facts
@@ -79,13 +81,18 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
         doc = await readPhotoshop(bytes, steps)
       } else if (/^(ait|ai)$/.test(ext)) {
         const { readPdfDoc, isPdf } = await import('./pdf')
-        if (isPdf(bytes)) doc = await readPdfDoc(bytes, { onStep: steps })
-        else doc = xmpDoc('Saved without "Create PDF Compatible File", so the artboards could not be drawn. Fonts were read from the file information.')
+        if (isPdf(bytes)) {
+          try { doc = await readPdfDoc(bytes, { onStep: steps }) }
+          catch (e) { doc = xmpDoc(`The artboards could not be drawn (${e instanceof Error ? e.message : String(e)}). Fonts and swatches were read from the file information.`) }
+        } else doc = xmpDoc('Saved without "Create PDF Compatible File", so the artboards could not be drawn. Fonts were read from the file information.')
       } else if (/^(indt|indd)$/.test(ext)) {
         if (companion) {
           const { readPdfDoc, isPdf } = await import('./pdf')
           const pdf = new Uint8Array(await companion.arrayBuffer())
-          if (isPdf(pdf)) { doc = await readPdfDoc(pdf, { onStep: steps }); facts.pdfCompanion = true }
+          if (isPdf(pdf)) {
+            try { doc = await readPdfDoc(pdf, { onStep: steps }); facts.pdfCompanion = true }
+            catch (e) { doc = xmpDoc(`The PDF export could not be read (${e instanceof Error ? e.message : String(e)}).`) }
+          }
         }
         doc ??= xmpDoc('InDesign files can’t be drawn in the browser. Add a PDF export (File > Export > Adobe PDF) next to the INDT to get red marks on the pages. Fonts, links and page count were read from the file information.')
         if (facts.pdfCompanion) doc.note = 'Pages, text and images were read from the PDF export next to the INDT. Fonts, links and page count also come from the INDT itself.'
