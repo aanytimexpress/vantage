@@ -369,7 +369,7 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
         <div className="fr-viewer">
           {views.length > 1 && <div className="fr-tabs">{views.map(v => { const n = countOn(v); return <button key={v.id} className={v.id === current?.id ? 'on' : ''} onClick={() => setView(v.id)}>{v.label}{n > 0 && <span className="fr-count">{n}</span>}</button> })}</div>}
           {current ? <div className="fr-stage">
-            <div className="fr-img" style={{ aspectRatio: `${current.w} / ${current.h}` }}>
+            <div className="fr-img" style={{ aspectRatio: `${current.w} / ${current.h}`, width: `min(100%, calc(72vh * ${current.w / current.h}))` }}>
               <img src={current.url} alt={current.label} />
               {shown.map(({ m, i }, k) => <button key={k} className={`fr-mark ${i.level}${focus === i.id ? ' on' : ''}`} title={i.title} onClick={() => setFocus(i.id)}
                 style={{ left: `${m.box.x / current.w * 100}%`, top: `${m.box.y / current.h * 100}%`, width: `${Math.max(0.6, m.box.w / current.w * 100)}%`, height: `${Math.max(0.6, m.box.h / current.h * 100)}%` }} />)}

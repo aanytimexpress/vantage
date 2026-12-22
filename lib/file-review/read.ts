@@ -26,12 +26,13 @@ export async function zipSource(file: File): Promise<Source> {
 }
 
 async function image(blob: Blob, name: string, steps: (s: string) => void): Promise<ImageFacts> {
-  const bytes = new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer())
+  const bytes = new Uint8Array(await blob.slice(0, 4 * 1024 * 1024).arrayBuffer())
   const head = readJpeg(bytes)
   const facts: ImageFacts = { ...head, name, url: URL.createObjectURL(blob), words: [], hash: null, logos: [] }
   const bmp = await bitmapFrom(blob)
   if (bmp) {
     if (!head.ok) { facts.width = bmp.width; facts.height = bmp.height }
+    URL.revokeObjectURL(facts.url)
     facts.url = (await displayUrl(bmp, 1600)).url
     facts.hash = dHash(bmp)
     steps(`Reading text on ${name}`)
@@ -96,6 +97,12 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
           if (!doc.fonts.some(x => x.name === n || x.name.replace(/[\s-]/g, '') === n.replace(/[\s-]/g, ''))) doc.fonts.push({ name: n, boxes: [] })
         }
         if (!doc.colorMode) doc.colorMode = xmp.colorMode
+        // Illustrator keeps no color mode field for RGB files: go by the document swatches' mode.
+        if (!doc.colorMode) {
+          const modes = xmp.swatches.filter(s => !/spot/i.test(s.type)).map(s => s.mode.toUpperCase())
+          const rgb = modes.filter(m => m === 'RGB').length, cmyk = modes.filter(m => m === 'CMYK').length
+          if (rgb + cmyk >= 3) doc.colorMode = rgb > cmyk ? 'RGB' : 'CMYK'
+        }
         if (doc.docPpi == null && doc.source === 'psd') doc.docPpi = xmp.ppi
         if (doc.source !== 'psd') {
           const embedded = /embed/i
