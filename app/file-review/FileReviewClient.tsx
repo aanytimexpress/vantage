@@ -405,7 +405,7 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
               {wholes.length > 0 && <div className={`fr-whole ${wholes.some(x => x.i.level === 'fail') ? 'fail' : 'warn'}`}>
                 <div className="fr-whole-tags">{wholes.map(({ i, n }) => <button key={i.id} className={`fr-tag ${i.level}${focus === i.id ? ' on' : ''}`} title={i.title} onClick={() => pick(i, true)}>{n}</button>)}</div>
               </div>}
-              {boxes.map(({ m, i, n }, k) => <button key={k} className={`fr-mark ${i.level}${focus === i.id ? ' on' : ''}${focus && focus !== i.id ? ' dim' : ''}`} title={`${n}. ${i.title}`} onClick={() => pick(i, true)}
+              {boxes.map(({ m, i, n }, k) => <button key={k} className={`fr-mark ${i.level}${focus === i.id ? ' on' : ''}${focus && focus !== i.id ? ' dim' : ''}${m.box.y / current.h < 0.04 ? ' in' : ''}`} title={`${n}. ${i.title}`} onClick={() => pick(i, true)}
                 style={{ left: `${m.box.x / current.w * 100}%`, top: `${m.box.y / current.h * 100}%`, width: `${Math.max(1.2, m.box.w / current.w * 100)}%`, height: `${Math.max(1.2, m.box.h / current.h * 100)}%` }}><span className="fr-num">{n}</span></button>)}
             </div>
           </div> : <div className="fr-empty">No picture to show. {f.doc?.note}</div>}

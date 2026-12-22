@@ -70,15 +70,49 @@ export async function readWords(source: HTMLCanvasElement | ImageBitmap): Promis
   const scale = Math.min(1, 2400 / Math.max(source.width, source.height))
   const c = document.createElement('canvas')
   c.width = Math.round(source.width * scale); c.height = Math.round(source.height * scale)
-  c.getContext('2d')!.drawImage(source, 0, 0, c.width, c.height)
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(source, 0, 0, c.width, c.height)
+  // Tesseract misses dark text on coloured backgrounds when it gets the colour picture,
+  // so it reads a stretched grey copy, and an inverted one if that finds nothing (light text on dark).
+  toGrey(ctx, c.width, c.height)
   try {
-    const { data } = await w.recognize(c, {}, { blocks: true, text: false })
-    const out: Word[] = []
-    for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) for (const word of l.words) {
-      const t = word.text.trim()
-      if (!t) continue
-      out.push({ text: t, confidence: word.confidence, box: { x: word.bbox.x0 / scale, y: word.bbox.y0 / scale, w: (word.bbox.x1 - word.bbox.x0) / scale, h: (word.bbox.y1 - word.bbox.y0) / scale } })
+    let out = await recognizeWords(w, c, scale)
+    if (out.length < 2) {
+      invert(ctx, c.width, c.height)
+      const inv = await recognizeWords(w, c, scale)
+      if (inv.length > out.length) out = inv
     }
     return out
   } catch { return null }
+}
+
+async function recognizeWords(w: OcrWorker, c: HTMLCanvasElement, scale: number): Promise<Word[]> {
+  const { data } = await w.recognize(c, {}, { blocks: true, text: false })
+  const out: Word[] = []
+  for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) for (const word of l.words) {
+    const t = word.text.trim()
+    if (!t || !/[A-Za-z0-9]/.test(t)) continue
+    out.push({ text: t, confidence: word.confidence, box: { x: word.bbox.x0 / scale, y: word.bbox.y0 / scale, w: (word.bbox.x1 - word.bbox.x0) / scale, h: (word.bbox.y1 - word.bbox.y0) / scale } })
+  }
+  return out
+}
+
+function toGrey(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const img = ctx.getImageData(0, 0, w, h), d = img.data
+  let lo = 255, hi = 0
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2])
+    d[i] = v
+    if (v < lo) lo = v
+    if (v > hi) hi = v
+  }
+  const k = hi > lo ? 255 / (hi - lo) : 1
+  for (let i = 0; i < d.length; i += 4) { const v = Math.round((d[i] - lo) * k); d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255 }
+  ctx.putImageData(img, 0, 0)
+}
+
+function invert(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const img = ctx.getImageData(0, 0, w, h), d = img.data
+  for (let i = 0; i < d.length; i += 4) { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2] }
+  ctx.putImageData(img, 0, 0)
 }
