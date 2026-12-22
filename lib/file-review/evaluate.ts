@@ -98,7 +98,17 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
     if (!hiddenImgs.length && aiHidden.length) add({ id: 'hidden-img-ai', group: 'technical', level: 'fail', title: `${aiHidden.length} hidden ${aiHidden.length === 1 ? 'image' : 'images'}`, detail: `In switched-off layers: ${list(aiHidden.map(r => `${r.width} x ${r.height} px in "${r.layer}"`), 4)}. Delete them or make the layers visible.`, marks: wholePage })
     if (d.hiddenLayers?.length) add({ id: 'hidden-layers', group: 'technical', level: 'fail', title: `${d.hiddenLayers.length} hidden ${d.hiddenLayers.length === 1 ? 'layer' : 'layers'}`, detail: `Switched off: ${list(d.hiddenLayers)}. Delete hidden layers or make them visible before upload.`, marks: wholePage })
     // Images outside the artboard, fully or partly (clipped images must sit fully inside the artboard).
-    for (const [k, im] of d.images.filter(i => i.outside).entries()) add({ id: `outside-img-${k}`, group: 'technical', level: 'fail', title: im.outside === 'fully' ? 'Image outside the artboard' : 'Image goes past the artboard edge', detail: im.outside === 'fully' ? `${im.name} sits off the artboard. Delete it.` : `${im.name} reaches outside the artboard. Keep every image, also when it is masked, fully inside the artboard.`, marks: pageMark(im.page, im.box) })
+    // An image fully off the artboard is marked as a strip along the artboard edge it lies beyond.
+    const edge = (im: typeof d.images[number]): Mark[] => {
+      const pg = d.pages[im.page]
+      if (!im.box || !pg || im.outside !== 'fully') return pageMark(im.page, im.box)
+      const b = im.box, W = pg.width, H = pg.height, t = Math.max(6, Math.min(W, H) * 0.04)
+      const y = Math.min(Math.max(b.y, 0), H - t), x = Math.min(Math.max(b.x, 0), W - t)
+      const h = Math.max(t, Math.min(b.y + b.h, H) - y), w = Math.max(t, Math.min(b.x + b.w, W) - x)
+      const box = b.x >= W ? { x: W - t, y, w: t, h } : b.x + b.w <= 0 ? { x: 0, y, w: t, h } : b.y >= H ? { x, y: H - t, w, h: t } : { x, y: 0, w, h: t }
+      return [{ kind: 'page', page: im.page, box }]
+    }
+    for (const [k, im] of d.images.filter(i => i.outside).entries()) add({ id: `outside-img-${k}`, group: 'technical', level: 'fail', title: im.outside === 'fully' ? 'Image outside the artboard' : 'Image goes past the artboard edge', detail: im.outside === 'fully' ? `${im.name} sits off the artboard. Delete it.` : `${im.name} reaches outside the artboard. Keep every image, also when it is masked, fully inside the artboard.`, marks: edge(im) })
     if (d.unusedImages?.length) add({ id: 'unused-img', group: 'technical', level: 'warn', title: `${d.unusedImages.length} ${d.unusedImages.length === 1 ? 'image is' : 'images are'} in the file but not on any artboard`, detail: `${list(d.unusedImages.map(u => `${u.width} x ${u.height} px ${u.color}`), 4)}. They may be hidden, off the artboard or left over. Check and delete them.`, marks: wholePage })
     // Embedded images in the wrong color mode.
     if (d.imageColors) {
@@ -110,7 +120,8 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
     if (d.links.length) add({ id: 'links', group: 'technical', level: 'fail', title: `${d.links.length} linked ${d.links.length === 1 ? 'file' : 'files'}`, detail: `Linked images don't reach customers. Embed them: ${list(d.links)}.`, marks: d.images.some(i => i.linked && i.box) ? d.images.filter(i => i.linked && i.box).flatMap(i => pageMark(i.page, i.box)) : wholePage })
     for (const [k, n] of d.nestedSmart.entries()) add({ id: `nested-${k}`, group: 'technical', level: 'fail', title: `Nested Smart Object: ${n.layer}`, detail: 'A Smart Object inside a Smart Object is not allowed.', marks: pageMark(n.page, n.box) })
     if (d.outside.length) add({ id: 'outside', group: 'technical', level: 'fail', title: `${d.outside.length} ${d.outside.length === 1 ? 'layer' : 'layers'} outside the artboards`, detail: `Nothing may sit outside the artboards: ${list(d.outside.map(o => o.layer))}.` })
-    if (d.spotSwatches.length) add({ id: 'spot', group: 'technical', level: 'fail', title: 'Spot or Pantone swatches', detail: `Not allowed: ${list(d.spotSwatches)}.`, marks: wholePage })
+    const usedSpots = (d.artSpots ?? []).map(n => n.toLowerCase())
+    if (d.spotSwatches.length) add({ id: 'spot', group: 'technical', level: 'fail', title: 'Spot or Pantone swatches', detail: `Not allowed: ${list(d.spotSwatches.map(n => usedSpots.includes(n.toLowerCase()) ? `${n} (used in the artwork)` : n))}. Change them to ${want} process colors.`, marks: wholePage })
     const artOnly = (d.artSpots ?? []).filter(n => !d.spotSwatches.some(s => s.toLowerCase() === n.toLowerCase()))
     if (artOnly.length) add({ id: 'spot-art', group: 'technical', level: 'fail', title: 'Spot colors used in the artwork', detail: `The design itself is colored with: ${list(artOnly)}. Change them to ${want} process colors.`, marks: wholePage })
     if (d.swatchModeMismatch.length) add({ id: 'swatch-mode', group: 'technical', level: 'fail', title: 'Swatches in the wrong color mode', detail: `${want} templates may only have ${want} swatches: ${list(d.swatchModeMismatch)}.`, marks: wholePage })
@@ -160,6 +171,8 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
       for (const h of tmHits(run.text)) tm.set(h.sign, [...(tm.get(h.sign) ?? []), ...pageMark(run.page, wordBox(run, h.start, h.end))])
       for (const h of yearHits(run.text)) years.set(h.year, [...(years.get(h.year) ?? []), ...pageMark(run.page, wordBox(run, h.start, h.end))])
     }
+    // A brand name is reported as a brand, not also as a spelling mistake.
+    for (const [, { hit, marks: _m }] of brand) for (const w of hit.brand.toLowerCase().split(/[^\p{L}\p{N}]+/u)) spell.delete(w)
     if (!cfg.speller && d.texts.length) add({ id: 'speller', group: 'iptext', level: 'info', title: 'Spelling was not checked', detail: 'The English dictionary could not be loaded.' })
     for (const [w, e] of spell) add({ id: `spell-${w}`, group: 'iptext', level: 'fail', title: `Spelling: "${w}"`, detail: e.suggest.length ? `Did you mean ${e.suggest.map(s => `"${s}"`).join(', ')}?` : 'Not in the English dictionary.', marks: e.marks, approve: { kind: 'word', value: w } })
     for (const [b, { hit, marks }] of brand) add(hit.common
@@ -194,6 +207,7 @@ function ocrChecks(words: Word[], kind: 'thumb' | 'preview', label: string, cfg:
   const good = words.filter(w => w.confidence >= 80)
   const spell = new Map<string, Mark[]>()
   if (cfg.speller) for (const w of good) for (const m of misspelled(w.text, cfg.speller, cfg.allowWords)) spell.set(m.word.toLowerCase(), [...(spell.get(m.word.toLowerCase()) ?? []), { kind, box: w.box }])
+  for (const h of brandHits(words.map(w => w.text).join(' '), cfg.brands)) for (const w of h.brand.toLowerCase().split(/[^\p{L}\p{N}]+/u)) spell.delete(w)
   for (const [w, marks] of spell) add({ id: `${kind}-spell-${w}`, group: 'preview', level: 'warn', title: `Spelling on ${label}: "${w}"`, detail: 'Read from the picture, so check it yourself.', marks, approve: { kind: 'word', value: w } })
   // Brands: join the words so names of two words ("Google Play") are found too.
   const line = words.map(w => w.text).join(' ')
