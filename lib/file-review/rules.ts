@@ -3,7 +3,7 @@
 // refusals, Photoshop / Illustrator / InDesign requirements, template metadata and categories), read Dec 2026.
 
 export const TEMPLATE_EXT = /\.(psdt|ait|indt)$/i
-export const WRONG_EXT = /\.(psd|psb|ai|indd|eps|pdf)$/i
+export const WRONG_EXT = /\.(psd|psb|ai|indd|eps|pdf|svg)$/i
 export const MAX_TEMPLATE_BYTES = 500 * 1024 * 1024
 
 export const THUMB = { name: 'Thumbnail.jpg', width: 2048, height: 1424, minPpi: 72 }

@@ -70,6 +70,7 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
     const name = base(t.path)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''
     facts.template = { name, ext, bytes: t.blob.size, app: null }
+    facts.svgOnly = ext === 'svg' && !thumb && !preview && list.length <= 2
     if (t.blob.size > 700 * 1024 * 1024) { facts.error = 'The template file is too big to open in the browser.'; return facts }
     try {
       steps(`Opening ${name}`)
@@ -97,6 +98,10 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
           }
           catch (e) { doc = xmpDoc(`The artboards could not be drawn (${e instanceof Error ? e.message : String(e)}). Fonts and swatches were read from the file information.`) }
         } else { doc = xmpDoc('Saved without "Create PDF Compatible File", so the artboards could not be drawn. Fonts were read from the file information.'); doc.noPdfContent = true }
+      } else if (ext === 'svg') {
+        const { readSvgDoc } = await import('./svg')
+        try { doc = await readSvgDoc(t.blob, steps) }
+        catch (e) { doc = xmpDoc(e instanceof Error ? e.message : 'This SVG could not be read.') }
       } else if (/^(indt|indd)$/.test(ext)) {
         if (companion) {
           const { readPdfDoc, isPdf } = await import('./pdf')

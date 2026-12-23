@@ -53,12 +53,13 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
 
   // ---------- Package ----------
   if (f.error) add({ id: 'read', group: 'technical', level: 'fail', title: 'The package could not be read', detail: f.error })
-  if (f.kind === 'folder') add({ id: 'folder', group: 'technical', level: 'info', title: 'Checked as a folder', detail: 'Adobe needs one ZIP per template with only the template file, Thumbnail.jpg and Preview1.jpg inside.' })
+  if (f.svgOnly) add({ id: 'svg-only', group: 'technical', level: 'info', title: 'SVG checked on its own', detail: 'Only the design was checked. Adobe Stock templates are uploaded as a ZIP with the .ait, .indt or .psdt file, Thumbnail.jpg and Preview1.jpg, so the package rules were not checked.' })
+  if (f.kind === 'folder' && !f.svgOnly) add({ id: 'folder', group: 'technical', level: 'info', title: 'Checked as a folder', detail: 'Adobe needs one ZIP per template with only the template file, Thumbnail.jpg and Preview1.jpg inside.' })
   if (f.extras.length) add({ id: 'extras', group: 'technical', level: 'fail', title: `${f.extras.length} extra ${f.extras.length === 1 ? 'file' : 'files'} in the package`, detail: `Adobe rejects a ZIP with anything besides the 3 files: ${list(f.extras)}.` })
   if (!f.template) add({ id: 'no-template', group: 'technical', level: 'fail', title: 'No template file', detail: 'The package needs one .psdt, .ait or .indt file.' })
   if (f.templateCount > 1) add({ id: 'many-templates', group: 'technical', level: 'fail', title: `${f.templateCount} template files`, detail: 'One ZIP holds exactly one template file.' })
   if (f.template) {
-    if (WRONG_EXT.test(f.template.name)) add({ id: 'ext', group: 'technical', level: 'fail', title: `Saved as ${ext.toUpperCase()}, not as a template`, detail: 'Photoshop: .psdt (save as PSD, then add "t"). Illustrator: .ait. InDesign: .indt.' })
+    if (WRONG_EXT.test(f.template.name) && !f.svgOnly) add({ id: 'ext', group: 'technical', level: 'fail', title: `Saved as ${ext.toUpperCase()}, not as a template`, detail: 'Photoshop: .psdt (save as PSD, then add "t"). Illustrator: .ait. InDesign: .indt.' })
     if (f.template.bytes > MAX_TEMPLATE_BYTES) add({ id: 'big', group: 'technical', level: 'fail', title: `Template file is ${mb(f.template.bytes)}`, detail: 'The limit is 500 MB.' })
     const app = f.template.app ?? f.doc?.creator ?? ''
     const want = /psdt|psd/.test(ext) ? /photoshop/i : /ait|ai$/.test(ext) ? /illustrator/i : /indt|indd/.test(ext) ? /indesign/i : null
@@ -66,7 +67,7 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
   }
 
   // ---------- Thumbnail and preview ----------
-  for (const [img, spec, label] of [[f.thumb, THUMB, 'Thumbnail.jpg'], [f.preview, PREVIEW, 'Preview1.jpg']] as const) {
+  for (const [img, spec, label] of (f.svgOnly ? [] : [[f.thumb, THUMB, 'Thumbnail.jpg'], [f.preview, PREVIEW, 'Preview1.jpg']]) as [typeof f.thumb, typeof THUMB | typeof PREVIEW, string][]) {
     const kind = label === 'Thumbnail.jpg' ? 'thumb' : 'preview'
     if (!img) { add({ id: `${kind}-missing`, group: 'preview', level: 'fail', title: `${label} is missing` }); continue }
     const whole: Mark[] = img.width && img.height ? [{ kind, box: { x: 0, y: 0, w: img.width, h: img.height }, whole: true }] : []

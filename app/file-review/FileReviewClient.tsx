@@ -36,7 +36,7 @@ async function walk(dir: FileSystemDirectoryEntry, prefix = ''): Promise<{ path:
   }
   return out
 }
-const TEMPLATE = /\.(psdt|ait|indt|psd|ai|indd)$/i
+const TEMPLATE = /\.(psdt|ait|indt|psd|ai|indd|svg)$/i
 const levelIcon = (l: Issue['level']) => l === 'fail' ? <XCircle size={15} aria-hidden="true" /> : l === 'warn' ? <AlertTriangle size={15} aria-hidden="true" /> : <Info size={15} aria-hidden="true" />
 
 export default function FileReviewClient() {
@@ -161,6 +161,9 @@ export default function FileReviewClient() {
         const base = f.name.replace(/\.zip$/i, '').toLowerCase()
         const companion = pdfs.find(p => p.name.replace(/\.pdf$/i, '').toLowerCase() === base)
         add.push({ id: uid(), key: f.name, make: async () => { const { zipSource } = await import('@/lib/file-review/read'); const s = await zipSource(f); if (companion) s.companion = companion; return s } })
+      } else if (/\.svg$/i.test(f.name)) {
+        // A single SVG: checked on its own as the design.
+        add.push({ id: uid(), key: f.name, make: async () => ({ key: f.name, kind: 'folder', files: [{ path: f.name, blob: f }] }) })
       } else if (/\.csv$/i.test(f.name)) {
         const text = await f.text()
         const { rows } = parseCsv(text)
@@ -307,12 +310,12 @@ export default function FileReviewClient() {
         <div className={`drop${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
           <UploadCloud size={34} aria-hidden="true" />
           <strong>Drop template ZIPs or folders here</strong>
-          <span>One ZIP or folder per template (template file, Thumbnail.jpg, Preview1.jpg). Add the metadata CSV to check it too. For InDesign, a PDF export with the same name gives red marks on the pages. Files stay on your computer; small copies of the preview and pages go to the AI logo check.</span>
+          <span>One ZIP or folder per template (template file, Thumbnail.jpg, Preview1.jpg), or a single SVG to check just the design. Add the metadata CSV to check it too. For InDesign, a PDF export with the same name gives red marks on the pages. Files stay on your computer; small copies of the preview and pages go to the AI logo check.</span>
           <div className="fr-pick">
             <button className="btn primary sm" onClick={() => pickZip.current?.click()}><UploadCloud size={15} aria-hidden="true" /> Choose ZIPs</button>
             <button className="btn ghost sm" onClick={() => pickFolder.current?.click()}><FolderOpen size={15} aria-hidden="true" /> Choose folder</button>
           </div>
-          <input ref={pickZip} type="file" multiple accept=".zip,.csv,.pdf" hidden onChange={e => { take(Array.from(e.target.files ?? []), []); e.target.value = '' }} />
+          <input ref={pickZip} type="file" multiple accept=".zip,.csv,.pdf,.svg" hidden onChange={e => { take(Array.from(e.target.files ?? []), []); e.target.value = '' }} />
           <input ref={pickFolder} type="file" hidden {...{ webkitdirectory: '', directory: '' }} onChange={e => { onFolderPick(e.target.files); e.target.value = '' }} />
         </div>
         {error && <div className="alert" role="alert"><div><strong>That didn’t work</strong><p>{error}</p></div></div>}

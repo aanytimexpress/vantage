@@ -83,6 +83,7 @@ export type TemplateFacts = {
   preview: ImageFacts | null
   doc: DocFacts | null
   pdfCompanion: boolean // an extra PDF export was given for an InDesign file
+  svgOnly?: boolean // a single SVG checked on its own (no package, Thumbnail or Preview)
   notice?: string // the main file was not checked, and why (Photoshop review switched off)
   error?: string
 }
