@@ -61,3 +61,34 @@ export function indtMissingFonts(bytes: Uint8Array): string[] {
   })
   return [...missing].filter(([ps]) => !installed.has(ps)).map(([, full]) => full)
 }
+
+// Images of an InDesign file. Linked images leave their path as a "file:" URL in InDesign's link records; images
+// embedded in the file are stored whole, so their JPEG data (with its size and colour mode) can be found in the bytes.
+export type IndtImage = { name: string; linked: boolean; width?: number; height?: number; color?: 'RGB' | 'CMYK' | 'Gray'; ppi?: number }
+export function indtImages(bytes: Uint8Array): IndtImage[] {
+  const text = new TextDecoder('latin1').decode(bytes)
+  const out: IndtImage[] = []
+  // Placed resolution InDesign wrote for each link (xmpMM:Manifest), by file name.
+  const ppiOf = new Map<string, number>()
+  for (const m of text.matchAll(/<stRef:lastURL>([^<]+)<\/stRef:lastURL>[\s\S]{0,400}?<xmpMM:placedXResolution>([\d.]+)</g)) ppiOf.set(fileName(m[1]), Number(m[2]))
+  const seen = new Set<string>()
+  for (const m of text.matchAll(/file:(?:\/\/\/)?([A-Za-z]:\/[^\x00-\x1f"<>]{1,240}?\.(?:jpe?g|png|tiff?|psd|psb|ai|eps|pdf|gif|bmp|heic|webp))/gi)) {
+    const name = fileName(m[1])
+    if (seen.has(name.toLowerCase())) continue
+    seen.add(name.toLowerCase())
+    out.push({ name, linked: true, ppi: ppiOf.get(name) })
+  }
+  // Embedded JPEGs: start of image, then the frame header with height, width and number of colour components.
+  for (let i = 0; i + 4 < bytes.length; i++) {
+    if (bytes[i] !== 0xff || bytes[i + 1] !== 0xd8 || bytes[i + 2] !== 0xff) continue
+    for (let j = i + 2; j + 9 < bytes.length && j < i + 262144; j++) {
+      if (bytes[j] !== 0xff || (bytes[j + 1] !== 0xc0 && bytes[j + 1] !== 0xc1 && bytes[j + 1] !== 0xc2) || bytes[j + 4] !== 8) continue
+      const height = (bytes[j + 5] << 8) | bytes[j + 6], width = (bytes[j + 7] << 8) | bytes[j + 8], comps = bytes[j + 9]
+      if (width >= 16 && height >= 16) out.push({ name: `Embedded image ${width} x ${height} px`, linked: false, width, height, color: comps === 4 ? 'CMYK' : comps === 1 ? 'Gray' : 'RGB' })
+      i = j
+      break
+    }
+  }
+  return out
+}
+const fileName = (url: string) => { const n = url.split(/[\\/]/).pop() ?? url; try { return decodeURIComponent(n) } catch { return n } }

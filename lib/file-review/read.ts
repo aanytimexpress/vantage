@@ -118,6 +118,18 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
           doc.texts = stories.map(text => ({ page: 0, box: null, text, font: '' }))
         }
         try { const { indtMissingFonts } = await import('./indt'); doc.missingFonts = indtMissingFonts(bytes) } catch { /* best effort */ }
+        // Images from the INDT itself: links (Adobe wants every image embedded) and embedded images with their colour mode.
+        if (!facts.pdfCompanion) try {
+          const { indtImages } = await import('./indt')
+          const found = indtImages(bytes)
+          doc.indtImages = found
+          for (const im of found.filter(x => x.linked)) {
+            if (!doc.links.some(l => l.toLowerCase() === im.name.toLowerCase())) doc.links.push(im.name)
+            if (im.ppi) doc.images.push({ page: 0, box: null, ppi: im.ppi, name: im.name, linked: true })
+          }
+          const emb = found.filter(x => !x.linked)
+          if (emb.length) doc.imageColors = { RGB: emb.filter(x => x.color === 'RGB').length, CMYK: emb.filter(x => x.color === 'CMYK').length, Gray: emb.filter(x => x.color === 'Gray').length, Spot: 0, Other: 0 }
+        } catch { /* best effort */ }
         if (facts.pdfCompanion) doc.note = 'Pages, text and images were read from the PDF export next to the INDT. Fonts, links and page count also come from the INDT itself.'
       }
       if (doc) {

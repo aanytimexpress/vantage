@@ -133,6 +133,10 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
       if (c.Spot) add({ id: 'img-spot', group: 'technical', level: 'fail', title: `${c.Spot} ${c.Spot === 1 ? 'image uses' : 'images use'} a spot color`, detail: 'Images must use the document color mode, not spot colors.', marks: wholePage })
     }
     if (d.links.length) add({ id: 'links', group: 'technical', level: 'fail', title: `${d.links.length} linked ${d.links.length === 1 ? 'file' : 'files'}`, detail: `Linked images don't reach customers. Embed them: ${list(d.links)}.`, marks: d.images.some(i => i.linked && i.box) ? d.images.filter(i => i.linked && i.box).flatMap(i => pageMark(i.page, i.box)) : wholePage })
+    if (d.indtImages?.length) {
+      const emb = d.indtImages.filter(i => !i.linked), lnk = d.indtImages.filter(i => i.linked)
+      add({ id: 'indt-images', group: 'technical', level: 'info', title: `${d.indtImages.length} ${d.indtImages.length === 1 ? 'image' : 'images'} found in the INDT`, detail: [lnk.length ? `Linked: ${list(lnk.map(i => i.name + (i.ppi ? ` (${round(i.ppi)} ppi)` : '')))}.` : '', emb.length ? `Embedded: ${list(emb.map(i => `${i.width} x ${i.height} px ${i.color}`))}.` : '', 'Empty image frames hold no picture and are not counted. Without a PDF export the images can\u2019t be shown on the pages, so check each one for logos and resolution.'].filter(Boolean).join(' ') })
+    }
     for (const [k, n] of d.nestedSmart.entries()) add({ id: `nested-${k}`, group: 'technical', level: 'fail', title: `Nested Smart Object: ${n.layer}`, detail: 'A Smart Object inside a Smart Object is not allowed.', marks: pageMark(n.page, n.box) })
     if (d.outside.length) add({ id: 'outside', group: 'technical', level: 'fail', title: `${d.outside.length} ${d.outside.length === 1 ? 'layer' : 'layers'} outside the artboards`, detail: `Nothing may sit outside the artboards: ${list(d.outside.map(o => o.layer))}.` })
     const usedSpots = (d.artSpots ?? []).map(n => n.toLowerCase())

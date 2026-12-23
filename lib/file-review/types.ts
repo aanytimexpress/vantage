@@ -51,6 +51,7 @@ export type DocFacts = {
   sizes: { label: string; wMm?: number; hMm?: number; wPx?: number; hPx?: number }[]
   texts: TextRun[]
   noPdfContent?: boolean // Illustrator: saved without "Create PDF Compatible File" (only a placeholder page inside)
+  indtImages?: { name: string; linked: boolean; width?: number; height?: number; color?: 'RGB' | 'CMYK' | 'Gray'; ppi?: number }[] // InDesign: images read from the file itself
   missingFonts?: string[] // InDesign: font styles that were not installed when the file was saved
   fonts: FontUse[]
   images: PlacedImage[]
