@@ -96,7 +96,18 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
             catch (e) { doc = xmpDoc(`The PDF export could not be read (${e instanceof Error ? e.message : String(e)}).`) }
           }
         }
-        doc ??= xmpDoc('InDesign files can’t be drawn in the browser. Add a PDF export (File > Export > Adobe PDF) next to the INDT to get red marks on the pages. Fonts, links and page count were read from the file information.')
+        if (!doc) {
+          // No PDF export: the stories are read from the INDT itself, so spelling, brand names, trademark signs and
+          // years are still checked (without red marks, since the pages can't be drawn).
+          const { indtStories } = await import('./indt')
+          steps(`Reading the text in ${base(t.path)}`)
+          const stories = (() => { try { return indtStories(bytes) } catch { return [] } })()
+          doc = xmpDoc(stories.length
+            ? `InDesign pages can’t be drawn in the browser, so problems are listed without red marks. The text (${stories.length} text frames) was read from the INDT itself; fonts, links and page count from the file information. Add a PDF export (File > Export > Adobe PDF) next to the INDT to get red marks on the pages.`
+            : 'InDesign files can’t be drawn in the browser. Add a PDF export (File > Export > Adobe PDF) next to the INDT to get red marks on the pages. Fonts, links and page count were read from the file information.')
+          doc.texts = stories.map(text => ({ page: 0, box: null, text, font: '' }))
+        }
+        try { const { indtMissingFonts } = await import('./indt'); doc.missingFonts = indtMissingFonts(bytes) } catch { /* best effort */ }
         if (facts.pdfCompanion) doc.note = 'Pages, text and images were read from the PDF export next to the INDT. Fonts, links and page count also come from the INDT itself.'
       }
       if (doc) {

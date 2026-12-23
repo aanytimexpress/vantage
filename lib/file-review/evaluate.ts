@@ -156,30 +156,49 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
       else if (status === 'unknown') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `Not confirmed as an Adobe Font: ${fam}`, detail: 'It could not be found on fonts.adobe.com, so it counts as not allowed. If it is an Adobe Font, approve it.', marks, approve: { kind: 'font', value: name } })
     }
 
+    // InDesign: fonts that were missing when the file was saved (InDesign substitutes them, Adobe refuses the file).
+    const missingFam = new Map<string, string[]>()
+    for (const full of d.missingFonts ?? []) { const fam = displayFamily(full); missingFam.set(fam, [...(missingFam.get(fam) ?? []), full]) }
+    for (const [fam, styles] of missingFam) add({ id: `font-missing-${fam}`, group: 'fonts', level: 'fail', title: `Missing font: ${fam}`, detail: `Not installed when the file was saved (${list(styles)}), so InDesign shows it in pink and uses another font. Install it from Adobe Fonts or change the text to an Adobe Font, then save again.` })
+
     // Text in the file: spelling, brands, years.
     const spell = new Map<string, { marks: Mark[]; suggest: string[] }>()
     const brand = new Map<string, { hit: BrandHit; marks: Mark[] }>(), years = new Map<string, Mark[]>(), tm = new Map<string, Mark[]>()
     const addBrand = (h: BrandHit, marks: Mark[]) => { const e = brand.get(h.brand) ?? { hit: h, marks: [] }; e.marks.push(...marks); brand.set(h.brand, e) }
+    // Text with no place on a page (InDesign read without a PDF): show where it is with a short quote instead.
+    const where = new Map<string, string[]>()
+    const quote = (k: string, run: TextRun, start: number, end: number) => {
+      if (run.box) return
+      const line = run.text.slice(Math.max(0, run.text.lastIndexOf('\n', start - 1) + 1), (run.text.indexOf('\n', end) + 1 || run.text.length + 1) - 1)
+      const s = line.length > 90 ? `…${line.slice(Math.max(0, start - (run.text.lastIndexOf('\n', start - 1) + 1) - 40)).slice(0, 90)}…` : line
+      const q = where.get(k) ?? []
+      if (q.length < 3 && !q.includes(s)) q.push(s)
+      where.set(k, q)
+    }
+    const at = (k: string) => { const q = where.get(k); return q?.length ? ` In the text: ${q.map(s => `"${s.trim()}"`).join(', ')}.` : '' }
     for (const run of d.texts) {
       if (cfg.speller) for (const m of misspelled(run.text, cfg.speller, cfg.allowWords)) {
         const e = spell.get(m.word.toLowerCase()) ?? { marks: [], suggest: m.suggest }
         e.marks.push(...pageMark(run.page, wordBox(run, m.start, m.end)))
+        quote(`s:${m.word.toLowerCase()}`, run, m.start, m.end)
         spell.set(m.word.toLowerCase(), e)
       }
-      for (const h of brandHits(run.text, cfg.brands)) addBrand(h, pageMark(run.page, wordBox(run, h.start, h.end)))
+      for (const h of brandHits(run.text, cfg.brands)) { addBrand(h, pageMark(run.page, wordBox(run, h.start, h.end))); quote(`b:${h.brand}`, run, h.start, h.end) }
       if (run.layer) for (const h of brandHits(run.layer, cfg.brands)) addBrand(h, pageMark(run.page, run.box))
       for (const h of tmHits(run.text)) tm.set(h.sign, [...(tm.get(h.sign) ?? []), ...pageMark(run.page, wordBox(run, h.start, h.end))])
+      for (const h of tmHits(run.text)) quote(`t:${h.sign}`, run, h.start, h.end)
+      for (const h of yearHits(run.text)) quote(`y:${h.year}`, run, h.start, h.end)
       for (const h of yearHits(run.text)) years.set(h.year, [...(years.get(h.year) ?? []), ...pageMark(run.page, wordBox(run, h.start, h.end))])
     }
     // A brand name is reported as a brand, not also as a spelling mistake.
     for (const [, { hit, marks: _m }] of brand) for (const w of hit.brand.toLowerCase().split(/[^\p{L}\p{N}]+/u)) spell.delete(w)
     if (!cfg.speller && d.texts.length) add({ id: 'speller', group: 'iptext', level: 'info', title: 'Spelling was not checked', detail: 'The English dictionary could not be loaded.' })
-    for (const [w, e] of spell) add({ id: `spell-${w}`, group: 'iptext', level: 'fail', title: `Spelling: "${w}"`, detail: e.suggest.length ? `Did you mean ${e.suggest.map(s => `"${s}"`).join(', ')}?` : 'Not in the English dictionary.', marks: e.marks, approve: { kind: 'word', value: w } })
+    for (const [w, e] of spell) add({ id: `spell-${w}`, group: 'iptext', level: 'fail', title: `Spelling: "${w}"`, detail: (e.suggest.length ? `Did you mean ${e.suggest.map(s => `"${s}"`).join(', ')}?` : 'Not in the English dictionary.') + at(`s:${w}`), marks: e.marks, approve: { kind: 'word', value: w } })
     for (const [b, { hit, marks }] of brand) add(hit.common
-      ? { id: `brand-${b}`, group: 'iptext', level: 'warn', title: `Possible brand name: ${b}`, detail: `"${b}" is a brand (${hit.category}) and also an everyday word. If it means the brand here, change it.`, marks }
-      : { id: `brand-${b}`, group: 'iptext', level: 'fail', title: `Brand name: ${b}`, detail: `${hit.category}. Brand, product and character names are not allowed in template text or layer names. Use generic words.`, marks })
-    for (const [sign, marks] of tm) add({ id: `tm-${sign}`, group: 'iptext', level: 'fail', title: `Trademark sign ${sign} in the text`, detail: 'A trademark or registered sign points to a real brand. Remove it.', marks })
-    for (const [y, marks] of years) add({ id: `year-${y}`, group: 'iptext', level: 'warn', title: `Real year: ${y}`, detail: 'Adobe asks for 20XX so the template stays current.', marks })
+      ? { id: `brand-${b}`, group: 'iptext', level: 'warn', title: `Possible brand name: ${b}`, detail: `"${b}" is a brand (${hit.category}) and also an everyday word. If it means the brand here, change it.${at(`b:${b}`)}`, marks }
+      : { id: `brand-${b}`, group: 'iptext', level: 'fail', title: `Brand name: ${b}`, detail: `${hit.category}. Brand, product and character names are not allowed in template text or layer names. Use generic words.${at(`b:${b}`)}`, marks })
+    for (const [sign, marks] of tm) add({ id: `tm-${sign}`, group: 'iptext', level: 'fail', title: `Trademark sign ${sign} in the text`, detail: `A trademark or registered sign points to a real brand. Remove it.${at(`t:${sign}`)}`, marks })
+    for (const [y, marks] of years) add({ id: `year-${y}`, group: 'iptext', level: 'warn', title: `Real year: ${y}`, detail: `Adobe asks for 20XX so the template stays current.${at(`y:${y}`)}`, marks })
     for (const [k, logo] of (d.logos ?? []).entries()) add({ id: `doc-logo-${k}`, group: 'ipasset', level: 'fail', title: `Possible logo: ${logo.name}`, detail: logo.source ? `Found by the AI check in ${logo.source}.` : 'Found by the AI check on the page.', marks: [{ kind: 'page', page: logo.page, box: logo.box }] })
   }
   // Names

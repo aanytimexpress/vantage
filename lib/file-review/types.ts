@@ -50,6 +50,7 @@ export type DocFacts = {
   pageCount: number
   sizes: { label: string; wMm?: number; hMm?: number; wPx?: number; hPx?: number }[]
   texts: TextRun[]
+  missingFonts?: string[] // InDesign: font styles that were not installed when the file was saved
   fonts: FontUse[]
   images: PlacedImage[]
   links: string[] // linked (not embedded) files
