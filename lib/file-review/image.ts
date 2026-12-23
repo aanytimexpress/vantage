@@ -66,8 +66,9 @@ function ocrWorker() {
 export async function readWords(source: HTMLCanvasElement | ImageBitmap): Promise<Word[] | null> {
   const w = await ocrWorker()
   if (!w) return null
-  // OCR is slow on very large pictures and gains nothing past ~2400 px.
-  const scale = Math.min(1, 2400 / Math.max(source.width, source.height))
+  // OCR is slow on very large pictures. A tall Preview1.jpg of many small pages needs its full height to read the
+  // page text, so the limit is the longer side at 4500 px (Adobe's previews are 2048 px wide).
+  const scale = Math.min(1, 4500 / Math.max(source.width, source.height), 2400 / Math.min(source.width, source.height))
   const c = document.createElement('canvas')
   c.width = Math.round(source.width * scale); c.height = Math.round(source.height * scale)
   const ctx = c.getContext('2d', { willReadFrequently: true })!

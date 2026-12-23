@@ -29,6 +29,21 @@ function wordBox(run: TextRun, start: number, end: number): Box | null {
   return { x: run.box.x + run.box.w * start / len, y: run.box.y, w: Math.max(4, run.box.w * (end - start) / len), h: run.box.h }
 }
 const pageMark = (page: number, box: Box | null): Mark[] => box ? [{ kind: 'page', page, box }] : []
+// Word matching against OCR: case, accents and punctuation ignored; one wrong letter allowed in longer words.
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '')
+function close(a: string, b: string) {
+  if (a === b) return true
+  // OCR often stops short of a made-up word ("FABRIC" for "FABRICUO").
+  if (b.length >= 5 && a.startsWith(b) && b.length >= a.length * 0.7) return true
+  if (a.length < 5 || Math.abs(a.length - b.length) > 1) return false
+  let i = 0, j = 0, diff = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue }
+    if (++diff > 1) return false
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++ }
+  }
+  return diff + (a.length - i) + (b.length - j) <= 1
+}
 
 export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issue[] {
   const out: Issue[] = []
@@ -166,7 +181,16 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
     const spell = new Map<string, { marks: Mark[]; suggest: string[] }>()
     const brand = new Map<string, { hit: BrandHit; marks: Mark[] }>(), years = new Map<string, Mark[]>(), tm = new Map<string, Mark[]>()
     const addBrand = (h: BrandHit, marks: Mark[]) => { const e = brand.get(h.brand) ?? { hit: h, marks: [] }; e.marks.push(...marks); brand.set(h.brand, e) }
-    // Text with no place on a page (InDesign read without a PDF): show where it is with a short quote instead.
+    // Text with no place on a page (InDesign read without a PDF): the same words are looked up in what was read from
+    // Thumbnail.jpg and Preview1.jpg, so the red marks show on those pictures of the pages instead.
+    const ocr = [...(f.thumb?.words ?? []).map(w => ({ kind: 'thumb' as const, w })), ...(f.preview?.words ?? []).map(w => ({ kind: 'preview' as const, w }))]
+    const onImages = (text: string): Mark[] => {
+      if (!ocr.length) return []
+      const want = text.split(/\s+/).map(norm).filter(s => s.length >= 2)
+      if (!want.length) return []
+      return ocr.filter(o => { const n = norm(o.w.text); return n.length >= 2 && want.some(x => close(x, n)) }).slice(0, 30).map(o => ({ kind: o.kind, box: o.w.box }))
+    }
+    // ...and also with a short quote.
     const where = new Map<string, string[]>()
     const quote = (k: string, run: TextRun, start: number, end: number) => {
       if (run.box) return
@@ -180,16 +204,16 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
     for (const run of d.texts) {
       if (cfg.speller) for (const m of misspelled(run.text, cfg.speller, cfg.allowWords)) {
         const e = spell.get(m.word.toLowerCase()) ?? { marks: [], suggest: m.suggest }
-        e.marks.push(...pageMark(run.page, wordBox(run, m.start, m.end)))
+        e.marks.push(...(run.box ? pageMark(run.page, wordBox(run, m.start, m.end)) : onImages(m.word)))
         quote(`s:${m.word.toLowerCase()}`, run, m.start, m.end)
         spell.set(m.word.toLowerCase(), e)
       }
-      for (const h of brandHits(run.text, cfg.brands)) { addBrand(h, pageMark(run.page, wordBox(run, h.start, h.end))); quote(`b:${h.brand}`, run, h.start, h.end) }
+      for (const h of brandHits(run.text, cfg.brands)) { addBrand(h, run.box ? pageMark(run.page, wordBox(run, h.start, h.end)) : onImages(run.text.slice(h.start, h.end))); quote(`b:${h.brand}`, run, h.start, h.end) }
       if (run.layer) for (const h of brandHits(run.layer, cfg.brands)) addBrand(h, pageMark(run.page, run.box))
       for (const h of tmHits(run.text)) tm.set(h.sign, [...(tm.get(h.sign) ?? []), ...pageMark(run.page, wordBox(run, h.start, h.end))])
       for (const h of tmHits(run.text)) quote(`t:${h.sign}`, run, h.start, h.end)
       for (const h of yearHits(run.text)) quote(`y:${h.year}`, run, h.start, h.end)
-      for (const h of yearHits(run.text)) years.set(h.year, [...(years.get(h.year) ?? []), ...pageMark(run.page, wordBox(run, h.start, h.end))])
+      for (const h of yearHits(run.text)) years.set(h.year, [...(years.get(h.year) ?? []), ...(run.box ? pageMark(run.page, wordBox(run, h.start, h.end)) : onImages(h.year))])
     }
     // A brand name is reported as a brand, not also as a spelling mistake.
     for (const [, { hit, marks: _m }] of brand) for (const w of hit.brand.toLowerCase().split(/[^\p{L}\p{N}]+/u)) spell.delete(w)
