@@ -84,9 +84,19 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
       } else if (/^(ait|ai)$/.test(ext)) {
         const { readPdfDoc, isPdf } = await import('./pdf')
         if (isPdf(bytes)) {
-          try { doc = await readPdfDoc(bytes, { onStep: steps }); await addScan(doc, bytes, steps) }
+          try {
+            doc = await readPdfDoc(bytes, { onStep: steps })
+            // Saved without "Create PDF Compatible File": the PDF part is only Illustrator's white placeholder page
+            // ("This is an Adobe® Illustrator® File that was saved without PDF Content..."). Its text is not the
+            // design's, so it is not checked for brands and trademark signs.
+            const all = doc.texts.map(r => r.text).join(' ').replace(/\s+/g, ' ')
+            if (/saved without PDF Content|Create PDF Compatible File/i.test(all)) {
+              doc = xmpDoc('Saved without "Create PDF Compatible File": the file holds only Illustrator’s white placeholder page, so the artboards could not be drawn. Fonts and swatches were read from the file information.')
+              doc.noPdfContent = true
+            } else await addScan(doc, bytes, steps)
+          }
           catch (e) { doc = xmpDoc(`The artboards could not be drawn (${e instanceof Error ? e.message : String(e)}). Fonts and swatches were read from the file information.`) }
-        } else doc = xmpDoc('Saved without "Create PDF Compatible File", so the artboards could not be drawn. Fonts were read from the file information.')
+        } else { doc = xmpDoc('Saved without "Create PDF Compatible File", so the artboards could not be drawn. Fonts were read from the file information.'); doc.noPdfContent = true }
       } else if (/^(indt|indd)$/.test(ext)) {
         if (companion) {
           const { readPdfDoc, isPdf } = await import('./pdf')

@@ -156,6 +156,7 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
       else if (status === 'unknown') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `Not confirmed as an Adobe Font: ${fam}`, detail: 'It could not be found on fonts.adobe.com, so it counts as not allowed. If it is an Adobe Font, approve it.', marks, approve: { kind: 'font', value: name } })
     }
 
+    if (d.noPdfContent) add({ id: 'no-pdf-content', group: 'technical', level: 'fail', title: 'Saved without "Create PDF Compatible File"', detail: 'The file only shows Illustrator’s white placeholder page, so the design can’t be previewed or checked (and other apps can’t open it). In Illustrator: File > Save As, Illustrator Template, turn on "Create PDF Compatible File", save, and check it again.' })
     // InDesign: fonts that were missing when the file was saved (InDesign substitutes them, Adobe refuses the file).
     const missingFam = new Map<string, string[]>()
     for (const full of d.missingFonts ?? []) { const fam = displayFamily(full); missingFam.set(fam, [...(missingFam.get(fam) ?? []), full]) }
