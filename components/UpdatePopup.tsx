@@ -5,16 +5,17 @@ import { useEffect, useState } from 'react'
 // "What's new" popup, shown once to each signed-in user after an update. Change UPDATE.id for the next
 // announcement and everyone sees it again. Closing it is remembered in this browser, per account.
 const UPDATE = {
-  id: '2026-12-21-metadata-tags',
-  title: 'নতুন আপডেট: মেটাডেটা টুল ঠিক করা হয়েছে',
-  intro: 'আপনাদের জানানো সমস্যাটি আমরা ঠিক করেছি। এখন থেকে:',
+  id: '2026-12-23-file-review-open',
+  title: 'নতুন ফিচার: File Review এখন সবার জন্য',
+  intro: 'Adobe Stock-এ টেমপ্লেট জমা দেওয়ার আগে এখন নিজেই ফাইল চেক করে নিতে পারবেন।',
   points: [
-    'JPG ফাইলে সর্বোচ্চ ৪০টি ট্যাগ বসবে। কোনো অ্যাপে আর ৮০টি ট্যাগ দেখাবে না।',
-    'ফাইলে আগে থেকে কোনো ট্যাগ থাকলে, তা মুছে শুধু নতুন ট্যাগ বসবে।',
-    'একবার ট্যাগ দেওয়া ফাইলে আবার ট্যাগ দিলে, আগের সব ট্যাগ মুছে নতুনগুলো বসবে।',
-    'একই টেমপ্লেট বা ফোল্ডার আবার আপলোড করলে, প্রতিবার AI নতুন করে ট্যাগ তৈরি করবে। আগের ট্যাগ আর ব্যবহার হবে না।',
+    'টেমপ্লেটের ZIP বা ফোল্ডার দিন: মূল ফাইল (AIT বা INDT), Thumbnail.jpg আর Preview1.jpg।',
+    'যেখানে ভুল আছে, ডিজাইনের ওপর নম্বর দেওয়া লাল দাগে দেখাবে, পাশে সাজানো তালিকায় কী ঠিক করতে হবে।',
+    'ব্র্যান্ডের নাম ও লোগো, ফন্ট, সোয়াচ, DPI, বানান, আসল সাল আর লুকানো বা পেজের বাইরের ছবি, সব চেক হয়।',
+    'InDesign ফাইলে পেজের ওপর লাল দাগ দেখতে INDT-এর পাশে একই নামে তার PDF export রাখুন।',
   ],
-  button: 'ঠিক আছে, বুঝেছি',
+  link: { href: '/file-review', text: 'File Review খুলুন' },
+  button: 'পরে দেখব',
 }
 
 export default function UpdatePopup() {
@@ -53,7 +54,8 @@ export default function UpdatePopup() {
       <h2 id="upd-title">{UPDATE.title}</h2>
       <p className="upd-intro">{UPDATE.intro}</p>
       <ul>{UPDATE.points.map(p => <li key={p}><i aria-hidden="true">✓</i><span>{p}</span></li>)}</ul>
-      <button className="upd-ok" onClick={close} autoFocus>{UPDATE.button}</button>
+      {UPDATE.link && <a className="upd-ok" href={UPDATE.link.href} onClick={close} autoFocus>{UPDATE.link.text}</a>}
+      <button className={UPDATE.link ? 'upd-later' : 'upd-ok'} onClick={close} autoFocus={!UPDATE.link}>{UPDATE.button}</button>
     </div>
   </div>
 }

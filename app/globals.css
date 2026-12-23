@@ -386,3 +386,7 @@ button.day:hover { filter: brightness(1.15); }
 @keyframes upd-up { from { opacity: 0; transform: translateY(8px); } }
 @keyframes upd-float { 50% { transform: translateY(-4px); } }
 @keyframes upd-twinkle { 50% { transform: scale(1.25) rotate(15deg); opacity: .7; } }
+a.upd-ok { display: block; text-decoration: none; box-sizing: border-box; }
+.upd-later { width: 100%; margin-top: 8px; padding: 10px 16px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; color: #b9bdd8; background: transparent; cursor: pointer; }
+.upd-later:hover { color: #fff; background: rgba(255, 255, 255, .06); }
+:root[data-theme="light"] .upd-later { color: #555a80; } :root[data-theme="light"] .upd-later:hover { color: #14163a; background: #f0f0fa; }
