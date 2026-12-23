@@ -3,6 +3,7 @@ import type { User } from '../users'
 import { DEFAULT_BRANDS } from './rules'
 import { brandList } from './brands'
 import { key } from './fonts'
+import { getProfileExtras } from '../extras'
 
 // Settings of the File review section, kept in app_settings as JSON:
 // - usable: false while only the super admin may run checks; true lets every signed-in account use it.
@@ -10,8 +11,11 @@ import { key } from './fonts'
 // - brands: brand names the super admin added to the built-in IP list (brands.ts), as "Name" or "Name, category".
 //   brandsOff: built-in names the super admin turned off. words: words the spelling check accepts.
 // - adobe / notAdobe: font family keys decided by the super admin (override the fonts.adobe.com lookup).
-export type ReviewSettings = { usable: boolean; brands: string[]; brandsOff: string[]; words: string[]; adobe: string[]; notAdobe: string[] }
-export const DEFAULT_REVIEW: ReviewSettings = { usable: false, brands: [], brandsOff: [], words: [], adobe: [], notAdobe: [] }
+// - members: team members (their name in the Team hours list) who may run checks even while it is closed to others.
+export type ReviewSettings = { usable: boolean; brands: string[]; brandsOff: string[]; words: string[]; adobe: string[]; notAdobe: string[]; members: string[] }
+// Sumon Rahman may use it until the super admin changes the list.
+export const DEFAULT_MEMBERS = ['Sumon Rahman']
+export const DEFAULT_REVIEW: ReviewSettings = { usable: false, brands: [], brandsOff: [], words: [], adobe: [], notAdobe: [], members: DEFAULT_MEMBERS }
 // Earlier versions kept the whole brand list in the settings: names that are built in now are not "added".
 const builtIn = () => new Set([...brandList().flatMap(b => [b.name, ...b.aliases]), ...DEFAULT_BRANDS].map(n => n.toLowerCase()))
 const extras = (v: string[]) => { const b = builtIn(); return v.filter(n => !b.has(n.split(',')[0].trim().replace(/^\*/, '').toLowerCase())) }
@@ -39,6 +43,7 @@ export async function getReviewSettings(): Promise<ReviewSettings> {
       usable: saved.usable === true,
       brands: extras(clean(saved.brands, 2000)), brandsOff: clean(saved.brandsOff, 2000),
       words: clean(saved.words, 5000), adobe: clean(saved.adobe, 5000), notAdobe: clean(saved.notAdobe, 5000),
+      members: Array.isArray(saved.members) ? clean(saved.members, 200) : DEFAULT_MEMBERS,
     }
   } catch { return DEFAULT_REVIEW }
 }
@@ -53,14 +58,23 @@ export async function saveReviewSettings(change: Partial<ReviewSettings>) {
     words: change.words ? clean(change.words, 5000).map(w => w.toLowerCase()) : now.words,
     adobe: change.adobe ? clean(change.adobe, 5000).map(key) : now.adobe,
     notAdobe: change.notAdobe ? clean(change.notAdobe, 5000).map(key) : now.notAdobe,
+    members: change.members ? clean(change.members, 200) : now.members,
   }
   await sql()`INSERT INTO app_settings (key, value) VALUES ('file_review', ${JSON.stringify(next)})
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`
   return next
 }
 
-// Who may run checks. Everyone may open the page.
-export const canUse = (user: User | null, s: ReviewSettings) => !!user && (user.role === 'super_admin' || s.usable)
+// Who may run checks: the super admin, every signed-in account when it is open to all, and the team members
+// on the list (matched by the team member their account is linked to). Everyone may open the page.
+export async function canUse(user: User | null, s: ReviewSettings) {
+  if (!user) return false
+  if (user.role === 'super_admin' || s.usable) return true
+  if (!s.members.length) return false
+  const { memberName } = await getProfileExtras(user.id).catch(() => ({ memberName: null }))
+  const want = new Set(s.members.map(m => m.toLowerCase()))
+  return !!memberName && want.has(memberName.toLowerCase())
+}
 
 // ---------- Adobe Fonts lookup ----------
 // fonts.adobe.com has a page per family at /fonts/<slug> titled "<Family> | Adobe Fonts". A family name is turned

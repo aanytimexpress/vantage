@@ -24,7 +24,7 @@ Return {"logos":[{"name":"brand","kind":"logo|character|landmark|trademark","box
 export async function POST(request: Request) {
   const me = await currentUser().catch(() => null)
   const settings = await getReviewSettings()
-  if (!canUse(me, settings)) return NextResponse.json({ error: 'Not available.' }, { status: 403 })
+  if (!(await canUse(me, settings))) return NextResponse.json({ error: 'Not available.' }, { status: 403 })
   const body = await request.json().catch(() => ({})) as { image?: string }
   const image = typeof body.image === 'string' ? body.image : ''
   if (!image || image.length > 3_000_000) return NextResponse.json({ error: 'No image.' }, { status: 400 })

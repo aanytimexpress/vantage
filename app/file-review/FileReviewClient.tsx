@@ -11,7 +11,7 @@ import { classify, displayFamily, key as fontKey } from '@/lib/file-review/fonts
 import '../tools/tools.css'
 import './file-review.css'
 
-type Settings = { usable: boolean; brands: string[]; brandsOff: string[]; words: string[]; adobe: string[]; notAdobe: string[] }
+type Settings = { usable: boolean; brands: string[]; brandsOff: string[]; words: string[]; adobe: string[]; notAdobe: string[]; members?: string[] }
 type Access = { canUse: boolean; isSuper: boolean; signedIn: boolean; settings: Partial<Settings> }
 type Item = { id: string; facts: TemplateFacts | null; status: 'waiting' | 'working' | 'done' | 'error'; step: string; opts: Options; ticks: Record<string, boolean>; error?: string }
 type Queued = { id: string; key: string; make: () => Promise<import('@/lib/file-review/read').Source> }
@@ -460,6 +460,7 @@ function SettingsPanel({ settings, onSave }: { settings: Settings; onSave: (b: R
   const [brands, setBrands] = useState(settings.brands.join('\n'))
   const [off, setOff] = useState(settings.brandsOff.join('\n'))
   const [words, setWords] = useState(settings.words.join('\n'))
+  const [members, setMembers] = useState((settings.members ?? []).join(', '))
   const [busy, setBusy] = useState(false)
   const save = async (b: Record<string, unknown>) => { setBusy(true); await onSave(b); setBusy(false) }
   const list = brandList(settings.brands, settings.brandsOff)
@@ -470,7 +471,8 @@ function SettingsPanel({ settings, onSave }: { settings: Settings; onSave: (b: R
   }
   return <section className="adm-box fr-settings">
     <h2><ShieldCheck size={18} aria-hidden="true" /> File review settings</h2>
-    <label className="tl-check"><input type="checkbox" checked={settings.usable} disabled={busy} onChange={e => save({ usable: e.target.checked })} /> Let every signed-in account upload and check files (now: {settings.usable ? 'on' : 'off, only you can use it; others see it view only'})</label>
+    <label className="tl-check"><input type="checkbox" checked={settings.usable} disabled={busy} onChange={e => save({ usable: e.target.checked })} /> Let every signed-in account upload and check files (now: {settings.usable ? 'on' : 'off, only you and the team members below can use it; others see it view only'})</label>
+    <div className="fr-row"><label className="tl-row" style={{ flex: 1 }}><span>Team members who can use it while it is closed (names as in Team hours, comma separated)</span><input value={members} onChange={e => setMembers(e.target.value)} placeholder="Sumon Rahman" /></label><button className="btn ghost sm" disabled={busy} onClick={() => save({ members: members.split(',') })}>Save members</button></div>
     <div className="fr-row"><span className="adm-hint">IP brand list: {list.length} names in {new Set(list.map(b => b.category)).size} categories.</span><button className="btn ghost sm" onClick={download}><Download size={14} aria-hidden="true" /> Download the list</button></div>
     <div className="fr-two">
       <label className="tl-row"><span>Brand names to add (one per line, &quot;Name&quot; or &quot;Name, category&quot;; start with * for a name that is also an everyday word)</span><textarea rows={6} value={brands} onChange={e => setBrands(e.target.value)} /></label>

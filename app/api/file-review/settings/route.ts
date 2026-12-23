@@ -9,11 +9,11 @@ import { key } from '@/lib/file-review/fonts'
 export async function GET() {
   const me = await currentUser().catch(() => null)
   const s = await getReviewSettings()
-  const ok = canUse(me, s)
-  return NextResponse.json({ canUse: ok, isSuper: me?.role === 'super_admin', signedIn: !!me, settings: ok ? s : { usable: s.usable } })
+  const ok = await canUse(me, s)
+  return NextResponse.json({ canUse: ok, isSuper: me?.role === 'super_admin', signedIn: !!me, settings: ok ? (me?.role === 'super_admin' ? s : { ...s, members: [] }) : { usable: s.usable } })
 }
 
-type Body = { usable?: boolean; brands?: string[]; brandsOff?: string[]; words?: string[]; addWord?: string; font?: { name: string; adobe: boolean | null } }
+type Body = { members?: string[]; usable?: boolean; brands?: string[]; brandsOff?: string[]; words?: string[]; addWord?: string; font?: { name: string; adobe: boolean | null } }
 export async function PUT(request: Request) {
   const me = await currentUser().catch(() => null)
   if (me?.role !== 'super_admin') return NextResponse.json({ error: 'Only the super admin can change this.' }, { status: 403 })
@@ -22,6 +22,7 @@ export async function PUT(request: Request) {
   const change: Parameters<typeof saveReviewSettings>[0] = {}
   if (typeof body.usable === 'boolean') change.usable = body.usable
   if (Array.isArray(body.brands)) change.brands = body.brands
+  if (Array.isArray(body.members)) change.members = body.members
   if (Array.isArray(body.brandsOff)) change.brandsOff = body.brandsOff
   if (Array.isArray(body.words)) change.words = body.words
   if (typeof body.addWord === 'string' && body.addWord.trim()) change.words = [...now.words, body.addWord.trim().toLowerCase()]
