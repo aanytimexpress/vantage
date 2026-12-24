@@ -427,3 +427,14 @@
 .md3-foot.alone { padding-top: 0; }
 .md3-box ~ .md2-main, .md3-box ~ .md2-history { margin-top: 18px; }
 .md3-box ~ .md2-main .md2-item, .md3-box ~ .md2-main .md2-bar, .md3-box ~ .md2-history { border-radius: 18px; }
+
+/* One permission for all dropped folders */
+.md3-ask { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 16px; background: rgba(10, 11, 34, .55); backdrop-filter: blur(3px); overflow-y: auto; }
+.md3-ask > div { position: relative; display: grid; justify-items: center; gap: 14px; width: min(460px, 100%); padding: 32px 28px 24px; border-radius: 22px; background: var(--bg-2); box-shadow: 0 30px 80px rgba(0, 0, 0, .4); text-align: center; }
+.md3-ask .md2-icon { position: absolute; top: 12px; right: 12px; }
+.md3-ask .md2-drop-icon { width: 64px; height: 64px; border-radius: 50%; }
+.md3-ask h2 { margin: 0; color: var(--head); font-family: var(--font-display); font-size: 23px; }
+.md3-ask p { margin: 0; color: var(--text); font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; } .md3-ask p b { color: var(--head); }
+.md3-ask .btn { height: 46px; padding: 0 22px; border-radius: 12px; font-size: 15px; }
+.md3-ask small { color: var(--faint); font-size: 12px; }
+:root[data-theme="light"] .md3-ask > div { background: #fff; } :root[data-theme="dark"] .md3-ask > div, :root:not([data-theme="light"]) .md3-ask > div { background: #14163a; }

@@ -153,7 +153,7 @@ const loadRoots = async () => ((await rootsDb<Dir[]>('readonly', s => s.get('roo
 async function rememberRoot(dir: Dir) {
   try {
     const kept: Dir[] = []
-    for (const d of await loadRoots()) if (!await d.isSameEntry(dir).catch(() => false)) kept.push(d)
+    for (const d of await loadRoots()) if (!await pathInside(dir, d)) kept.push(d) // a folder inside the new one is covered by it
     await rootsDb('readwrite', s => s.put([dir, ...kept].slice(0, 8), 'roots'))
   } catch { /* remembering is only a convenience */ }
 }
@@ -167,26 +167,30 @@ async function inside(parent: Dir, child: Dir) {
 }
 // Edit permission for several folders with as few of Chrome's "Allow" prompts as it allows. Chrome asks once
 // per folder and never per file. A folder inside one remembered from before, or inside another folder given here,
-// is reached through that outer folder and shares its single Allow. Only separate folders side by side need one
-// Allow each: Chrome has no way to give them one together. Returns the handle to write each folder through
-// (null where it was refused) and how many Allow prompts were shown.
-async function grantFor(dirs: Dir[]) {
+// is reached through that outer folder and shares its single Allow. Separate folders side by side would need one
+// Allow each, so chooseParent asks the person for the folder that holds them all instead: one Allow covers
+// everything in it, now and later. Returns the handle to write each folder through (null where it was refused).
+type ParentChoice = Dir | 'each' | null
+let soloAsked = 0 // single folders asked for one by one since the page opened
+async function grantFor(dirs: Dir[], chooseParent: (tops: Dir[], missed: boolean) => Promise<ParentChoice>) {
   const out = new Map<Dir, Dir | null>()
-  let asked = 0
-  const ask = async (d: Dir) => { if (await hasWrite(d)) return true; asked++; return await allowWrite(d).catch(() => false) }
+  const ask = async (d: Dir) => { if (await hasWrite(d)) return true; return await allowWrite(d).catch(() => false) }
   let left = [...dirs]
-  for (const root of await loadRoots()) {
+  // Remembered folders: those already allowed first. One that still needs an Allow is only asked for when that
+  // single Allow covers everything left, so a row of small remembered folders never means a row of prompts.
+  const roots = await loadRoots(), allowed = await Promise.all(roots.map(hasWrite))
+  for (const root of [...roots.filter((_, i) => allowed[i]), ...roots.filter((_, i) => !allowed[i])]) {
     if (!left.length) break
     const found: Dir[] = []
     for (const d of left) if (await pathInside(root, d)) found.push(d)
-    if (!found.length || !await ask(root)) continue
+    if (!found.length || (!await hasWrite(root) && found.length < left.length) || !await ask(root)) continue
     for (const d of found) {
       const h = await inside(root, d).catch(() => null)
       if (h) { out.set(d, h); left = left.filter(x => x !== d) }
     }
   }
   // Of the rest, only the outermost ones are asked for; one inside another (or the same folder twice) goes through it.
-  const tops: Dir[] = []
+  let tops: Dir[] = []
   for (const [k, d] of left.entries()) {
     let under = false
     for (const [j, o] of left.entries()) {
@@ -196,6 +200,20 @@ async function grantFor(dirs: Dir[]) {
     }
     if (!under) tops.push(d)
   }
+  // One folder is simply asked for. Several, or yet another single one, go through their parent folder.
+  for (let missed = false; tops.length > 1 || (tops.length === 1 && (missed || soloAsked > 0)); missed = true) {
+    if ((await Promise.all(tops.map(hasWrite))).every(Boolean)) break
+    const parent = await chooseParent(tops, missed)
+    if (parent === 'each') break
+    if (!parent) { for (const d of left) out.set(d, null); return { out } }
+    if (!await ask(parent)) continue
+    await rememberRoot(parent)
+    for (const d of [...left]) {
+      const h = await inside(parent, d).catch(() => null)
+      if (h) { out.set(d, h); left = left.filter(x => x !== d); tops = tops.filter(x => x !== d) }
+    }
+  }
+  if (tops.length) soloAsked++
   const granted: Dir[] = []
   for (const t of tops) { const ok = await ask(t); out.set(t, ok ? t : null); if (ok) granted.push(t) }
   for (const d of left) if (!out.has(d)) {
@@ -204,7 +222,7 @@ async function grantFor(dirs: Dir[]) {
     out.set(d, h)
   }
   for (const t of granted.reverse()) await rememberRoot(t)
-  return { out, asked }
+  return { out }
 }
 // What one export step hands to its destination (the ZIP, or the folder on disk). from is the file's path in
 // the source (null for a new Thumbnail.jpg / Preview1.jpg); to is where it should end up; changed is false for
@@ -524,6 +542,16 @@ export default function AdobeMetadataGenerator() {
     setZipBusy(`Reading ${dir.name}…`)
     try { await addFiles(await readDir(dir), dir.name, dir) } catch { say(`${dir.name} could not be read`); setZipBusy('') }
   }
+  // The card that asks for the folder holding all the dropped ones. It resolves with the chosen folder,
+  // 'each' (Chrome asks for every folder) or null (closed).
+  const [parentAsk, setParentAsk] = useState<{ names: string[]; missed: boolean; done: (c: ParentChoice) => void } | null>(null)
+  const chooseParent = (tops: Dir[], missed: boolean) => new Promise<ParentChoice>(resolve => setParentAsk({ names: tops.map(d => d.name), missed, done: c => { setParentAsk(null); resolve(c) } }))
+  const pickParent = async () => {
+    const ask = parentAsk
+    if (!ask) return
+    // Closing Chrome's folder window leaves the card open, so it can be tried again.
+    try { ask.done(await (window as PickerWindow).showDirectoryPicker!({ mode: 'readwrite', id: 'bappi-asm-parent' })) } catch { /* closed or refused */ }
+  }
   // A drop. In Chrome and Edge a dropped folder comes with a handle to the real folder, so it is edited in place
   // like a chosen one. Permission to save is asked for at the drop (if the browser won't ask yet, Generate asks). The handles must be asked for before the
   // drop event ends. Dropped ZIPs and loose files are not taken.
@@ -537,10 +565,9 @@ export default function AdobeMetadataGenerator() {
       const dirs = all.filter(h => h?.kind === 'directory') as Dir[]
       // Permission to save is asked for now, while you're adding them, so Generate can just write. Folders inside
       // one allowed before share its permission, so Chrome asks once at most (or never, after "Allow on every visit").
-      const { out, asked } = await grantFor(dirs)
+      const { out } = await grantFor(dirs, chooseParent)
       for (const d of dirs) await openFolderHandle(out.get(d) ?? d)
       if (dirs.length < all.length) onlyFolders()
-      else if (asked > 1) say(`Chrome asks Allow once per folder. Drop the one folder that holds all ${dirs.length} and it asks just once.`)
     })()
   }
   // Drops in browsers that can't edit files: folders are read and come back as a ZIP download.
@@ -781,7 +808,7 @@ export default function AdobeMetadataGenerator() {
     const need: string[] = []
     for (const id of ids) if (!await hasWrite(folders.current.get(id)!)) need.push(id)
     // One Allow per separate folder at most: folders inside a remembered or given folder share its permission.
-    const { out } = await grantFor(need.map(id => folders.current.get(id)!))
+    const { out } = await grantFor(need.map(id => folders.current.get(id)!), chooseParent)
     const refused: string[] = []
     for (const id of need) {
       const dir = folders.current.get(id)!, h = out.get(dir)
@@ -1130,6 +1157,17 @@ export default function AdobeMetadataGenerator() {
               })}
             </div>
       </section>}
+      {parentAsk && <div className="md3-ask" role="dialog" aria-modal="true" aria-labelledby="md3-ask-title" onKeyDown={e => { if (e.key === 'Escape') parentAsk.done(null) }}>
+        <div>
+          <button className="md2-icon" onClick={() => parentAsk.done(null)} aria-label="Close"><X size={18} /></button>
+          <span className="md2-drop-icon"><FolderOpen size={26} aria-hidden="true" /></span>
+          <h2 id="md3-ask-title">Allow once for all folders</h2>
+          <p>{parentAsk.missed ? 'Not in that folder: ' : 'Choose the folder that contains '}<b>{parentAsk.names.slice(0, 4).join(', ')}{parentAsk.names.length > 4 ? ` and ${parentAsk.names.length - 4} more` : ''}</b>{parentAsk.missed ? '. Choose the folder that contains them.' : '. Everything inside it is then saved without asking again.'}</p>
+          <button autoFocus className="btn primary" onClick={() => void pickParent()}><FolderOpen size={17} aria-hidden="true" /> Choose that folder</button>
+          <button className="md2-link" onClick={() => parentAsk.done('each')}>Ask for each folder instead</button>
+          <small>A whole drive (D:), Desktop or Downloads can’t be chosen; use a folder inside it.</small>
+        </div>
+      </div>}
       {toast && <div className="md-toast" role="status"><Check size={15} /> {toast}</div>}
     </div>
   </main>
