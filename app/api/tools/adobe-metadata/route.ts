@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { buildPrompt, cleanKeywords, MAX_KEYWORDS, parseAnswer, SYSTEM, type Mode } from '@/lib/adobe-metadata'
+import { buildPrompt, parseAnswer, SYSTEM, type Mode } from '@/lib/adobe-metadata'
 import { AiError, askVision, ensureAiTables, getAiSettings, PROVIDERS, targets } from '@/lib/ai'
 import { sql } from '@/lib/db'
 import { currentUser, isAdmin } from '@/lib/session'
@@ -41,16 +41,8 @@ export async function POST(request: Request) {
   const aiMade = Boolean(body.aiMade), aiLast = Boolean(body.aiLast)
   const imageHash = typeof body.imageHash === 'string' && /^[a-f0-9]{64}$/.test(body.imageHash) ? body.imageHash : null
   await ensureAiTables()
-  // The same design was done before: hand back that result instead of asking the AI again. It costs no
-  // quota and comes back instantly. Only for a full generation, and only when the page asks for it.
-  if (mode === 'all' && imageHash && body.reuse !== false) {
-    const prev = await sql()`SELECT id, title, keywords, template_type, category FROM metadata_generations
-      WHERE user_id = ${me.id} AND image_hash = ${imageHash} AND status = 'done' AND mode = 'all' AND title IS NOT NULL ORDER BY created_at DESC LIMIT 1`
-    if (prev[0]) {
-      const keywords = cleanKeywords(JSON.parse((prev[0].keywords as string) || '[]') as string[], aiMade, MAX_KEYWORDS, aiLast)
-      return NextResponse.json({ id: Number(prev[0].id), title: prev[0].title, keywords, templateType: prev[0].template_type ?? '', category: prev[0].category ?? undefined, reused: true })
-    }
-  }
+  // Every request is a fresh AI generation: an earlier result for the same design is never handed back,
+  // so uploading the same template or folder again always gives new tags.
 
   const s = await getAiSettings()
   const order = targets(s)

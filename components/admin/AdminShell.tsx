@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, Globe, Hash, LayoutDashboard, Layers, Menu, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from 'lucide-react'
+import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, FileSearch, Globe, Hash, LayoutDashboard, LayoutTemplate, Layers, Menu, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from 'lucide-react'
 import './admin-shell.css'
 
 type Me = { id: number; name: string; role: 'super_admin' | 'admin' | 'user'; avatarUrl?: string | null }
@@ -22,6 +22,8 @@ const GROUPS: Group[] = [
     { href: '/admin/tools', label: 'Tool manager', icon: <Wrench size={16} /> },
     { href: '/admin/ai', label: 'AI settings', icon: <Bot size={16} />, superOnly: true },
     { href: '/admin/software-library', label: 'Software Library', icon: <Package size={16} /> },
+    { href: '/admin/studio', label: 'Template Studio', icon: <LayoutTemplate size={16} />, superOnly: true },
+    { href: '/file-review', label: 'File review', icon: <FileSearch size={16} />, superOnly: true, external: true },
   ] },
   { title: 'Team hours', items: [
     { href: '/work-hours', label: 'Team hours', icon: <Clock3 size={16} />, external: true },
@@ -72,7 +74,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   return <div className={`ash${slim ? ' slim' : ''}${open ? ' open' : ''}`}>
     <aside className="ash-side" aria-label="Admin sections">
       <div className="ash-brand">
-        <span className="ash-logo"><ShieldCheck size={18} /></span>
+        <span className="ash-logo"><img src="/logo.png" alt="" width={34} height={34} /></span>
         <div><strong>{isSuper ? 'Super admin' : 'Admin'}</strong><span>bappi.online control panel</span></div>
         <button className="ash-icon ash-close" onClick={() => setOpen(false)} aria-label="Close menu"><X size={18} /></button>
       </div>

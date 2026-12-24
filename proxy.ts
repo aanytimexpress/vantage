@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 // The AI metadata tool asks for sign-in only when you generate (its API checks the session).
 // Your own hours, your profile and the admin panel need a signed-in account. Pages send people to /login
 // (and back afterwards); APIs answer 401.
-const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/api/visits', '/api/events', '/api/stats', '/software-library', '/api/software', '/about', '/portfolio', '/batch', '/notifications', '/privacy', '/terms', '/contact', '/api/contact', '/guides', '/opengraph-image', '/robots.txt', '/sitemap.xml']
+const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/api/visits', '/api/events', '/api/stats', '/software-library', '/api/software', '/about', '/portfolio', '/batch', '/notifications', '/privacy', '/terms', '/contact', '/api/contact', '/guides', '/opengraph-image', '/robots.txt', '/sitemap.xml', '/file-review', '/api/file-review/settings']
 // The Software Library can be browsed without an account. /api/downloads checks sign-in itself,
 // so a signed-out visitor is sent to the login page (and back) instead of getting a JSON error.
 // Team hours (the page and its saved data) are for signed-in team members only.
@@ -34,6 +34,10 @@ async function validSession(raw: string | undefined) {
   } catch { return false }
 }
 
+// Template Studio (cm-factory, its own Vercel project) is served at a hidden path of this site by a plain rewrite in
+// next.config.mjs, straight from the visitor's nearest edge to the studio (no hop through this proxy's US server,
+// which made every studio click slow). The studio checks the gate itself: it only lets in a request that carries
+// the studio_pass cookie that app/api/admin/studio sets for the super admin after the PIN (lib/studio.ts).
 // Every page says which address is the real one (rel="canonical", as an HTTP header, which Google reads like the
 // <link> tag): always https://bappi.online plus the path, without query strings. The same pages are also reachable
 // on the project's *.vercel.app addresses and with ?next=… or tracking parameters, and without this Google files
@@ -61,4 +65,5 @@ export async function proxy(request: NextRequest) {
 }
 
 // Skip Next.js internals and files with an extension (logo, icons, images).
-export const config = { matcher: ['/((?!_next/|.*\\.[a-zA-Z0-9]+$).*)'] }
+// The studio's hidden path is left out too: next.config.mjs rewrites it to the studio, which checks its own gate.
+export const config = { matcher: ['/((?!_next/|studio-124a1a2af74e(?:/|$)|.*\\.[a-zA-Z0-9]+$).*)'] }

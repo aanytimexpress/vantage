@@ -422,15 +422,11 @@ export default function AdobeMetadataGenerator() {
     }, 800)
     return () => clearTimeout(timer)
   }, [items])
-  // Fingerprints new items; one already finished in this browser is restored at once.
+  // Fingerprints new items. An earlier result is never restored: the same files always get fresh tags.
   const identify = async (list: Item[]) => {
-    const cache = load<Record<string, Cached>>(CACHE_KEY, {})
     for (const it of list) {
       const hash = await fingerprint(it.file)
-      const hit = hash && reuse ? cache[hash] : undefined
-      setItems(c => c.map(i => i.id !== it.id ? i : hit && i.status === 'pending'
-        ? { ...i, hash, status: 'done', reused: 'local', title: hit.title, keywords: tidyKeywords(hit.keywords), category: hit.category, templateType: hit.templateType, bundle: i.bundle ? { ...i.bundle, comment: i.bundle.comment || hit.comment || '' } : undefined }
-        : { ...i, hash }))
+      setItems(c => c.map(i => i.id !== it.id ? i : { ...i, hash }))
     }
   }
   // Options stay open until the first templates are added, then fold away to give the list room.
@@ -576,7 +572,7 @@ export default function AdobeMetadataGenerator() {
     // failing. The item shows a countdown note meanwhile. A used-up daily limit stops the whole run.
     for (let wait = 0; ; wait++) {
       // A dropped connection or a server that timed out (no JSON answer) is treated like a busy AI: wait, try again.
-      const res = await fetch('/api/tools/adobe-metadata', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: nameOf(item), image, mime: 'image/jpeg', mode, hint, aiMade, aiLast, avoid: wordList(avoid), imageHash: itemsRef.current.find(i => i.id === item.id)?.hash ?? item.hash, reuse: reuse && item.status !== 'done', currentTitle: item.title, currentKeywords: item.keywords }) })
+      const res = await fetch('/api/tools/adobe-metadata', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: nameOf(item), image, mime: 'image/jpeg', mode, hint, aiMade, aiLast, avoid: wordList(avoid), imageHash: itemsRef.current.find(i => i.id === item.id)?.hash ?? item.hash, reuse: false, currentTitle: item.title, currentKeywords: item.keywords }) })
         .catch(() => new Response('{}', { status: 599 }))
       const body = await res.json().catch(() => ({}))
       if (body.code === 'daily_quota') { stop.current = true; throw new Error(body.error) }
@@ -995,7 +991,6 @@ export default function AdobeMetadataGenerator() {
             <div className="md2-switches">
               {sw(aiMade, setAiMade, 'Made with generative AI', 'Adds the tags Adobe requires')}
               {aiMade && sw(aiLast, setAiLast, 'Put AI tags last', undefined, true)}
-              {sw(reuse, setReuse, 'Reuse earlier results', 'Same design, no new AI call')}
               {sw(makeImages, setMakeImages, 'Make Thumbnail & Preview', 'Adobe sizes, from your preview image')}
             </div>
             <div className="md2-presets">

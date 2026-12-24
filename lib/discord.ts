@@ -16,15 +16,11 @@ const employeeAliases: Record<string, string[]> = {
   'shakibul islam': ['shakibul islam', 'md shakib', 'shakib'],
   'sufiyan rakib': ['sufiyan rakib', 'sufiyan'],
   'sumon rahman': ['sumon rahman', 'sumon'],
-  'toufiq hassan': ['toufiq hassan', 'toufiq'],
   'aynal talukder': ['aynal talukder', 'aynal haque', 'aynal'],
   'emam mehedi': ['emam mehedi', 'emam'],
   'nahid hossain': ['nahid hossain', 'nahid'],
-  'rakib talukder': ['rakib talukder', 'rakib'],
-  'rezaul karim talukdar': ['rezaul karim talukdar', 'rezaul karim', 'rezaul'],
   'sakil hossan': ['sakil hossan', 'sakil'],
   'tuhin talukder': ['tuhin talukder', 'tuhin'],
-  'yunus ali': ['yunus ali', 'yunus'],
 }
 
 // The roster can be edited by the super admin. Routes call setRoster() before parsing.
