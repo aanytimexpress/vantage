@@ -10,7 +10,7 @@ export async function GET() {
   const me = await currentUser().catch(() => null)
   const s = await getReviewSettings()
   const ok = await canUse(me, s)
-  return NextResponse.json({ canUse: ok, isSuper: me?.role === 'super_admin', signedIn: !!me, settings: ok ? (me?.role === 'super_admin' ? s : { ...s, members: [] }) : { usable: s.usable } })
+  return NextResponse.json({ canUse: ok, isSuper: me?.role === 'super_admin', signedIn: !!me, me: me?.id ?? 0, settings: ok ? (me?.role === 'super_admin' ? s : { ...s, members: [] }) : { usable: s.usable } })
 }
 
 type Body = { members?: string[]; usable?: boolean; brands?: string[]; brandsOff?: string[]; words?: string[]; addWord?: string; font?: { name: string; adobe: boolean | null } }

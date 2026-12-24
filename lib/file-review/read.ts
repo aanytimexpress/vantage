@@ -51,8 +51,8 @@ export async function readSource(src: Source, steps: (s: string) => void = () =>
   const facts: TemplateFacts = { key: src.key, kind: src.kind, entries, extras: [], template: null, templateCount: 0, thumb: null, preview: null, doc: null, pdfCompanion: false }
   // The three files Adobe expects, at the top of the ZIP (a ZIP of a folder puts them one folder down, which Adobe also refuses).
   const top = list.filter(f => !f.path.includes('/'))
-  const thumb = top.find(f => f.path === THUMB.name) ?? top.find(f => f.path.toLowerCase() === THUMB.name.toLowerCase())
-  const preview = top.find(f => f.path === PREVIEW.name) ?? top.find(f => f.path.toLowerCase() === PREVIEW.name.toLowerCase())
+  const thumb = top.find(f => f.path === THUMB.name) ?? top.find(f => f.path.toLowerCase() === THUMB.name.toLowerCase()) ?? top.find(f => /^thumb(nail)?[ _-]?1?\.(jpe?g|png|webp)$/i.test(f.path))
+  const preview = top.find(f => f.path === PREVIEW.name) ?? top.find(f => f.path.toLowerCase() === PREVIEW.name.toLowerCase()) ?? top.find(f => /^preview[ _-]?1?\.(jpe?g|png|webp)$/i.test(f.path))
   const templates = top.filter(f => TEMPLATE_EXT.test(f.path) || WRONG_EXT.test(f.path) && !/\.pdf$/i.test(f.path))
   // A folder may hold the InDesign PDF export next to the template; it is used for the check and does not go in the ZIP.
   const companion = src.companion ?? (src.kind === 'folder' ? top.find(f => /\.pdf$/i.test(f.path))?.blob : undefined)

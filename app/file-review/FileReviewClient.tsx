@@ -3,25 +3,30 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToolHead } from '@/components/DropBox'
-import { CircleHelp, AlertTriangle, CheckCircle2, ChevronDown, Download, FolderOpen, Info, Loader2, Lock, Settings2, ShieldCheck, Trash2, UploadCloud, XCircle } from 'lucide-react'
+import { CircleHelp, AlertTriangle, CheckCircle2, ChevronDown, Download, FolderOpen, History, Info, Loader2, Lock, Settings2, ShieldCheck, Trash2, UploadCloud, Wand2, X, XCircle } from 'lucide-react'
 import type { Issue, Mark, Options, TemplateFacts } from '@/lib/file-review/types'
 import { GROUPS, MANUAL, CATEGORY_NAMES, PRINT_CATEGORIES, SCREEN_CATEGORIES, type Group } from '@/lib/file-review/rules'
 import { BRAND_GROUPS, brandCsv, brandList } from '@/lib/file-review/brands'
 import { makeBrandMatcher } from '@/lib/file-review/text'
 import { evaluate, csvFileIssues, parseCsv, rowIssues, type CsvRow } from '@/lib/file-review/evaluate'
 import { classify, displayFamily, key as fontKey } from '@/lib/file-review/fonts'
+import { howTo } from '@/lib/file-review/howto'
+import { autoFix, fixPlan, makeZip, partsOf, zipName, type FitMode, type Parts } from '@/lib/file-review/autofix'
+import { compare, dropLocal, keepLocal, nameOf, readLocal, type Change, type Report } from '@/lib/file-review/history'
 import '../tools/tools.css'
 import './file-review.css'
 
 type Settings = { usable: boolean; brands: string[]; brandsOff: string[]; words: string[]; adobe: string[]; notAdobe: string[]; members?: string[] }
-type Access = { canUse: boolean; isSuper: boolean; signedIn: boolean; settings: Partial<Settings> }
-type Item = { id: string; facts: TemplateFacts | null; status: 'waiting' | 'working' | 'done' | 'error'; step: string; opts: Options; ticks: Record<string, boolean>; error?: string }
+type Access = { canUse: boolean; isSuper: boolean; signedIn: boolean; me?: number; settings: Partial<Settings> }
+type Item = { id: string; facts: TemplateFacts | null; status: 'waiting' | 'working' | 'done' | 'error'; step: string; opts: Options; ticks: Record<string, boolean>; error?: string; run?: string; note?: string }
 type Queued = { id: string; key: string; make: () => Promise<import('@/lib/file-review/read').Source> }
 
 // Preview deployments only (they sit behind Vercel's own sign-in): ?test opens the checks without the site's sign-in,
 // running everything in the browser and nothing on the server (no font lookup, AI or saved fingerprints).
 const testMode = () => process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('test')
 const lookedUp = { adobe: new Set<string>(), notAdobe: new Set<string>() }
+const runId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('')
+const whenText = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso))
 const uid = () => Math.random().toString(36).slice(2, 10)
 const fileOf = (entry: FileSystemFileEntry) => new Promise<File>((res, rej) => entry.file(res, rej))
 async function readDir(dir: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
@@ -54,6 +59,8 @@ export default function FileReviewClient() {
   const [showSettings, setShowSettings] = useState(false)
   const queue = useRef<Queued[]>([])
   const running = useRef(false)
+  const parts = useRef(new Map<string, Parts>()) // the files themselves, only while this page is open
+  const [reports, setReports] = useState<Report[]>([])
   const pickZip = useRef<HTMLInputElement>(null)
   const pickFolder = useRef<HTMLInputElement>(null)
 
@@ -73,8 +80,12 @@ export default function FileReviewClient() {
     import('@/lib/file-review/text').then(m => m.loadSpeller()).then(setSpeller)
     if (testMode()) return
     fetch('/api/file-review/hashes').then(r => r.json()).then(d => setPast(d.hashes ?? [])).catch(() => {})
-  }, [access?.canUse])
+    fetch('/api/file-review/reports').then(r => r.json()).then(d => setReports(d.reports ?? [])).catch(() => {})
+    // The checks that were on the page before a refresh.
+    void readLocal(access.me ?? 0).then(list => { if (list.length) setItems(now => [...list.filter(l => !now.some(n => n.id === l.id)).map(l => { kept.current.set(l.id, `${l.run}|${JSON.stringify([l.opts, l.ticks])}`); return { id: l.id, run: l.run, facts: l.facts, opts: l.opts, ticks: l.ticks, status: 'done' as const, step: '' } }), ...now]) })
+  }, [access?.canUse, access?.me])
 
+  const kept = useRef(new Map<string, string>())
   const update = (id: string, change: Partial<Item>) => setItems(list => list.map(i => i.id === id ? { ...i, ...change } : i))
 
   // One template at a time: read it, look its fonts up on fonts.adobe.com, ask the AI about logos.
@@ -89,6 +100,7 @@ export default function FileReviewClient() {
       try {
         const src = await q.make()
         const facts = await readSource(src, step => update(q.id, { step }))
+        parts.current.set(q.id, partsOf(src, facts))
         // Fonts not decided yet: look them up on fonts.adobe.com.
         const names = (facts.doc?.fonts ?? []).map(f => f.name).filter(n => classify(n, { adobe: [...lookedUp.adobe], notAdobe: [...lookedUp.notAdobe] }) === 'unknown')
         if (names.length && !testMode()) {
@@ -137,7 +149,7 @@ export default function FileReviewClient() {
         if (aiNote && facts.doc) facts.doc.note = [facts.doc.note, `Logo check skipped: ${aiNote}`].filter(Boolean).join(' ')
         // Print or digital: from the file's color mode first.
         const output: Options['output'] = facts.doc?.colorMode === 'CMYK' ? 'print' : facts.doc?.colorMode === 'RGB' ? 'screen' : 'screen'
-        setItems(list => list.map(i => i.id === q.id ? { ...i, facts, status: 'done', step: '', opts: { ...i.opts, output } } : i))
+        setItems(list => list.map(i => i.id === q.id ? { ...i, facts, status: 'done', run: runId(), step: '', opts: { ...i.opts, output } } : i))
       } catch (e) {
         update(q.id, { status: 'error', step: '', error: e instanceof Error ? e.message : 'This one could not be read.' })
       }
@@ -246,6 +258,7 @@ export default function FileReviewClient() {
   }, [items, settings, lists, speller, past, csv, matcher])
 
   // Save thumbnail fingerprints of finished reviews, so later batches can be compared with them.
+  const sent = useRef(new Map<string, string>())
   const saved = useRef(new Set<string>())
   useEffect(() => {
     const fresh = items.filter(i => i.facts && !saved.current.has(i.id)).map(i => ({ id: i.id, key: i.facts!.key, hash: i.facts!.thumb?.hash ?? i.facts!.preview?.hash ?? '' })).filter(x => x.hash)
@@ -253,6 +266,59 @@ export default function FileReviewClient() {
     fresh.forEach(f => saved.current.add(f.id))
     fetch('/api/file-review/hashes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: fresh.map(({ key, hash }) => ({ key, hash })) }) }).catch(() => {})
   }, [items])
+
+  // Every finished check is kept: whole in this browser, its list of problems in the account.
+  const thumbs = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (!access?.canUse || !settings || testMode()) return
+    const t = setTimeout(() => {
+      for (const i of items) {
+        if (!i.facts || !i.run) continue
+        const mark = `${i.run}|${JSON.stringify([i.opts, i.ticks])}`
+        if (kept.current.get(i.id) !== mark) { kept.current.set(i.id, mark); void keepLocal({ id: i.id, run: i.run, user: access.me ?? 0, facts: i.facts, opts: i.opts, ticks: i.ticks }) }
+        const f = i.facts, run = i.run, issues = (results.get(i.id) ?? []).filter(x => x.level !== 'info').map(({ id, group, level, title, detail }) => ({ id, group, level, title, detail }))
+        const sig = JSON.stringify([i.opts.output, issues.map(x => x.id)])
+        if (sent.current.get(run) === sig) continue
+        sent.current.set(run, sig)
+        void (async () => {
+          const url = f.thumb?.url || f.preview?.url || f.doc?.pages[0]?.url
+          const thumb = thumbs.current.get(run) ?? (url ? await tiny(url) : '')
+          thumbs.current.set(run, thumb)
+          const fails = issues.filter(x => x.level === 'fail').length
+          const r: Report = { run, name: f.key.replace(/\.zip$/i, ''), ext: f.template?.ext ?? '', output: i.opts.output, fails, warns: issues.length - fails, issues, thumb, at: new Date().toISOString() }
+          const ok = await fetch('/api/file-review/reports', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(r) }).then(x => x.ok).catch(() => false)
+          if (!ok) { sent.current.delete(run); return }
+          setReports(l => { const old = l.find(x => x.run === run); return [old ? { ...r, at: old.at } : r, ...l.filter(x => x.run !== run)].sort((a, b) => a.at < b.at ? 1 : -1) })
+        })()
+      }
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [items, results, access, settings])
+  const forget = async (name: string) => {
+    setReports(l => l.filter(r => nameOf(r.name) !== nameOf(name)))
+    await fetch('/api/file-review/reports', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) }).catch(() => {})
+  }
+  // The check of the same template before this one.
+  const before = (i: Item) => { const mine = reports.find(r => r.run === i.run), at = mine?.at ?? '9'; return i.facts ? reports.find(r => r.run !== i.run && r.at < at && nameOf(r.name) === nameOf(i.facts!.key)) ?? null : null }
+
+  // The site's own fixes: the two JPGs and the package. Everything happens in this browser.
+  const fix = async (i: Item, mode: FitMode) => {
+    const p = parts.current.get(i.id)
+    if (!i.facts || !p) return
+    const plan = fixPlan(i.facts)
+    update(i.id, { note: 'Working…' })
+    try {
+      const r = plan.items.length ? await autoFix(i.facts, p, mode) : { facts: i.facts, parts: p }
+      parts.current.set(i.id, r.parts)
+      if (plan.canZip) {
+        const url = URL.createObjectURL(await makeZip(r.facts, r.parts))
+        const a = document.createElement('a'); a.href = url; a.download = zipName(r.facts); a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      }
+      // A new run, so the strip on the card can say what is gone.
+      update(i.id, { facts: r.facts, run: plan.items.length ? runId() : i.run, note: plan.canZip ? `${zipName(r.facts)} is saved in your Downloads.` : 'Fixed here. The ZIP can be made once the package has its 3 files.' })
+    } catch (e) { update(i.id, { note: e instanceof Error ? e.message : 'That could not be fixed here.' }) }
+  }
 
   const putSettings = async (body: Record<string, unknown>) => {
     const r = await fetch('/api/file-review/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json()).catch(() => null)
@@ -270,7 +336,8 @@ export default function FileReviewClient() {
       if (!f) continue
       for (const u of [f.thumb?.url, f.preview?.url, ...(f.doc?.pages ?? []).map(p => p.url)]) if (u) URL.revokeObjectURL(u)
     }
-    queue.current = []; setItems([]); setCsv(null)
+    for (const i of items) void dropLocal(i.id)
+    parts.current.clear(); queue.current = []; setItems([]); setCsv(null)
   }
   const report = () => {
     const rows = [['Template', 'Group', 'Level', 'Issue', 'Details']]
@@ -330,7 +397,9 @@ export default function FileReviewClient() {
         </section>}
 
         {items.map(i => <TemplateCard key={i.id} item={i} issues={results.get(i.id) ?? []} isSuper={!!access.isSuper} lists={lists}
-          onOpts={opts => update(i.id, { opts })} onTick={(id, v) => update(i.id, { ticks: { ...i.ticks, [id]: v } })} onApprove={approve} onRemove={() => setItems(l => l.filter(x => x.id !== i.id))} onRefresh={() => bump(n => n + 1)} />)}
+          onOpts={opts => update(i.id, { opts })} onTick={(id, v) => update(i.id, { ticks: { ...i.ticks, [id]: v } })} onApprove={approve} onRemove={() => { void dropLocal(i.id); parts.current.delete(i.id); setItems(l => l.filter(x => x.id !== i.id)) }} onRefresh={() => bump(n => n + 1)}
+          before={before(i)} hasFiles={parts.current.has(i.id)} onFix={mode => void fix(i, mode)} />)}
+        <Earlier reports={reports} shown={items.map(i => nameOf(i.facts?.key ?? ''))} onForget={forget} />
       </>}
 
       <WhatItChecks />
@@ -338,9 +407,63 @@ export default function FileReviewClient() {
   </main>
 }
 
-function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove, onRemove }: {
+// A tiny copy of a picture for the list of earlier checks.
+async function tiny(url: string): Promise<string> {
+  try {
+    const b = await createImageBitmap(await fetch(url).then(r => r.blob())), c = document.createElement('canvas')
+    c.width = 200; c.height = 139
+    const k = Math.max(c.width / b.width, c.height / b.height), x = c.getContext('2d')!
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height)
+    x.drawImage(b, (c.width - b.width * k) / 2, b.height * k > c.height * 1.5 ? 0 : (c.height - b.height * k) / 2, b.width * k, b.height * k)
+    b.close()
+    return c.toDataURL('image/jpeg', 0.6)
+  } catch { return '' }
+}
+
+// How to fix one problem, in Bangla.
+function Steps({ list }: { list: string[] }) {
+  return <ol className="fr-steps" lang="bn">{list.map((s, n) => <li key={n}>{s}</li>)}</ol>
+}
+
+function Since({ change, at }: { change: Change; at: string }) {
+  const [open, setOpen] = useState(false)
+  const n = change.fixed.length
+  return <div className="fr-since">
+    <History size={16} aria-hidden="true" /> <span>Since {whenText(at)}</span>
+    <strong className="fr-good">{n} fixed</strong><strong>{change.left} left</strong>{change.added > 0 && <strong className="fr-bad">{change.added} new</strong>}
+    {n > 0 && <button className="btn ghost sm" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Hide' : 'Show'} fixed</button>}
+    {open && <ul>{change.fixed.map((i, k) => <li key={k}><CheckCircle2 size={14} aria-hidden="true" /> {i.title}</li>)}</ul>}
+  </div>
+}
+
+// Checks of templates that are not on the page now, newest first, one line per template.
+function Earlier({ reports, shown, onForget }: { reports: Report[]; shown: string[]; onForget: (name: string) => void }) {
+  const [open, setOpen] = useState('')
+  const [all, setAll] = useState(false)
+  const list = reports.filter((r, i) => !shown.includes(nameOf(r.name)) && reports.findIndex(x => nameOf(x.name) === nameOf(r.name)) === i)
+  if (!list.length) return null
+  return <section className="fr-earlier">
+    <h2>Earlier checks</h2>
+    <ul>{(all ? list : list.slice(0, 8)).map(r => <li key={r.run}>
+      <div className="fr-er">
+        <button className="fr-eo" aria-expanded={open === r.run} onClick={() => setOpen(o => o === r.run ? '' : r.run)}>
+          {r.thumb ? <img src={r.thumb} alt="" /> : <span className="fr-noimg" />}
+          <span className="fr-name"><strong>{r.name}</strong><em>{whenText(r.at)}</em></span>
+          {r.fails + r.warns === 0 ? <span className="fr-pill good"><CheckCircle2 size={14} aria-hidden="true" /> Ready</span> : <><span className={`fr-pill bad${r.fails ? '' : ' zero'}`}>{r.fails} {r.fails === 1 ? 'error' : 'errors'}</span><span className={`fr-pill warn${r.warns ? '' : ' zero'}`}>{r.warns} {r.warns === 1 ? 'warning' : 'warnings'}</span></>}
+          <ChevronDown size={18} className={open === r.run ? 'fr-up' : ''} aria-hidden="true" />
+        </button>
+        <button className="fr-del" aria-label={`Delete the check of ${r.name}`} onClick={() => onForget(r.name)}><X size={16} /></button>
+      </div>
+      {open === r.run && r.issues.length > 0 && <ol className="fr-list fr-elist">{[...r.issues].sort((a, b) => Number(a.level === 'warn') - Number(b.level === 'warn')).map((i, n) => <li key={n} className={i.level}><span className="fr-n">{n + 1}</span><div className="fr-li"><strong>{i.title}</strong>{i.detail && <p>{i.detail}</p>}<Steps list={howTo(i, r.ext, r.output).filter(t => !/^(নম্বরে|লাল)/.test(t))} /></div></li>)}</ol>}
+    </li>)}</ul>
+    {list.length > 8 && <button className="btn ghost sm" onClick={() => setAll(v => !v)}>{all ? 'Show less' : `Show all ${list.length}`}</button>}
+  </section>
+}
+
+function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove, onRemove, before, hasFiles, onFix }: {
   item: Item; issues: Issue[]; isSuper: boolean; lists: { adobe: string[]; notAdobe: string[] }
   onOpts: (o: Options) => void; onTick: (id: string, v: boolean) => void; onApprove: (a: NonNullable<Issue['approve']>) => void; onRemove: () => void; onRefresh: () => void
+  before: Report | null; hasFiles: boolean; onFix: (mode: FitMode) => void
 }) {
   const f = item.facts
   const [view, setView] = useState<string>('')
@@ -349,6 +472,8 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
   const [open, setOpen] = useState(true)
   const [filter, setFilter] = useState<'all' | 'fail' | 'warn'>('all')
   const listRef = useRef<HTMLOListElement>(null)
+  const [steps, setSteps] = useState<Set<string>>(new Set())
+  const [fit, setFit] = useState<FitMode>('fit')
   if (!f) return <article className="fr-card"><header className="fr-top">
     <div className="fr-name"><strong>{item.status === 'error' ? 'Could not be read' : 'Reading…'}</strong><em>{item.error ?? item.step}</em></div>
     {item.status === 'error' ? <button className="btn ghost sm" onClick={onRemove}>Remove</button> : <Loader2 className="spin" size={18} aria-hidden="true" />}
@@ -362,6 +487,10 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
   const ext = (f.template?.ext ?? '') as 'psdt' | 'ait' | 'indt'
   const manual = MANUAL.filter(m => !m.apps || m.apps.includes(ext))
   const ticked = manual.filter(m => item.ticks[m.id]).length
+
+  const plan = fixPlan(f), working = item.note === 'Working…'
+  const change = before ? compare(before.issues, issues, f) : null
+  const toggle = (id: string) => setSteps(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
   type View = { id: string; label: string; url: string; urlAll?: string; w: number; h: number; target: Mark['kind']; page?: number }
   const views: View[] = []
@@ -413,6 +542,20 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
         </select></label>
         <button className="btn ghost sm" onClick={onRemove}>Remove</button>
       </div>
+      {change && <Since change={change} at={before!.at} />}
+      {(plan.items.length > 0 || plan.canZip) && !f.svgOnly && <div className="fr-fix">
+        <Wand2 size={20} aria-hidden="true" />
+        <div><strong>{plan.items.length ? 'The site can fix this for you' : fails ? 'The 3 files are right. The design still needs work.' : 'No errors found'}</strong>
+          {plan.items.length > 0 && <ul>{plan.items.map(t => <li key={t}>{t}</li>)}</ul>}
+          {plan.small.length > 0 && <p>{plan.small.join(' and ')} {plan.small.length > 1 ? 'are' : 'is'} small and may look soft. A new export is better.</p>}
+          {!hasFiles && <p>Drop the template again to {plan.items.length ? 'fix it' : 'make the ZIP'}. After a refresh the site no longer has your files.</p>}
+          {item.note && !working && <p className="fr-good" role="status">{item.note}</p>}
+        </div>
+        {hasFiles && <div className="fr-fix-go">
+          {plan.shape && <div className="tl-seg" role="group" aria-label="Picture of another shape"><button className={fit === 'fit' ? 'on' : ''} onClick={() => setFit('fit')}>Whole picture</button><button className={fit === 'crop' ? 'on' : ''} onClick={() => setFit('crop')}>Cut to fill</button></div>}
+          <button className="btn primary" disabled={working} onClick={() => { onFix(fit); if (plan.items.some(t => t.startsWith('Thumb'))) setView('thumb'); else if (plan.items.some(t => t.startsWith('Prev'))) setView('preview') }}>{working ? <Loader2 className="spin" size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />} {plan.items.length ? plan.canZip ? 'Fix and download ZIP' : 'Fix' : 'Download ZIP'}</button>
+        </div>}
+      </div>}
       <div className="fr-body">
         <div className="fr-viewer">
           {views.length > 0 && <div className="fr-tabs">{views.map(v => { const n = countOn(v); return <button key={v.id} className={v.id === current?.id ? 'on' : ''} onClick={() => setView(v.id)}>{v.label}{n > 0 && <span className="fr-count">{n}</span>}</button> })}</div>}
@@ -444,6 +587,7 @@ function TemplateCard({ item, issues, isSuper, lists, onOpts, onTick, onApprove,
               <strong>{i.title}</strong>
               {i.detail && <p>{i.detail}</p>}
               <div className="fr-meta"><span>{groupLabel(i.group)}</span><span>{where(i)}</span></div>
+              {(() => { const l = howTo(i, ext, item.opts.output); return l.length > 0 && <><button className="fr-how-btn" lang="bn" aria-expanded={steps.has(i.id)} onClick={e => { e.stopPropagation(); toggle(i.id) }}>কীভাবে ঠিক করবেন <ChevronDown size={15} className={steps.has(i.id) ? 'fr-up' : ''} aria-hidden="true" /></button>{steps.has(i.id) && <Steps list={l} />}</> })()}
               {isSuper && i.approve && <button className="fr-ok" onClick={e => { e.stopPropagation(); onApprove(i.approve!) }}>{i.approve.kind === 'word' ? 'Word is fine, remember it' : 'It is an Adobe Font, remember it'}</button>}
             </div>
           </li>)}</ol> : <div className="fr-allgood"><CheckCircle2 size={22} aria-hidden="true" /><p>The automatic checks found nothing. Go through the checklist below before you upload.</p></div>}
@@ -500,7 +644,7 @@ function WhatItChecks() {
     <ul className="fr-how">
       <li>Give one ZIP or folder per template: the template file (AIT or INDT), Thumbnail.jpg and Preview1.jpg. A single SVG checks just the design.</li>
       <li>Add the metadata CSV to check it too. For InDesign, a PDF export with the same name gives red marks on the pages.</li>
-      <li>Your files stay on your computer. Small copies of the preview and pages go to the AI logo check.</li>
+      <li>Your files stay on your computer. Small copies of the preview and pages go to the AI logo check. The list of problems and a tiny picture are kept in your account, so the next check can show what was fixed.</li>
       <li>Photoshop (PSDT) review is coming soon.</li>
     </ul>
     <div className="fr-what-grid">{rows.map(([g, list]) => <div key={g}><strong>{GROUPS.find(x => x.id === g)?.label}</strong><ul>{list.map(t => <li key={t}>{t}</li>)}</ul></div>)}</div>
