@@ -16,6 +16,7 @@ export default function Page() {
       <ul>
         <li>The image, design and file tools work inside your browser. Your files are not uploaded to our server.</li>
         <li>The Adobe Stock Metadata Generator sends a small preview of each design to an AI provider (for example Google Gemini) so it can write keywords. We do not store the preview. The title, keywords and category it returns are saved in your history, which you can delete at any time.</li>
+        <li>File Review checks your files in your browser. It sends small copies of the preview and pages to the same AI provider to look for logos. The list of problems and a tiny picture of the thumbnail are saved in your account, so the next check can show what you fixed. You can delete each saved check on the File Review page. The template files are not uploaded.</li>
       </ul>
       <h2>Team hours</h2>
       <p>For team members, daily work reports from our Discord channel are read to count monthly hours.</p>
