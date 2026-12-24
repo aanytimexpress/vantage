@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { logActivity } from '@/lib/extras'
 import { applyVerifyCode, checkResetCode, confirmReset, firebaseReady, FirebaseError, firebaseResendVerification, firebaseSendReset, firebaseSignIn, firebaseSignUp } from '@/lib/firebase-auth'
-import { siteBase } from '@/lib/google'
+import { googleReady, siteBase } from '@/lib/google'
 import { startSession } from '@/lib/session'
 import { getSite } from '@/lib/site'
 import { AuthError, checkNotBlocked, findUserByEmail, isValidEmail, normalizeEmail, passwordProblem, signInWithGoogle } from '@/lib/users'
@@ -9,7 +9,7 @@ import { AuthError, checkNotBlocked, findUserByEmail, isValidEmail, normalizeEma
 // Email + password sign up / sign in through Firebase. Nobody gets in until their email is verified.
 // One email is one account: people who used Google sign-in before keep their account by signing up with the same email.
 export async function GET() {
-  return NextResponse.json({ enabled: firebaseReady() })
+  return NextResponse.json({ enabled: firebaseReady(), google: googleReady() })
 }
 
 export async function POST(request: Request) {
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       const result = await firebaseSendReset(email, site)
       // Someone who used Google sign-in before has an account here but no password yet: tell them how to set one,
       // instead of promising an email that can't be sent. Unknown emails get the usual answer.
-      if (result === 'missing' && await findUserByEmail(email)) return NextResponse.json({ ok: true, code: 'no_password', message: 'This email has no password yet (it signed in with Google before). Choose “Create account” and use this same email: your account, role and data stay the same.' })
+      if (result === 'missing' && await findUserByEmail(email)) return NextResponse.json({ ok: true, code: 'no_password', message: 'This email has no password yet (it signed in with Google before). Use “Continue with Google”, or choose “Create account” with this same email to add a password: your account, role and data stay the same.' })
       return NextResponse.json({ ok: true, message: 'If an account exists for that address, a password reset link is on its way. It can take a few minutes; check your inbox and spam folder.' })
     }
 

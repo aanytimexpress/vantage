@@ -1,12 +1,10 @@
 import { NextResponse } from 'next/server'
 import { GOOGLE_COOKIE, googleReady, siteBase, startGoogle } from '@/lib/google'
 
-// Google sign-in is switched off (owner, Nov 2026): everyone signs in with email and password. Old links to
-// this address go to the sign-in page. The code below is kept so it can be switched back on.
-const GOOGLE_ON = false
+// Starts "Continue with Google" (switched back on by the owner, 24 Dec 2026). The account is found by its email
+// address, so someone who signed up with a password lands in that same account, and the other way round.
 export async function GET(request: Request) {
   const here = new URL(request.url)
-  if (!GOOGLE_ON) return NextResponse.redirect(`${siteBase(here.origin)}/login${here.search.includes('next=') ? `?next=${encodeURIComponent(here.searchParams.get('next') ?? '')}` : ''}`)
   const base = siteBase(here.origin)
   // Always start on the main address, so the cookies match the address Google returns to.
   if (base !== here.origin && !here.hostname.endsWith('localhost')) return NextResponse.redirect(`${base}${here.pathname}${here.search}`)
