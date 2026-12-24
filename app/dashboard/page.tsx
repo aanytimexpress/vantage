@@ -74,7 +74,7 @@ function Overview() {
       </div>
       <div className="lv-tools">
         <span className={`lv-live${live && !error ? '' : ' off'}`}><i />{live && !error ? `Live · ${updated}` : 'Paused'}</span>
-        <Link className="lv-btn" href="/tools/adobe-stock-metadata-generator"><History size={15} /> Metadata history</Link>
+        <Link className="lv-btn" href="/metadata"><History size={15} /> Metadata history</Link>
         <Link className="lv-btn" href="/notifications"><Bell size={15} /> Notifications</Link>
       </div>
     </section>
