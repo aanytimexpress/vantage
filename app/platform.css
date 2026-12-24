@@ -24,6 +24,8 @@ a.gnav-item:hover, a.gnav-item.on { background: var(--hover); }
 .gnav-drawer h3 { margin: 18px 0 6px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
 @media (max-width: 1080px) { .gnav-brand em { display: none; } .gnav-links > .gnav-group > button, .gnav-all { padding: 0 8px; font-size: 13px; } }
 @media (max-width: 900px) { .gnav-links { display: none; } .gnav-burger { display: grid; } .gnav-in { gap: 10px; padding: 0 12px; } }
+/* The team-only Approved link: on narrow laptops it stays in the Tools menu, so the bar never runs out of room. */
+@media (max-width: 1200px) { .gnav-links .gnav-wide { display: none; } }
 @media (max-width: 420px) { .gnav-brand strong { font-size: 13px; } .gnav-right .theme-btn { display: none; } }
 
 /* ===== Home and tools directory ===== */
