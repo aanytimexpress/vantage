@@ -1,0 +1,13 @@
+.bk { max-width: 860px !important; }
+.bk-box { display: grid; justify-items: center; gap: 16px; padding: 34px 24px; text-align: center; }
+.bk-go { height: 54px; padding: 0 34px; border-radius: 14px; font-size: 18px; }
+.bk-dir { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 0; color: var(--muted); font-size: 14px; }
+.bk-dir b { color: var(--head); overflow-wrap: anywhere; } .bk-dir button { padding: 0 4px; border: 0; background: none; color: #6d78ff; font: inherit; font-weight: 650; cursor: pointer; }
+.bk-steps { display: grid; gap: 8px; width: min(420px, 100%); margin: 6px 0 0; padding: 14px 18px; border-radius: 14px; background: var(--bg-3); list-style: none; text-align: left; font-size: 14.5px; }
+.bk-steps li { display: flex; align-items: center; gap: 9px; color: var(--text); } .bk-steps li svg { flex: none; }
+.bk-steps .ok svg { color: #22a35a; } .bk-steps .bad { color: #e5484d; } .bk-steps .done { padding-top: 8px; border-top: 1px solid var(--line); color: #22a35a; font-weight: 700; }
+.bk-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 18px; }
+.bk-cards > div { display: grid; gap: 4px; padding: 16px 18px; border-radius: 16px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+.bk-cards svg { color: #6d78ff; } .bk-cards span { color: var(--muted); font-size: 13px; } .bk-cards strong { color: var(--head); font-size: 15px; } .bk-cards .warn strong { color: #d9910b; }
+.bk-list { margin-top: 18px; } .bk-list ul { display: grid; margin: 0; padding: 0 22px 18px; list-style: none; }
+.bk-list li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; } .bk-list li span { flex: 1; color: var(--text); } .bk-list li em { color: var(--faint); font-style: normal; }

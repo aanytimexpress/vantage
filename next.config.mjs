@@ -8,6 +8,8 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
+  // The source zip made by scripts/pack-source.mjs goes along with the backup route only.
+  outputFileTracingIncludes: { '/api/admin/backup': ['./.site-code/**'] },
   images: {
     unoptimized: true,
   },

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, FileSearch, Globe, Hash, LayoutDashboard, LayoutTemplate, Layers, Menu, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from 'lucide-react'
+import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, FileSearch, Globe, HardDriveDownload, Hash, LayoutDashboard, LayoutTemplate, Layers, Menu, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from 'lucide-react'
 import './admin-shell.css'
 
 type Me = { id: number; name: string; role: 'super_admin' | 'admin' | 'user'; avatarUrl?: string | null }
@@ -38,6 +38,7 @@ const GROUPS: Group[] = [
   ] },
   { title: 'System', items: [
     { href: '/admin#activity', label: 'Activity log', icon: <Activity size={16} /> },
+    { href: '/admin/backup', label: 'Backup', icon: <HardDriveDownload size={16} />, superOnly: true },
     { href: '/admin#database', label: 'Database', icon: <Database size={16} />, superOnly: true },
   ] },
 ]
