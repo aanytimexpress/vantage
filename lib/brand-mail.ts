@@ -1,9 +1,8 @@
-import nodemailer from 'nodemailer'
-import { SUPER_ADMIN_EMAIL } from './users'
+import { mailReady, sendMail } from './send-mail'
 
-// Branded account emails (verify email, reset password), sent from the site's Gmail with an App Password.
-// Gmail signs every message (DKIM/SPF), so these land in the inbox far more often than Firebase's default sender.
-export const brandMailReady = () => Boolean(process.env.GMAIL_APP_PASSWORD)
+// Branded account emails (verify email, reset password), sent from bappi.online through Resend (or the team Gmail
+// as a fallback). Both are signed (DKIM/SPF), so these land in the inbox far more often than Firebase's default sender.
+export const brandMailReady = mailReady
 
 type Kind = 'verify' | 'reset'
 const COPY: Record<Kind, { subject: string; preheader: string; title: string; body: string; button: string; note: string }> = {
@@ -69,13 +68,5 @@ const text = (kind: Kind, name: string, link: string) => `Hi ${name},\n\n${COPY[
 
 export const previewHtml = (kind: Kind, name: string, link: string, site: string) => html(kind, name, link, site)
 export async function sendBrandMail(kind: Kind, to: string, name: string, link: string, site: string) {
-  const user = process.env.GMAIL_USER || SUPER_ADMIN_EMAIL
-  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, '')
-  if (!pass) throw new Error('GMAIL_APP_PASSWORD is not set')
-  const transport = nodemailer.createTransport({ service: 'gmail', auth: { user, pass } })
-  await transport.sendMail({
-    from: { name: 'BAPPI Team', address: user }, replyTo: user, to,
-    subject: COPY[kind].subject, text: text(kind, name, link), html: html(kind, name, link, site),
-    headers: { 'X-Entity-Ref-ID': `${kind}-${Date.now()}` },
-  })
+  await sendMail({ fromName: 'BAPPI', to, subject: COPY[kind].subject, text: text(kind, name, link), html: html(kind, name, link, site), headers: { 'X-Entity-Ref-ID': `${kind}-${Date.now()}` } })
 }
