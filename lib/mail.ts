@@ -1,5 +1,6 @@
 import { SUPER_ADMIN_EMAIL } from './users'
 import { mailReady, sendMail } from './send-mail'
+import { mailLayout } from './brand-mail'
 
 export class MailNotConfigured extends Error {}
 
@@ -14,12 +15,12 @@ export async function sendCodeEmail(to: string, code: string, minutes: number, p
     to,
     subject: `${code} is your code to ${purpose === 'signup' ? 'confirm your email' : 'reset your password'}`,
     text: `${intros[purpose]} ${code}\n\nIt works for ${minutes} minutes. If you didn't ask for it, you can ignore this email.`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:420px;margin:auto;padding:24px;color:#1e1f22">
-      <p style="margin:0 0 4px;font-size:18px;font-weight:700">${subjects[purpose]}</p>
-      <p style="margin:0 0 10px;font-size:15px">${intros[purpose]}</p>
-      <p style="margin:0 0 16px;font-size:34px;font-weight:700;letter-spacing:6px;color:#5865f2">${code}</p>
-      <p style="margin:0;font-size:13px;color:#5c5e66">It works for ${minutes} minutes. If you didn't ask for it, you can ignore this email.</p>
-    </div>`,
+    html: mailLayout({
+      subject: subjects[purpose], preheader: `Your code is ${code}`, title: subjects[purpose], tagline: `Your code works for ${minutes} minutes`,
+      greeting: 'Hi,', body: intros[purpose], site: 'https://bappi.online',
+      codeBlock: `<p style="margin:0 0 6px;text-align:center;font:800 36px/1.2 'Segoe UI',Arial,sans-serif;letter-spacing:8px;color:#5b4cf0">${code}</p>`,
+      note: `It works for ${minutes} minutes. If you didn't ask for it, you can ignore this email.`,
+    }),
   })
 }
 
