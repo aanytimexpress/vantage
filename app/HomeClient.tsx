@@ -3,8 +3,6 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ArrowRight, Bell, BookOpen, Command, LayoutGrid, Search, Sparkles, Wand2, X, Zap } from 'lucide-react'
-import { SoftwareCard, type Card } from '@/components/SoftwareBits'
-import '@/app/software-library/software.css'
 import ToolIcon from '@/components/ToolIcon'
 import { useTools, type ToolsData } from '@/components/useTools'
 import VisitCounter from '@/components/VisitCounter'
@@ -19,25 +17,21 @@ export type { HomeNews, HomeStats }
 const FacebookIcon = () => <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.69 4.53-4.69 1.31 0 2.69.24 2.69.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.1 24 18.1 24 12.07z"/></svg>
 const YoutubeIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.3 31.3 0 0 0 0 12a31.3 31.3 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.3 31.3 0 0 0 24 12a31.3 31.3 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>
 
-export type HomeSoftware = { items: Card[]; total: number }
-
 const fmt = (n: number | null | undefined) => typeof n === 'number' ? new Intl.NumberFormat('en').format(n) : '—'
 const dateText = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }).format(new Date(iso))
 
-// Rendered on the server with the tools, site text, software, numbers and news already filled in (app/page.tsx),
+// Rendered on the server with the tools, site text, numbers and news already filled in (app/page.tsx),
 // then refreshed in the browser.
-export default function Home({ initialTools, initialSite, initialSoftware, initialStats, news = [], guideCount = 0, children }: { initialTools?: ToolsData | null; initialSite?: HomeSite | null; initialSoftware?: HomeSoftware | null; initialStats?: HomeStats | null; news?: HomeNews[]; guideCount?: number; children?: React.ReactNode }) {
+export default function Home({ initialTools, initialSite, initialStats, news = [], guideCount = 0, children }: { initialTools?: ToolsData | null; initialSite?: HomeSite | null; initialStats?: HomeStats | null; news?: HomeNews[]; guideCount?: number; children?: React.ReactNode }) {
   const data = useTools(initialTools)
   const [site, setSite] = useState<HomeSite | null>(initialSite ?? null)
   const [hidden, setHidden] = useState(true)
-  const [software, setSoftware] = useState<HomeSoftware | null>(initialSoftware ?? null)
   const [stats, setStats] = useState<HomeStats | null>(initialStats ?? null)
   useEffect(() => {
     fetch('/api/site').then(r => r.json()).then(d => {
       setSite(d.site)
       try { setHidden(localStorage.getItem('jb-announce') === d.site?.announcement?.text) } catch { setHidden(false) }
     }).catch(() => {})
-    fetch('/api/software?sort=updated').then(r => r.json()).then(d => setSoftware({ items: [...(d.featured ?? []), ...(d.items ?? [])].filter((x: Card, i: number, a: Card[]) => a.findIndex(y => y.id === x.id) === i).slice(0, 4), total: d.total ?? 0 })).catch(() => {})
     // The numbers strip refreshes every 30 seconds while the page is in view.
     const poll = () => { if (document.visibilityState !== 'hidden') fetch('/api/stats').then(r => r.ok ? r.json() : null).then(d => { if (d && 'templates' in d) setStats(d) }).catch(() => {}) }
     const timer = window.setInterval(poll, 30000)
@@ -84,9 +78,9 @@ export default function Home({ initialTools, initialSite, initialSoftware, initi
       <p className="lp2-kicker"><Sparkles size={14} aria-hidden="true" /> Free · runs in your browser · no sign-up for most tools</p>
       <h1>Design tools that <span>just work</span></h1>
       <p className="lp-lead">Free image, design and Adobe Stock tools, right in your browser.</p>
-      <button type="button" className="lp2-search" onClick={openSearch} aria-label="Search tools, guides and software">
+      <button type="button" className="lp2-search" onClick={openSearch} aria-label="Search tools, guides and pages">
         <Search size={19} aria-hidden="true" />
-        <span>Search tools, guides and software…</span>
+        <span>Search tools, guides and pages…</span>
         <kbd><Command size={12} aria-hidden="true" /> K</kbd>
       </button>
       {!!popular.length && <nav className="lp2-chips" aria-label="Popular tools">
@@ -140,11 +134,6 @@ export default function Home({ initialTools, initialSite, initialSoftware, initi
           const inner = <><span className="lp2-news-ic" aria-hidden="true"><Bell size={16} /></span><span className="lp2-news-tx"><time dateTime={n.createdAt}>{dateText(n.createdAt)}</time><strong>{n.title}</strong>{n.body && <em>{n.body}</em>}</span>{n.link && <ArrowRight size={16} className="lp2-news-go" aria-hidden="true" />}</>
           return n.link ? <Link key={n.id} href={n.link} className="lp2-news-item">{inner}</Link> : <div key={n.id} className="lp2-news-item">{inner}</div>
         })}</div>
-      </section>}
-
-      {!!software?.items.length && <section className="lp-sec lp2-sec">
-        <div className="lp-sec-head"><div><h2>Software Library</h2><p>Scripts, extensions and apps for designers.</p></div><Link href="/software-library" className="lp-more">Open <ArrowRight size={14} aria-hidden="true" /></Link></div>
-        <div className="sl-grid">{software.items.map(i => <SoftwareCard key={i.id} item={i} />)}</div>
       </section>}
 
       {children}

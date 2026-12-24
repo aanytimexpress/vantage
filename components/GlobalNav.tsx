@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Clock3, FileCode2, FileSearch, Images, Layers, LayoutGrid, Menu, Package, Puzzle, Tags, X } from 'lucide-react'
+import { ChevronDown, Clock3, FileCode2, FileSearch, Images, Layers, LayoutGrid, Menu, Puzzle, Tags, X } from 'lucide-react'
 import AccountButton from './AccountButton'
 import NotificationBell from './Notifications'
 import ToolIcon from './ToolIcon'
@@ -54,7 +54,7 @@ export default function GlobalNav() {
     <div className="gnav-in">
       <button className="gnav-burger" onClick={() => setDrawer(d => !d)} aria-label={drawer ? 'Close menu' : 'Open menu'} aria-expanded={drawer}>{drawer ? <X size={20} /> : <Menu size={20} />}</button>
       <Link href="/" className="gnav-brand"><img src="/logo.png" alt="" width={34} height={34} /><span><strong>BAPPI</strong></span></Link>
-      {/* Five items: one Tools menu (every category in columns), Metadata (the Adobe Stock generator), Batch (Template CSV, approved accounts only), Scripts (the Scripts category of the Software Library), Software, Team hours (signed-in members only) and Portfolio. */}
+      {/* Five items: one Tools menu (every category in columns), Metadata (the Adobe Stock generator), Batch (Template CSV, approved accounts only), Scripts and Extensions (two lists of the same library), Team hours (signed-in members only) and Portfolio. */}
       <nav className="gnav-links" aria-label="Main">
         <div className="gnav-group">
           <button className={open === 'tools' || (path?.startsWith('/tools') && !path.startsWith(META)) ? 'on' : ''} onClick={() => setOpen(o => o === 'tools' ? '' : 'tools')} aria-expanded={open === 'tools'}>Tools<ChevronDown size={14} aria-hidden="true" /></button>
@@ -76,9 +76,8 @@ export default function GlobalNav() {
         <Link href="/batch" className={`gnav-all${path?.startsWith('/batch') ? ' on' : ''}`}>Batch</Link>
         <Link href="/file-review" className={`gnav-all${path?.startsWith('/file-review') ? ' on' : ''}`}>File review</Link>
         {/* Plain links: the library reads its filter from the address when it loads, so switching between
-            Scripts and Software must load the page again. */}
+            Scripts and Extensions must load the page again. */}
         <a href={SCRIPTS} className={`gnav-all${scriptsOn ? ' on' : ''}`}>Scripts</a>
-        <a href="/software-library" className={`gnav-all${path?.startsWith('/software-library') && !scriptsOn && !extensionsOn ? ' on' : ''}`}>Software</a>
         <a href={EXTENSIONS} className={`gnav-all${extensionsOn ? ' on' : ''}`}>Extensions</a>
         {data?.signedIn && <Link href="/work-hours" className={`gnav-all${path?.startsWith('/work-hours') ? ' on' : ''}`}>Team hours</Link>}
         <Link href="/portfolio" className={`gnav-all${path?.startsWith('/portfolio') ? ' on' : ''}`}>Portfolio</Link>
@@ -91,7 +90,6 @@ export default function GlobalNav() {
       <Link href="/batch" className="gnav-all"><Layers size={15} aria-hidden="true" /> Batch</Link>
       <Link href="/file-review" className="gnav-all"><FileSearch size={15} aria-hidden="true" /> File review</Link>
       <a href={SCRIPTS} className="gnav-all"><FileCode2 size={15} aria-hidden="true" /> Scripts</a>
-      <Link href="/software-library" className="gnav-all"><Package size={15} aria-hidden="true" /> Software Library</Link>
       <a href={EXTENSIONS} className="gnav-all"><Puzzle size={15} aria-hidden="true" /> Extensions</a>
       {data?.signedIn && <Link href="/work-hours" className="gnav-all"><Clock3 size={15} aria-hidden="true" /> Team hours</Link>}
       <Link href="/portfolio" className="gnav-all"><Images size={15} aria-hidden="true" /> Portfolio</Link>

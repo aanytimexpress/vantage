@@ -18,8 +18,8 @@ export default function Page() {
       </ul>
       <h2>Your account</h2>
       <p>Keep your sign-in details safe. We may block accounts that misuse the site or try to harm it.</p>
-      <h2>Software Library</h2>
-      <p>Software in the library belongs to its makers. Paid apps link to their official pages; follow each app’s own license.</p>
+      <h2>Scripts and extensions</h2>
+      <p>Scripts and extensions belong to their makers. Paid apps link to their official pages; follow each app’s own license.</p>
       <h2>Ads</h2>
       <p>The site is free because it shows ads from Google AdSense. See the <Link href="/privacy">privacy policy</Link> for how ads use cookies.</p>
       <h2>Changes</h2>

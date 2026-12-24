@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { BadgeCheck, ChevronRight, Download, ExternalLink, Loader2, LogIn, ShieldAlert } from 'lucide-react'
+import { BadgeCheck, Download, ExternalLink, Loader2, LogIn, ShieldAlert } from 'lucide-react'
 import { formatBytes, formatDate, LicenseBadge, mediaUrl, SoftwareCard, SoftwareIcon, type Card, type Cat } from '@/components/SoftwareBits'
 import ExtensionView from '@/components/ExtensionView'
 import '../../tools/tools.css'
@@ -33,7 +33,7 @@ export default function SoftwareDetails({ initial }: { initial?: DetailsData | n
   useEffect(() => { if (shot === null) return; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setShot(null) }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc) }, [shot])
 
   if (data === undefined) return <main className="home"><div className="sl-wrap"><p className="admin-empty"><Loader2 className="spin" size={18} /> Loading…</p></div></main>
-  if (!data) return <main className="home"><div className="sl-wrap"><div className="sl-empty"><strong>This software isn’t in the library</strong><span>It may have been removed or renamed.</span><Link className="btn primary" href="/software-library">Browse the library</Link></div></div></main>
+  if (!data) return <main className="home"><div className="sl-wrap"><div className="sl-empty"><strong>This page isn’t here any more</strong><span>It may have been removed or renamed.</span><Link className="btn primary" href="/software-library">See the scripts</Link></div></div></main>
 
   const { item, category, variants } = data
   if (category?.slug === 'extensions') return <ExtensionView item={item} variants={variants} related={data.related} />
@@ -48,7 +48,7 @@ export default function SoftwareDetails({ initial }: { initial?: DetailsData | n
 
   return <main className="home">
     <div className="sl-wrap">
-      <nav className="sl-crumb" aria-label="Breadcrumb">{category?.slug !== 'extensions' && <Link href="/software-library">Software Library</Link>}{category?.slug !== 'extensions' && category && <><ChevronRight size={14} aria-hidden="true" /><Link href={`/software-library?cat=${category.slug}`}>{category.name}</Link></>}{category?.slug === 'extensions' && <a href="/software-library?cat=extensions">Extensions</a>}</nav>
+      <nav className="sl-crumb" aria-label="Breadcrumb">{category?.slug !== 'extensions' && <a href="/software-library?cat=scripts">Scripts</a>}{category?.slug === 'extensions' && <a href="/software-library?cat=extensions">Extensions</a>}</nav>
       {item.status !== 'published' && <p className="sl-msg" style={{ marginTop: 12 }}>Preview: this listing is a draft and only admins can see it.</p>}
 
       <div className="sl-detail">

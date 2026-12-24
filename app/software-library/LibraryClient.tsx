@@ -59,17 +59,13 @@ export default function SoftwareLibrary({ initial }: { initial?: LibraryData | n
   return <main className="home">
     <div className="sl-wrap">
       <header className="sl-head">
-        <h1>{scripts ? 'Scripts' : extensions ? 'Extensions' : 'Software Library'}</h1>
-        <p>{scripts ? 'Ready-made scripts for Photoshop, Illustrator and other apps. Free to download.' : extensions ? 'Browser extensions you can add to Chrome in one click, from the Chrome Web Store.' : 'Apps, plugins and utilities for designers.'}</p>
-        {(!data || total > 0 || filtered) && <label className="sl-search"><Search size={19} aria-hidden="true" /><span className="sr-only">Search software</span>
+        <h1>{scripts ? 'Scripts' : extensions ? 'Extensions' : '\u00a0'}</h1>
+        <p>{scripts ? 'Ready-made scripts for Photoshop, Illustrator and other apps. Free to download.' : extensions ? 'Browser extensions you can add to Chrome in one click, from the Chrome Web Store.' : ''}</p>
+        {(!data || total > 0 || filtered) && <label className="sl-search"><Search size={19} aria-hidden="true" /><span className="sr-only">Search</span>
           <input type="search" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Search by name, developer or category" autoComplete="off" /></label>}
       </header>
 
-      {(!data || total > 0 || filtered) && <>{!extensions && <nav className="sl-cats" aria-label="Categories">
-        <button className={`sl-cat${!query?.cat ? ' on' : ''}`} onClick={() => set({ cat: '' })}>All <em>{total}</em></button>
-        {(data?.categories ?? []).filter(c => (c.count ?? 0) > 0 || query?.cat === c.slug).map(c => <button key={c.id} className={`sl-cat${query?.cat === c.slug ? ' on' : ''}`} onClick={() => set({ cat: c.slug })}><ToolIcon name={c.icon} size={15} /> {c.name} <em>{c.count ?? 0}</em></button>)}
-      </nav>}
-
+      {(!data || total > 0 || filtered) && <>
       <div className="sl-filters" ref={top} hidden={extensions}>
         {!!(data?.filters.os.length || query?.os) && <select aria-label="Operating system" value={query?.os ?? ''} onChange={e => set({ os: e.target.value })}><option value="">Any system</option>{data?.filters.os.map(o => <option key={o}>{o}</option>)}</select>}
         {!!(data?.filters.licenses.length || query?.license) && <select aria-label="License" value={query?.license ?? ''} onChange={e => set({ license: e.target.value })}><option value="">Any license</option>{data?.filters.licenses.map(o => <option key={o}>{o}</option>)}</select>}

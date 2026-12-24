@@ -129,7 +129,7 @@ async function save(request: Request, mode: 'create' | 'update') {
   for (const c of toCheck.slice(0, 6)) { const r = await checkVariant(c.id, c.fileId); if (r.availability !== 'ok') notes.push(r.message) }
 
   await logActivity(me, mode === 'create' ? 'Added software' : 'Updated software', `${f.name} · ${status}`)
-  if (mode === 'create' && status === 'published') await notify({ audience: 'all', kind: 'new', title: `New in the Software Library: ${f.name}`, body: f.shortDesc, link: `/software-library/${f.slug}`, createdBy: me.id })
+  if (mode === 'create' && status === 'published') await notify({ audience: 'all', kind: 'new', title: `New download: ${f.name}`, body: f.shortDesc, link: `/software-library/${f.slug}`, createdBy: me.id })
   return NextResponse.json({ ok: true, id: itemId, slug: f.slug, notes: [...new Set(notes)] })
 }
 export const POST = (r: Request) => save(r, 'create')

@@ -17,7 +17,7 @@ export default async function Page() {
         <li><Link href="/tools">Image and design tools</Link>: compress, resize and convert images, make them black and white, build colour palettes and type scales, and open ZIP files.</li>
         <li>The <Link href="/metadata">Adobe Stock Metadata Generator</Link>, which writes titles and keywords for design templates in batches.</li>
         <li><Link href="/guides">Guides</Link> on stock metadata, template submissions, image formats, compression, colour and typography.</li>
-        <li>A <Link href="/portfolio">portfolio</Link> of stock images and a small <Link href="/software-library">library</Link> of our own scripts and extensions.</li>
+        <li>A <Link href="/portfolio">portfolio</Link> of stock images and our own <a href="/software-library?cat=scripts">scripts</a> and <a href="/software-library?cat=extensions">extensions</a>.</li>
       </ul>
       <h2>Why it exists</h2>
       <p>The tools started as helpers for our own daily work on design templates for stock sites. Every tool solves a job we had to do again and again, such as preparing previews, writing keywords or resizing large batches of images. We made them free so other designers can save the same time.</p>
