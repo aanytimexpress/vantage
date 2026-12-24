@@ -15,8 +15,8 @@ export async function GET(request: Request) {
   if (!(await finderAccess(me, s))) return NextResponse.json({ allowed: false })
   await ensureFinder()
   const [assets, works, sheet] = await Promise.all([
-    sql()`SELECT id::text, title, slug, thumb, sig, created_at FROM adobe_assets ORDER BY id DESC LIMIT ${LIMIT}`,
-    sql()`SELECT id::text, name, sig, mini, created_at FROM adobe_works WHERE user_id = ${me.id} ORDER BY id DESC LIMIT 800`,
+    sql()`SELECT id::text, title, slug, thumb, sig, created_at FROM adobe_assets ORDER BY adobe_assets.id DESC LIMIT ${LIMIT}`,
+    sql()`SELECT id::text, name, sig, mini, created_at FROM adobe_works WHERE user_id = ${me.id} ORDER BY adobe_works.id DESC LIMIT 800`,
     sheetIds(s.sheet, new URL(request.url).searchParams.get('fresh') === '1'),
   ])
   const [last] = await sql()`SELECT max(created_at) AS at FROM adobe_assets`
