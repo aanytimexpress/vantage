@@ -1,13 +1,10 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { sql } from '@/lib/db'
+import { listBackups, makeBackup, readBackup, storeBackup } from '@/lib/backup'
 import { currentUser } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
-
-// Short-lived rows that are never worth restoring: one-time sign-in codes and who is online right now.
-const SKIP = new Set(['login_codes', 'presence'])
 
 // The super admin (Download backup button) or the daily backup job, which sends the BACKUP_KEY
 // environment variable in the x-backup-key header. proxy.ts lets this path through so the job
@@ -20,30 +17,37 @@ async function allowed(request: Request) {
   return me?.role === 'super_admin'
 }
 
+const file = (body: BodyInit, day: string) => new NextResponse(body, {
+  headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="bappi-data-${day}.json"`, 'cache-control': 'no-store' },
+})
+
 // Every table in the database as JSON: accounts, tools and site settings, the Software Library,
 // team hours scans, metadata history, ReelFly orders and licenses, and usage counters.
+// ?list=1 names the stored cloud backups, ?file=<name> downloads one of them.
 export async function GET(request: Request) {
   if (!(await allowed(request))) return NextResponse.json({ error: 'Super admin only.' }, { status: 403 })
+  const p = new URL(request.url).searchParams
   try {
-    const db = sql()
-    const list = await db.query(`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`) as { table_name: string }[]
-    const tables: Record<string, { count: number; rows: unknown[] }> = {}
-    for (const { table_name: name } of list) {
-      if (SKIP.has(name)) continue
-      const rows = await db.query(`SELECT * FROM "${name.replace(/"/g, '""')}"`) as unknown[]
-      tables[name] = { count: rows.length, rows }
+    if (p.get('list')) return NextResponse.json({ backups: await listBackups() })
+    const name = p.get('file')
+    if (name) {
+      const stored = await readBackup(name)
+      return stored ? file(Buffer.from(stored), name.slice(3, 22)) : NextResponse.json({ error: 'No backup by that name.' }, { status: 404 })
     }
-    const now = new Date()
-    const day = now.toISOString().slice(0, 10)
-    return new NextResponse(JSON.stringify({ site: 'bappi.online', createdAt: now.toISOString(), skipped: [...SKIP], tables }, null, 1), {
-      headers: {
-        'content-type': 'application/json; charset=utf-8',
-        'content-disposition': `attachment; filename="bappi-data-${day}.json"`,
-        'cache-control': 'no-store',
-      },
-    })
+    const data = await makeBackup()
+    return file(JSON.stringify(data, null, 1), data.createdAt.slice(0, 10))
   } catch (error) {
     console.error('Backup failed', error)
     return NextResponse.json({ error: 'Backup failed. Try again in a minute.' }, { status: 500 })
+  }
+}
+
+// Takes a cloud backup right now.
+export async function POST(request: Request) {
+  if (!(await allowed(request))) return NextResponse.json({ error: 'Super admin only.' }, { status: 403 })
+  try { return NextResponse.json(await storeBackup()) }
+  catch (error) {
+    console.error('Cloud backup failed', error)
+    return NextResponse.json({ error: 'Cloud backup failed. Try again in a minute.' }, { status: 500 })
   }
 }
