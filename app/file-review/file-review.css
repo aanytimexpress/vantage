@@ -116,3 +116,24 @@
 .fr-notice { display: flex; align-items: center; gap: 8px; margin: 0 16px 12px; padding: 12px 14px; border-radius: 10px; background: rgba(99, 102, 241, .14); color: var(--head); font-size: 14px; font-weight: 600; }
 
 .fr-locked .btn { margin-left: auto; text-decoration: none; }
+
+/* What changed, the site's own fixes, the steps in Bangla, earlier checks */
+.fr-since { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 16px 14px; padding: 10px 14px; border-radius: 12px; background: var(--bg-3); color: var(--muted); font-size: 14px; }
+.fr-since strong { color: var(--head); } .fr-since .btn { margin-left: auto; }
+.fr-since ul { display: grid; gap: 5px; flex-basis: 100%; margin: 4px 0 2px; padding: 0; list-style: none; } .fr-since li { display: flex; align-items: center; gap: 7px; color: var(--text); } .fr-since li svg { flex: none; color: #57d38c; }
+.fr-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 0 16px 16px; padding: 16px 18px; border-radius: 14px; background: color-mix(in srgb, #22a35a 13%, var(--bg-2)); }
+.fr-fix > svg { flex: none; color: #57d38c; } .fr-fix > div:nth-child(2) { flex: 1 1 280px; min-width: 0; }
+.fr-fix strong { color: var(--head); font-size: 15.5px; } .fr-fix ul { margin: 4px 0 0; padding-left: 18px; color: var(--text); font-size: 14px; } .fr-fix p { margin: 6px 0 0; color: var(--muted); font-size: 13.5px; }
+.fr-fix-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fr-how-btn { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; padding: 5px 11px; border: 0; border-radius: 8px; background: color-mix(in srgb, #6d78ff 20%, transparent); color: var(--head); font: 600 13.5px/1.5 'Hind Siliguri', 'Noto Sans Bengali', 'Nirmala UI', system-ui, sans-serif; cursor: pointer; }
+.fr-how-btn svg, .fr-eo > svg { transition: transform .15s; } .fr-how-btn .fr-up, .fr-eo > .fr-up { transform: rotate(180deg); }
+.fr-steps { display: grid; gap: 6px; list-style: bengali; margin: 10px 0 2px; padding-left: 22px; color: var(--text); font: 400 14.5px/1.65 'Hind Siliguri', 'Noto Sans Bengali', 'Nirmala UI', system-ui, sans-serif; } .fr-steps:empty { display: none; }
+.fr-steps li { display: list-item; padding: 0; border-radius: 0; background: none; box-shadow: none; cursor: default; } .fr-steps li::marker { color: var(--muted); font-weight: 700; }
+.fr-earlier { margin-top: 36px; } .fr-earlier h2 { margin: 0 0 14px; color: var(--head); font: 800 22px/1.2 var(--font-display); }
+.fr-earlier > ul { display: grid; gap: 10px; margin: 0 0 14px; padding: 0; list-style: none; } .fr-earlier > ul > li { border-radius: 14px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+.fr-er { display: flex; align-items: center; } .fr-eo { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; padding: 10px 6px 10px 10px; border: 0; background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer; }
+.fr-eo img, .fr-noimg { flex: none; width: 74px; height: 51px; border-radius: 8px; background: var(--bg-3); object-fit: cover; } .fr-eo .fr-name { flex: 1 1 150px; }
+.fr-del { display: grid; flex: none; place-items: center; width: 40px; height: 40px; margin-right: 6px; border: 0; border-radius: 10px; background: none; color: var(--faint); cursor: pointer; } .fr-del:hover { background: var(--hover); color: var(--head); }
+.fr-elist { max-height: none; padding: 4px 12px 14px; } .fr-elist > li { cursor: default; }
+.fr-list .fr-steps li, .fr-list .fr-steps li:hover { background: none; }
+.fr-fix-go .tl-seg button { flex: none; padding: 0 14px; white-space: nowrap; }

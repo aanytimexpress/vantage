@@ -75,7 +75,7 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
     if (!img.ok) { add({ id: `${kind}-jpeg`, group: 'preview', level: 'fail', title: `${label} is not a real JPEG` }); continue }
     const sizeOk = kind === 'thumb' ? img.width === THUMB.width && img.height === THUMB.height
       : img.width === PREVIEW.width && img.height >= PREVIEW.minHeight && img.height <= PREVIEW.maxHeight
-    if (!sizeOk) add({ id: `${kind}-size`, group: 'preview', level: 'fail', title: `${label} is ${img.width} x ${img.height} px`, detail: kind === 'thumb' ? 'It must be 2048 x 1424 px.' : 'It must be 2048 px wide and 1536 to 6144 px high.', marks: whole })
+    if (!sizeOk) add({ id: `${kind}-size`, group: 'preview', level: 'fail', title: `${label} is ${img.width} x ${img.height} px`, detail: kind === 'thumb' ? 'It must be 2048 x 1424 px.' : `It must be 2048 px wide and 1536 to 6144 px high.${img.height * PREVIEW.width / img.width > PREVIEW.maxHeight ? ' It is too tall to be resized: show fewer pages.' : ''}`, marks: whole })
     if (img.components !== 3) add({ id: `${kind}-color`, group: 'preview', level: 'fail', title: `${label} is ${colorName(img.components)}`, detail: 'Thumbnail and preview must be RGB.', marks: whole })
     if (img.ppi == null) add({ id: `${kind}-ppi`, group: 'preview', level: 'warn', title: `${label} has no resolution saved`, detail: 'Save it with at least 72 ppi.', marks: whole })
     else if (img.ppi < spec.minPpi - 0.5) add({ id: `${kind}-ppi`, group: 'preview', level: 'fail', title: `${label} is ${round(img.ppi)} ppi`, detail: 'At least 72 ppi.', marks: whole })
@@ -166,14 +166,20 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
       seen.set(fu.name, e)
     }
     if (!seen.size && d.texts.length === 0) add({ id: 'no-fonts', group: 'fonts', level: 'info', title: 'No live text found in the file', detail: 'If the design has text, check it is not outlined (outlined text is refused).' })
+    // One problem per family, however many of its styles are used.
+    const families = new Map<string, { name: string; status: ReturnType<typeof classify>; marks: Mark[] }>()
     for (const [name, e] of seen) {
-      const status = classify(name, cfg.fonts, e.type)
+      const status = classify(name, cfg.fonts, e.type), k = `${displayFamily(name)}|${status}`
+      const x = families.get(k) ?? { name, status, marks: [] }
+      x.marks.push(...e.marks); families.set(k, x)
+    }
+    for (const { name, status, marks: every } of families.values()) {
       const fam = displayFamily(name)
-      const marks = e.marks.slice(0, 40)
-      if (status === 'system') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `System font: ${fam}`, detail: 'Only Arial is allowed among system fonts. Use an Adobe Font.', marks })
-      else if (status === 'variable') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `Variable font: ${fam}`, detail: 'Variable fonts are not allowed, even from Adobe Fonts. Use a static style of the family.', marks })
-      else if (status === 'not-adobe') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `Not an Adobe Font: ${fam}`, detail: 'Not found on fonts.adobe.com. Use an Adobe Font.', marks, approve: { kind: 'font', value: name } })
-      else if (status === 'unknown') add({ id: `font-${name}`, group: 'fonts', level: 'fail', title: `Not confirmed as an Adobe Font: ${fam}`, detail: 'It could not be found on fonts.adobe.com, so it counts as not allowed. If it is an Adobe Font, approve it.', marks, approve: { kind: 'font', value: name } })
+      const marks = every.slice(0, 40)
+      if (status === 'system') add({ id: `font-${status}-${fam}`, group: 'fonts', level: 'fail', title: `System font: ${fam}`, detail: 'Only Arial is allowed among system fonts. Use an Adobe Font.', marks })
+      else if (status === 'variable') add({ id: `font-${status}-${fam}`, group: 'fonts', level: 'fail', title: `Variable font: ${fam}`, detail: 'Variable fonts are not allowed, even from Adobe Fonts. Use a static style of the family.', marks })
+      else if (status === 'not-adobe') add({ id: `font-${status}-${fam}`, group: 'fonts', level: 'fail', title: `Not an Adobe Font: ${fam}`, detail: 'Not found on fonts.adobe.com. Use an Adobe Font.', marks, approve: { kind: 'font', value: name } })
+      else if (status === 'unknown') add({ id: `font-${status}-${fam}`, group: 'fonts', level: 'fail', title: `Not confirmed as an Adobe Font: ${fam}`, detail: 'It could not be found on fonts.adobe.com, so it counts as not allowed. If it is an Adobe Font, approve it.', marks, approve: { kind: 'font', value: name } })
     }
 
     if (d.noPdfContent) add({ id: 'no-pdf-content', group: 'technical', level: 'fail', title: 'Saved without "Create PDF Compatible File"', detail: 'The file only shows Illustrator’s white placeholder page, so the design can’t be previewed or checked (and other apps can’t open it). In Illustrator: File > Save As, Illustrator Template, turn on "Create PDF Compatible File", save, and check it again.' })
@@ -238,7 +244,9 @@ export function evaluate(f: TemplateFacts, opts: Options, cfg: EvalConfig): Issu
   // ---------- Similar ----------
   const hash = f.thumb?.hash ?? f.preview?.hash
   if (hash) {
-    const close = cfg.others.filter(o => o.key !== f.key && hamming(o.hash, hash) <= 6)
+    // The same template as a folder and later as its ZIP is one template, not a look-alike.
+    const same = (k: string) => k.replace(/\.zip$/i, '').toLowerCase()
+    const close = cfg.others.filter(o => same(o.key) !== same(f.key) && hamming(o.hash, hash) <= 6)
     if (close.length) add({ id: 'similar', group: 'similar', level: 'warn', title: `Looks almost the same as ${close.length === 1 ? 'another template' : `${close.length} other templates`}`, detail: list(close.map(c => c.key)) })
   }
 
