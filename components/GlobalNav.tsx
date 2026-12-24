@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Contrast, Clock3, FileCode2, FileSearch, Images, Layers, LayoutGrid, Menu, Puzzle, Tags, X } from 'lucide-react'
+import { Contrast, Clock3, FileCode2, FileSearch, Layers, LayoutGrid, Menu, Puzzle, Tags, X } from 'lucide-react'
 import AccountButton from './AccountButton'
 import NotificationBell from './Notifications'
 import ToolIcon from './ToolIcon'
@@ -43,7 +43,7 @@ export default function GlobalNav() {
     <div className="gnav-in">
       <button className="gnav-burger" onClick={() => setDrawer(d => !d)} aria-label={drawer ? 'Close menu' : 'Open menu'} aria-expanded={drawer}>{drawer ? <X size={20} /> : <Menu size={20} />}</button>
       <Link href="/" className="gnav-brand"><img src="/logo.png" alt="" width={34} height={34} /><span><strong>BAPPI</strong></span></Link>
-      {/* Black & White (the image converter; every other tool is on the All tools page, linked in the footer), Metadata (the Adobe Stock generator), Batch (Template CSV, approved accounts only), Scripts and Extensions (two lists of the same library), Team hours (signed-in members only) and Portfolio. */}
+      {/* Black & White (the image converter; every other tool is on the All tools page, linked in the footer), Metadata (the Adobe Stock generator), Batch (Template CSV, approved accounts only), Scripts and Extensions (two lists of the same library), and Team hours (signed-in members only). */}
       <nav className="gnav-links" aria-label="Main">
         <Link href={BW} className={`gnav-all${path?.startsWith(BW) ? ' on' : ''}`}>Black &amp; White</Link>
         <Link href={META} className={`gnav-all${path?.startsWith(META) ? ' on' : ''}`}>Metadata</Link>
@@ -54,7 +54,6 @@ export default function GlobalNav() {
         <a href={SCRIPTS} className={`gnav-all${scriptsOn ? ' on' : ''}`}>Scripts</a>
         <a href={EXTENSIONS} className={`gnav-all${extensionsOn ? ' on' : ''}`}>Extensions</a>
         {data?.signedIn && <Link href="/work-hours" className={`gnav-all${path?.startsWith('/work-hours') ? ' on' : ''}`}>Team hours</Link>}
-        <Link href="/portfolio" className={`gnav-all${path?.startsWith('/portfolio') ? ' on' : ''}`}>Portfolio</Link>
       </nav>
       <div className="gnav-right"><NotificationBell /><AccountButton /></div>
     </div>
@@ -67,7 +66,6 @@ export default function GlobalNav() {
       <a href={SCRIPTS} className="gnav-all"><FileCode2 size={15} aria-hidden="true" /> Scripts</a>
       <a href={EXTENSIONS} className="gnav-all"><Puzzle size={15} aria-hidden="true" /> Extensions</a>
       {data?.signedIn && <Link href="/work-hours" className="gnav-all"><Clock3 size={15} aria-hidden="true" /> Team hours</Link>}
-      <Link href="/portfolio" className="gnav-all"><Images size={15} aria-hidden="true" /> Portfolio</Link>
       {groups.map(({ category, tools }) => <section key={category.id}><h3>{category.name}</h3>{tools.map(item)}</section>)}
     </div>}
   </header>

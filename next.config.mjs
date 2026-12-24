@@ -25,6 +25,8 @@ const nextConfig = {
   async redirects() {
     return [
       { source: '/tools/adobe-stock-template-csv/:path*', destination: '/batch', permanent: false },
+      // Portfolio is switched off for now. To bring it back: delete this line and restore the links (menu, footer, about, sitemap).
+      { source: '/portfolio', destination: '/', permanent: false },
       // Color Tools was removed.
       { source: '/tools/color-tools', destination: '/tools', permanent: false },
       // The metadata generator has a short address now; links to the long one keep working.
