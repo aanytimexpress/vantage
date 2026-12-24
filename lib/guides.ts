@@ -244,7 +244,7 @@ The Image Resizer on this site resizes many images in one go, by fitting them in
     title: 'How to build a colour palette for a design project',
     description: 'A step-by-step way to choose brand and layout colours, with HEX, RGB and HSL explained and a quick check for readable contrast.',
     date: '2026-12-14',
-    tools: ['color-tools'],
+    tools: [],
     body: `A good colour palette makes a design feel calm and intentional. A random one makes even a strong layout look messy. You do not need a lot of colours. You need a few that work well together and a clear role for each one.
 
 ## Start with one main colour
@@ -275,9 +275,7 @@ Text must stand out clearly from its background. The Web Content Accessibility G
 
 ## Test the palette on real layouts
 
-Before you settle on a palette, apply it to a real screen or page with real text. Colours that look good as swatches can feel very different in a full layout.
-
-The Color Tools on this site help you pick colours, convert between HEX, RGB and HSL and build palettes, all in your browser.`,
+Before you settle on a palette, apply it to a real screen or page with real text. Colours that look good as swatches can feel very different in a full layout.`,
   },
   {
     slug: 'type-scale-and-font-pairing',

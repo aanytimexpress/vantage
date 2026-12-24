@@ -14,7 +14,7 @@ export default async function Page() {
       <p>BAPPI is a set of free tools and guides for designers and stock contributors, plus a simple way for our team to track work hours from Discord. Most tools run right in your browser, so your files stay on your computer.</p>
       <h2>What you will find here</h2>
       <ul>
-        <li><Link href="/tools">Image and design tools</Link>: compress, resize and convert images, make them black and white, build colour palettes and type scales, and open ZIP files.</li>
+        <li><Link href="/tools">Image and design tools</Link>: compress, resize and convert images, make them black and white, build type scales, and open ZIP files.</li>
         <li>The <Link href="/metadata">Adobe Stock Metadata Generator</Link>, which writes titles and keywords for design templates in batches.</li>
         <li><Link href="/guides">Guides</Link> on stock metadata, template submissions, image formats, compression, colour and typography.</li>
         <li>A <Link href="/portfolio">portfolio</Link> of stock images and our own <a href="/software-library?cat=scripts">scripts</a> and <a href="/software-library?cat=extensions">extensions</a>.</li>

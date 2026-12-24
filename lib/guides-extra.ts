@@ -7,7 +7,7 @@ export const EXTRA_GUIDES: Guide[] = [
     title: 'RGB or CMYK: which colour mode to use for screen and print',
     description: 'What RGB and CMYK really are, when to use each one, and how to avoid dull or shifted colours when a design goes to print.',
     date: '2026-12-14',
-    tools: ['color-tools'],
+    tools: [],
     body: `Every design ends up either on a screen or on paper, and the two show colour in completely different ways. Choosing the right colour mode at the start of a project saves a lot of disappointment later, when bright colours on the monitor come back from the printer looking flat.
 
 ## How screens make colour
@@ -44,7 +44,7 @@ For large black areas in print, many designers use a rich black, which adds some
 - CMYK values are percentages of each ink, for example 80, 40, 0, 0.
 - Spot colours, such as Pantone inks, are special premixed inks used when a brand colour must match exactly.
 
-The Color Tools on this site convert between HEX, RGB, HSL and other screen formats and help you build palettes. For print work, treat the screen values as a starting point and check the final colours in CMYK before sending files to the printer.`,
+For print work, treat the screen values as a starting point and check the final colours in CMYK before sending files to the printer.`,
   },
   {
     slug: 'bleed-trim-and-safe-area',
@@ -195,7 +195,7 @@ The Image Format Converter on this site switches raster images between JPG, PNG 
     title: 'Colour contrast and readable text: simple rules that work',
     description: 'How to choose text and background colours that everyone can read, using the WCAG contrast ratios and a few practical checks.',
     date: '2026-12-14',
-    tools: ['color-tools', 'typography-tools'],
+    tools: ['typography-tools'],
     body: `A design can look beautiful and still be hard to read. Light grey text on white, or red text on green, is a struggle for many people, especially on a phone in sunlight or for readers with low vision or colour blindness. Good contrast is one of the easiest ways to make any design better.
 
 ## What contrast ratio means
@@ -232,7 +232,7 @@ Contrast works together with size. Thin fonts at small sizes look lighter than t
 - Check secondary text, captions, buttons and placeholder text, which are usually the weak spots.
 - Look at the design on a phone, at lower brightness, and in greyscale.
 
-The Color Tools on this site help you pick and convert colours and build palettes, and the Typography Tools help you choose a clear type scale. Use them together to make designs that are both attractive and easy to read.`,
+The Typography Tools on this site help you choose a clear type scale, so headings and body text stay easy to read.`,
   },
   {
     slug: 'layout-grids-and-alignment',

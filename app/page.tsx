@@ -15,7 +15,7 @@ export default async function Page() {
   return <HomeClient initialTools={tools} initialSite={initialSite} initialStats={stats} news={news} guideCount={GUIDES.length}>
     <section className="home-about lp2-about">
       <h2>Free tools for designers and stock contributors</h2>
-      <p>BAPPI is a growing collection of free tools for everyday design work. Compress, resize and convert images, turn photos black and white, build colour palettes and type scales, and open ZIP files, all without installing anything. The image and file tools run inside your browser, so your files are never uploaded to a server.</p>
+      <p>BAPPI is a growing collection of free tools for everyday design work. Compress, resize and convert images, turn photos black and white, build type scales, and open ZIP files, all without installing anything. The image and file tools run inside your browser, so your files are never uploaded to a server.</p>
       <h3>Made for Adobe Stock contributors</h3>
       <p>The <Link href="/metadata">Adobe Stock Metadata Generator</Link> writes titles and ordered keywords for design templates in batches, and in Chrome or Edge it can save the metadata straight into your files. It comes from years of preparing templates for stock sites, where good metadata decides whether buyers ever find a file.</p>
       <h3>Learn as you go</h3>

@@ -124,29 +124,6 @@ export const TOOL_GUIDES: Record<string, ToolGuideText> = {
       { q: 'How large can the images be?', a: 'Each image can be up to 30 MB, and up to 300 images can be converted in one batch.' },
     ],
   },
-  'color-tools': {
-    about: [
-      'Color Tools is a small set of helpers for everyday colour work. Convert a colour between HEX, RGB and HSL, build lighter and darker shades, explore colour harmonies and check whether text is readable on a background.',
-      'Click any swatch to copy its value, so you can paste it straight into your design program or stylesheet.',
-    ],
-    steps: [
-      'Enter a colour, or pick one from your screen in browsers that support it.',
-      'Read its HEX, RGB and HSL values and copy the one you need.',
-      'Use the shades and tints to build a scale for backgrounds, borders and text.',
-      'Try the colour harmonies for matching accent colours.',
-      'Use the contrast checker to test text and background pairs.',
-    ],
-    tips: [
-      'Aim for a contrast ratio of at least 4.5 to 1 for normal text and 3 to 1 for large text.',
-      'A palette with one main colour, a few neutrals and one accent is easier to use than many bright colours.',
-      'Adjust lightness in HSL to make consistent lighter and darker versions of a colour.',
-    ],
-    faq: [
-      { q: 'What is the difference between HEX, RGB and HSL?', a: 'They describe the same colour in different ways. HEX is a short code used on the web, RGB gives the red, green and blue amounts, and HSL gives hue, saturation and lightness, which is easiest for making shades.' },
-      { q: 'What does the contrast ratio mean?', a: 'It compares how light the text and background are. Higher numbers are easier to read. Accessibility guidelines recommend at least 4.5 to 1 for body text.' },
-      { q: 'Do I need an account?', a: 'No. Color Tools are free to use without signing in.' },
-    ],
-  },
   'typography-tools': {
     about: [
       'Typography Tools help you build a harmonious type scale and choose fonts that work together. Pick a base size and a ratio, and the tool calculates sizes for headings, body text, small text and captions.',
