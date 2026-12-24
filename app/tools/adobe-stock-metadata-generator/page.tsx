@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, HardDriveDownload, GripVertical, History, Loader2, LogIn, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from 'lucide-react'
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, HardDriveDownload, GripVertical, History, Loader2, LogIn, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from 'lucide-react'
 import { track } from '@/lib/track'
 import { addKeywords, AI_TAGS, categoryName, cleanKeywords, findBrand, MAX_KEYWORDS, tidyKeywords, uniqueKeywords } from '@/lib/adobe-metadata'
 import { readJpegMeta } from '@/lib/template-csv/jpeg-meta'
@@ -284,7 +284,7 @@ const download = (name: string, text: string, type: string) => {
 // makeImages: build Adobe's Thumbnail.jpg / Preview1.jpg at the right size when missing or wrong.
 // adobeZips: also put one upload-ready ZIP per template (template + Thumbnail.jpg + Preview1.jpg) in the download.
 type Opts = { hint: string; aiMade: boolean; aiLast: boolean; reuse: boolean; avoid: string; makeImages: boolean; adobeZips: boolean }
-const DEFAULT_OPTS: Opts = { hint: '', aiMade: false, aiLast: true, reuse: true, avoid: '', makeImages: true, adobeZips: true }
+const DEFAULT_OPTS: Opts = { hint: '', aiMade: true, aiLast: true, reuse: true, avoid: '', makeImages: true, adobeZips: true }
 type Cached = { title: string; keywords: string[]; category?: number; templateType: string; comment?: string; at: number }
 const OPTS_KEY = 'bappi-asm-opts', PRESETS_KEY = 'bappi-asm-presets', CACHE_KEY = 'bappi-asm-cache'
 const load = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as T : fallback } catch { return fallback } }
@@ -369,7 +369,7 @@ export default function AdobeMetadataGenerator() {
   const [signedOut, setSignedOut] = useState(false)
   const [items, setItems] = useState<Item[]>([])
   const [hint, setHint] = useState('')
-  const [aiMade, setAiMade] = useState(false)
+  const [aiMade, setAiMade] = useState(DEFAULT_OPTS.aiMade)
   const [aiLast, setAiLast] = useState(DEFAULT_OPTS.aiLast)
   const [reuse, setReuse] = useState(DEFAULT_OPTS.reuse)
   const [avoid, setAvoid] = useState('')
@@ -384,6 +384,7 @@ export default function AdobeMetadataGenerator() {
   const [running, setRunning] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [tab, setTab] = useState<'work' | 'history'>('work')
+  const [showSettings, setShowSettings] = useState(false) // the settings panel under the empty drop box
   const [history, setHistory] = useState<Saved[] | null>(null)
   const [toast, setToast] = useState('')
   const [filter, setFilter] = useState<'all' | 'attention' | 'ready' | 'waiting'>('all')
@@ -399,13 +400,15 @@ export default function AdobeMetadataGenerator() {
   // Options and presets come back from this browser.
   const loaded = useRef(false)
   useEffect(() => {
-    const o = { ...DEFAULT_OPTS, ...load<Partial<Opts>>(OPTS_KEY, {}) }
+    const saved = load<Partial<Opts> & { v?: number }>(OPTS_KEY, {})
+    const o = { ...DEFAULT_OPTS, ...saved }
+    if (saved.v !== 2) o.aiMade = true // "Made with AI" became the default on 24 Dec 2026; choices saved before that are switched on once
     setHint(o.hint); setAiMade(o.aiMade); setAiLast(o.aiLast); setReuse(o.reuse); setAvoid(o.avoid); setMakeImages(o.makeImages); setAdobeZips(o.adobeZips)
     setPresets(load(PRESETS_KEY, {}))
     loaded.current = true
   }, [])
   const opts: Opts = { hint, aiMade, aiLast, reuse, avoid, makeImages, adobeZips }
-  useEffect(() => { if (loaded.current) save(OPTS_KEY, opts) }, [hint, aiMade, aiLast, reuse, avoid, makeImages, adobeZips]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (loaded.current) save(OPTS_KEY, { ...opts, v: 2 }) }, [hint, aiMade, aiLast, reuse, avoid, makeImages, adobeZips]) // eslint-disable-line react-hooks/exhaustive-deps
   const applyPreset = (name: string) => { const o = presets[name]; if (!o) return; setHint(o.hint); setAiMade(o.aiMade); setAiLast(o.aiLast); setReuse(o.reuse); setAvoid(o.avoid); say(`${name} ✓`) }
   const savePreset = () => { const name = presetName.trim(); if (!name) return; const next = { ...presets, [name]: opts }; setPresets(next); save(PRESETS_KEY, next); setPresetName(''); say(`${name} ✓`) }
   const deletePreset = (name: string) => { const next = { ...presets }; delete next[name]; setPresets(next); save(PRESETS_KEY, next) }
@@ -933,31 +936,53 @@ export default function AdobeMetadataGenerator() {
   </>
   const dropZone = (big: boolean) => <div className={`md2-drop${big ? ' big' : ''}${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); onDrop(e.dataTransfer) }}>
     <span className="md2-drop-icon"><UploadCloud size={big ? 26 : 20} aria-hidden="true" /></span>
-    <strong>{big ? 'Drop your template folders here' : 'Drop folders'}</strong>
-    <em title={`Any layout works: one folder per template, folders inside folders, or many templates with their previews in one folder. Up to ${config?.maxBatch ?? 200} items.`}>Any layout works · folders inside folders too</em>
+    <strong title={`Any layout works: one folder per template, folders inside folders, or many templates with their previews in one folder. Up to ${config?.maxBatch ?? 200} items.`}>{big ? 'Drop your folders' : 'Drop folders'}</strong>
     <span className="md2-drop-btns">
-      <button type="button" className="md2-btn" onClick={() => void chooseFolder()}><FolderOpen size={14} /> Choose folder</button>
+      <button type="button" className={big ? 'btn primary' : 'md2-btn'} onClick={() => void chooseFolder()}><FolderOpen size={big ? 17 : 14} /> Choose folder</button>
     </span>
-    <small className="md2-drop-note">{inPlaceOk ? 'Folders only. Drop the one folder that holds all your templates: Chrome asks Allow just once, and Generate saves straight into your files.' : 'Folders only. Use Chrome or Edge on a computer to save straight into your files.'}</small>
+    {!inPlaceOk && <small className="md2-drop-note">Use Chrome or Edge on a computer to save straight into your files.</small>}
   </div>
   const sw = (on: boolean, set: (v: boolean) => void, label: string, hint?: string, sub = false) =>
     <label className={`md2-switch${sub ? ' sub' : ''}`}><input type="checkbox" checked={on} onChange={e => set(e.target.checked)} /><i aria-hidden="true" /><span>{label}{hint && <small>{hint}</small>}</span></label>
 
+  // Nothing added yet: one big drop box, with everything else behind the Settings button.
+  const start = tab === 'work' && !items.length
+  const fields = <>
+    <label className="md2-field"><span>Note for the AI <small>optional</small></span><input type="text" value={hint} onChange={e => setHint(e.target.value)} maxLength={300} placeholder="e.g. real estate agency" title={t('noteHint')} /></label>
+    <label className="md2-field"><span>Never use these words</span><input type="text" value={avoid} onChange={e => setAvoid(e.target.value)} maxLength={600} placeholder="free, cheap, vintage" title={t('avoidHint')} /></label>
+  </>
+  const switches = (hints: boolean) => <>
+    {sw(aiMade, setAiMade, hints ? 'Made with generative AI' : 'Made with AI', hints ? 'Adds the tags Adobe requires' : undefined)}
+    {hints && aiMade && sw(aiLast, setAiLast, 'Put AI tags last', undefined, true)}
+    {sw(makeImages, setMakeImages, hints ? 'Make Thumbnail & Preview' : 'Make thumbnails', hints ? 'Adobe sizes, from your preview image' : undefined)}
+  </>
+  const presetBox = <div className="md2-presets">
+    <span>Presets</span>
+    <div className="md-presets">{presetNames.length ? presetNames.map(n => <span key={n} className="md-preset"><button onClick={() => applyPreset(n)}>{n}</button><button className="md-chip-x" onClick={() => deletePreset(n)} aria-label={`Delete ${n}`}><X size={12} /></button></span>) : <em>None yet</em>}</div>
+    <div className="md2-inline"><input value={presetName} onChange={e => setPresetName(e.target.value.slice(0, 40))} onKeyDown={e => { if (e.key === 'Enter') savePreset() }} placeholder="Name these settings" aria-label="Preset name" /><button className="md2-btn" onClick={savePreset} disabled={!presetName.trim()}><Save size={13} /> Save</button></div>
+  </div>
+  const rules = <>
+    <ul className="md2-rules">
+      <li><b>Template</b><span>.ait, .psdt or .indt · max {ADOBE.maxFileMb} MB</span></li>
+      <li><b>{ADOBE.thumbnail.name}</b><span>{ADOBE.thumbnail.w} x {ADOBE.thumbnail.h} px</span></li>
+      <li><b>{ADOBE.preview.name}</b><span>{ADOBE.preview.w} px wide · {ADOBE.preview.minH}–{ADOBE.preview.maxH} px tall</span></li>
+      <li><b>Title</b><span>under {ADOBE.titleIdeal} characters, no brands</span></li>
+      <li><b>Keywords</b><span>up to {MAX_KW}, one word each</span></li>
+    </ul>
+    <p>JPGs get Tags, a 5-star rating and Comments (size and pages). The template file is renamed to its title.</p>
+  </>
+
   return <main className="home">
     <div className="home-wrap tool-page md md2">
-      <header className="md2-head">
-        <div>
-          <p className="crumb">Stock Contributor Tools</p>
-          <h1><Tags size={24} aria-hidden="true" /> Adobe Stock Metadata</h1>
-          <p>Titles, keywords and Adobe Stock checks for your design templates, written straight into your files.</p>
-        </div>
-        <div className="md2-tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'work'} className={tab === 'work' ? 'on' : ''} onClick={() => setTab('work')}><Sparkles size={14} /> Workspace</button>
-          <button role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'on' : ''} onClick={loadHistory}><History size={14} /> My history</button>
-        </div>
+      <header className={`md2-head${start ? ' start' : ''}`}>
+        <h1>Adobe Stock Metadata</h1>
+        {!start && <div className="md2-tabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'work'} className={tab === 'work' ? 'on' : ''} onClick={() => setTab('work')}><Sparkles size={14} /> Workspace</button>
+            <button role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'on' : ''} onClick={loadHistory}><History size={14} /> My history</button>
+          </div>}
       </header>
 
-      {signedOut && <div className="alert md-alert" role="status"><LogIn size={17} aria-hidden="true" /><div><strong>Sign in to generate with AI</strong><p>You can add templates and look around now. Generating titles and keywords needs a free account, so everyone gets a fair daily limit.</p></div><Link className="btn primary sm" href={`/login?next=${encodeURIComponent('/tools/adobe-stock-metadata-generator')}`}><LogIn size={14} /> Sign in</Link></div>}
+      {signedOut && <div className="alert md-alert" role="status"><LogIn size={17} aria-hidden="true" /><div><strong>Sign in to generate with AI</strong></div><Link className="btn primary sm" href={`/login?next=${encodeURIComponent('/tools/adobe-stock-metadata-generator')}`}><LogIn size={14} /> Sign in</Link></div>}
       {config && !config.configured && <div className="alert md-alert" role="alert"><AlertTriangle size={17} aria-hidden="true" /><div><strong>AI isn’t set up yet</strong><p>{config.isAdmin ? 'Add an API key for Claude, OpenAI or Gemini to start generating.' : 'Ask the admin to connect an AI provider. You can add templates now and write metadata by hand.'}</p></div>{config.isAdmin && <Link className="btn primary sm" href="/admin/ai"><Settings2 size={14} /> AI settings</Link>}</div>}
 
       {tab === 'history' ? <section className="md2-card md2-history">
@@ -979,49 +1004,39 @@ export default function AdobeMetadataGenerator() {
               <div className="adm-actions"><button className="tl-copy" onClick={() => copy(h.title, 'Title')}><Copy size={13} /> Title</button><button className="tl-copy" onClick={() => copy(h.keywords.join(', '), 'Keywords')}><Copy size={13} /> Keywords</button><button className="tl-copy" onClick={() => setEditing({ id: h.id, title: h.title, keywords: h.keywords.join(', '), category: h.category })}><Pencil size={13} /> {t('edit')}</button><button className="tl-copy" onClick={() => deleteSaved(h.id)}><Trash2 size={13} /> {t('del')}</button></div>
             </>}
           </article>)}</div>}
-      </section> : <div className={`md2-grid${items.length ? '' : ' empty'}`}>
+      </section> : start ? <section className="md3-box">
+        {pickers}
+        {dropZone(true)}
+        <div className="md3-foot">
+          <button type="button" className={`md2-btn${showSettings ? ' on' : ''}`} aria-expanded={showSettings} onClick={() => setShowSettings(v => !v)}><SlidersHorizontal size={15} /> Settings</button>
+          <button type="button" className="md2-btn" onClick={loadHistory}><History size={15} /> History</button>
+          <div className="md3-switches">{switches(false)}</div>
+        </div>
+        {showSettings && <div className="md3-settings">
+          <div>{fields}{aiMade && sw(aiLast, setAiLast, 'Put AI tags last')}</div>
+          <div>{presetBox}</div>
+          <div>{rules}</div>
+        </div>}
+      </section> : <div className="md2-grid">
         {pickers}
         <aside className="md2-side">
-          {items.length > 0 && <section className="md2-card">{dropZone(false)}</section>}
+          <section className="md2-card">{dropZone(false)}</section>
 
           <section className="md2-card">
             <h2><SlidersHorizontal size={15} aria-hidden="true" /> Settings</h2>
-            <label className="md2-field"><span>Note for the AI <small>optional</small></span><input type="text" value={hint} onChange={e => setHint(e.target.value)} maxLength={300} placeholder="e.g. real estate agency" title={t('noteHint')} /></label>
-            <label className="md2-field"><span>Never use these words</span><input type="text" value={avoid} onChange={e => setAvoid(e.target.value)} maxLength={600} placeholder="free, cheap, vintage" title={t('avoidHint')} /></label>
-            <div className="md2-switches">
-              {sw(aiMade, setAiMade, 'Made with generative AI', 'Adds the tags Adobe requires')}
-              {aiMade && sw(aiLast, setAiLast, 'Put AI tags last', undefined, true)}
-              {sw(makeImages, setMakeImages, 'Make Thumbnail & Preview', 'Adobe sizes, from your preview image')}
-            </div>
-            <div className="md2-presets">
-              <span>Presets</span>
-              <div className="md-presets">{presetNames.length ? presetNames.map(n => <span key={n} className="md-preset"><button onClick={() => applyPreset(n)}>{n}</button><button className="md-chip-x" onClick={() => deletePreset(n)} aria-label={`Delete ${n}`}><X size={12} /></button></span>) : <em>None yet</em>}</div>
-              <div className="md2-inline"><input value={presetName} onChange={e => setPresetName(e.target.value.slice(0, 40))} onKeyDown={e => { if (e.key === 'Enter') savePreset() }} placeholder="Name these settings" aria-label="Preset name" /><button className="md2-btn" onClick={savePreset} disabled={!presetName.trim()}><Save size={13} /> Save</button></div>
-            </div>
+            {fields}
+            <div className="md2-switches">{switches(true)}</div>
+            {presetBox}
           </section>
 
           <section className="md2-card md2-rulecard">
             <h2><ShieldCheck size={15} aria-hidden="true" /> Adobe Stock package</h2>
-            <ul className="md2-rules">
-              <li><b>Template</b><span>.ait, .psdt or .indt · max {ADOBE.maxFileMb} MB</span></li>
-              <li><b>{ADOBE.thumbnail.name}</b><span>{ADOBE.thumbnail.w} x {ADOBE.thumbnail.h} px</span></li>
-              <li><b>{ADOBE.preview.name}</b><span>{ADOBE.preview.w} px wide · {ADOBE.preview.minH}–{ADOBE.preview.maxH} px tall</span></li>
-              <li><b>Title</b><span>under {ADOBE.titleIdeal} characters, no brands</span></li>
-              <li><b>Keywords</b><span>up to {MAX_KW}, one word each</span></li>
-            </ul>
-            <p>JPGs get Tags, a 5-star rating and Comments (size and pages). The template file is renamed to its title.</p>
+            {rules}
           </section>
         </aside>
 
         <section className="md2-main">
-          {!items.length ? <div className="md2-start">
-            {dropZone(true)}
-            <ol className="md2-steps">
-              <li><b>1</b><span><strong>Add</strong>Folders with your template files and preview images</span></li>
-              <li><b>2</b><span><strong>Generate</strong>AI writes the title and up to {MAX_KW} keywords; size and pages are read from the file</span></li>
-              <li><b>3</b><span><strong>{inPlaceOk ? 'Saved' : 'Download'}</strong>{inPlaceOk ? 'Written straight into your files as each one is ready, no download' : 'One ZIP with all your files, metadata written in'}</span></li>
-            </ol>
-          </div> : <>
+          <>
             <div className="md2-bar">
               <div className="md2-progress">
                 <p>{running ? <><Loader2 className="spin" size={14} /> Generating {c.done + c.failed} of {c.total}</> : step === 3 ? <><CheckCircle2 size={14} className="ok" /> {inPlace.length ? (unsavedCount ? `All ${c.done} ready · ${unsavedCount} not saved into the folder yet` : `All ${c.done} saved in your folder`) : `All ${c.done} ready to download`}</> : <>{c.total} template{c.total === 1 ? '' : 's'} · {c.done} ready{c.failed ? ` · ${c.failed} failed` : ''}</>}
@@ -1135,7 +1150,7 @@ export default function AdobeMetadataGenerator() {
                 </article>
               })}
             </div>
-          </>}
+          </>
         </section>
       </div>}
       {toast && <div className="md-toast" role="status"><Check size={15} /> {toast}</div>}

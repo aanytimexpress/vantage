@@ -2,7 +2,7 @@ import ToolVideoIntro from './ToolVideoIntro'
 
 // Bangla walkthrough video for a tool: public/videos/tools/<id>.mp4 with a <id>.jpg poster.
 // Nothing downloads until someone presses play.
-export const TOOL_VIDEOS = new Set(['image-resizer', 'image-compressor', 'image-format-converter', 'black-and-white-converter', 'color-tools', 'typography-tools', 'zip-extractor', 'adobe-stock-metadata-generator', 'batch'])
+export const TOOL_VIDEOS = new Set(['image-resizer', 'image-compressor', 'image-format-converter', 'black-and-white-converter', 'color-tools', 'typography-tools', 'zip-extractor', 'batch'])
 
 export default function ToolVideo({ id }: { id: string }) {
   if (!TOOL_VIDEOS.has(id)) return null
