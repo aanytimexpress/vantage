@@ -337,3 +337,30 @@ a.lp2-news-item:hover .lp2-news-go { opacity: 1; transform: translateX(2px); }
   .lp2-glow { animation: none; }
   .lp2-search, .lp2 .lp-tile, .lp2-news-item, .lp2-guides li { transition: none; }
 }
+
+/* ---- Home (24 Dec 2026): demo videos, then every tool in one even grid ---- */
+.hv-title { margin: 0 0 22px; color: var(--head); font: 800 clamp(24px, 2.2vw, 30px)/1.15 var(--font-display); letter-spacing: -.015em; }
+.lp-team .hv-title { color: var(--head); font-size: clamp(24px, 2.2vw, 30px); letter-spacing: -.015em; text-transform: none; }
+.hv-grid { display: grid; grid-template-columns: minmax(0, 859fr) minmax(0, 365fr); gap: 16px; align-items: start; }
+.hv-side { display: grid; gap: 16px; }
+.hv-card, .ht-grid > a { border: 1px solid var(--line); border-radius: 20px; background: var(--bg-2); }
+.hv-card { padding: 10px; }
+.hv-frame { position: relative; overflow: hidden; border-radius: 13px; }
+.hv-frame video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.hv-frame button { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.hv-frame button span { display: grid; place-items: center; width: 64px; height: 64px; padding-left: 3px; border-radius: 50%; background: #fff; color: #1b1e4a; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); transition: transform .15s; }
+.hv-frame button:hover span { transform: scale(1.08); }
+.hv-frame button:focus-visible { outline: 3px solid #8b93ff; outline-offset: -3px; border-radius: 13px; }
+.hv-card p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 14px; margin: 0; padding: 14px 10px 8px; color: var(--muted); font-size: 15px; }
+.hv-card p a { color: var(--head); font-size: 17px; font-weight: 650; text-decoration: none; }
+.hv-card p a:hover { text-decoration: underline; }
+.ht-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.ht-grid > a { display: grid; gap: 14px; align-content: start; padding: 22px; color: var(--muted); font-size: 15px; line-height: 1.45; text-decoration: none; transition: border-color .15s, transform .15s; }
+.ht-grid > a:hover { border-color: rgba(139, 147, 255, .55); transform: translateY(-2px); }
+.ht-grid strong { display: block; margin-bottom: 3px; color: var(--head); font-size: 17.5px; }
+.ht-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--c); }
+:root[data-theme="light"] .ht-ic { background: color-mix(in srgb, var(--c) 26%, #fff); color: color-mix(in srgb, var(--c) 50%, #14163a); }
+@media (max-width: 1000px) { .ht-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .hv-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .ht-grid { gap: 10px; } .ht-grid > a { padding: 16px; font-size: 14px; } .ht-grid strong { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .hv-frame button span, .ht-grid > a { transition: none; } }

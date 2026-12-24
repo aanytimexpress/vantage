@@ -1,28 +1,53 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
-import { ArrowRight, Bell, BookOpen, Command, LayoutGrid, Search, Sparkles, Wand2, X, Zap } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, BadgeCheck, BookOpen, Command, Contrast, FileCode2, PictureInPicture2, Play, RefreshCcw, Search, Sparkles, Table2, Tags, Wand2, X, Zap } from 'lucide-react'
 import ToolIcon from '@/components/ToolIcon'
 import { useTools, type ToolsData } from '@/components/useTools'
 import VisitCounter from '@/components/VisitCounter'
 import NewYearGreeting, { NewYearPill } from '@/components/NewYear'
-import type { HomeNews, HomeStats } from '@/lib/home-stats'
+import type { HomeStats } from '@/lib/home-stats'
 import './home.css'
 
 export type HomeSite = { developer: { show: boolean; name: string; role: string; bio: string; photoUrl: string; facebook?: string; youtube?: string }; footerText: string; announcement: { show: boolean; text: string } }
-export type { HomeNews, HomeStats }
+export type { HomeStats }
 
 // Brand marks drawn inline (the icon library has no brand logos).
 const FacebookIcon = () => <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.69 4.53-4.69 1.31 0 2.69.24 2.69.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.1 24 18.1 24 12.07z"/></svg>
 const YoutubeIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.3 31.3 0 0 0 0 12a31.3 31.3 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.3 31.3 0 0 0 24 12a31.3 31.3 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>
 
 const fmt = (n: number | null | undefined) => typeof n === 'number' ? new Intl.NumberFormat('en').format(n) : '—'
-const dateText = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }).format(new Date(iso))
 
-// Rendered on the server with the tools, site text, numbers and news already filled in (app/page.tsx),
+// Every tool on the home page, in the order people use them. `id` ties a tile to the registry, so a tool the admin
+// hides or pauses leaves the home page too.
+type Tile = { id?: string; name: string; text: string; href: string; color: string; icon: React.ReactNode; plain?: boolean }
+const TILES: Tile[] = [
+  { id: 'adobe-stock-metadata-generator', name: 'Metadata', text: 'AI title and up to 40 keywords', href: '/metadata', color: '#a5abff', icon: <Tags size={22} /> },
+  { name: 'File Review', text: 'Red marks on every problem', href: '/file-review', color: '#ff8f9a', icon: <BadgeCheck size={22} /> },
+  { id: 'adobe-stock-template-csv', name: 'Batch CSV', text: 'The Adobe Stock form from a folder', href: '/batch', color: '#f6b24a', icon: <Table2 size={22} /> },
+  { id: 'black-and-white-converter', name: 'Black & White', text: 'Many images at once', href: '/tools/black-and-white-converter', color: '#cfd3f5', icon: <Contrast size={22} /> },
+  { id: 'image-format-converter', name: 'Change format', text: 'JPG, PNG and WebP', href: '/tools/image-format-converter', color: '#5fd0ee', icon: <RefreshCcw size={22} /> },
+  { name: 'Illustrator script', text: 'Fixes and cleanup in one panel', href: '/software-library?cat=scripts', color: '#5fdca6', icon: <FileCode2 size={22} />, plain: true },
+  { name: 'ReelFly', text: 'A floating video player for Chrome', href: '/software-library?cat=extensions', color: '#ee9bf2', icon: <PictureInPicture2 size={22} />, plain: true },
+]
+
+// A demo video: the picture until it is clicked, then it plays in place.
+function Demo({ file, name, note, href }: { file: string; name: string; note?: string; href: string }) {
+  const [on, setOn] = useState(false)
+  const video = useRef<HTMLVideoElement>(null)
+  return <div className="hv-card">
+    <div className="hv-frame">
+      <video ref={video} muted loop playsInline controls={on} preload="none" poster={`/videos/tools/${file}.jpg`} width={1280} height={720} aria-label={`How ${name} works`}><source src={`/videos/tools/${file}.mp4`} type="video/mp4" /></video>
+      {!on && <button type="button" aria-label={`Play the ${name} video`} onClick={() => { setOn(true); void video.current?.play().catch(() => {}) }}><span><Play size={26} fill="currentColor" aria-hidden="true" /></span></button>}
+    </div>
+    <p><Link href={href}>{name}</Link>{note && <span>{note}</span>}</p>
+  </div>
+}
+
+// Rendered on the server with the tools, site text and numbers already filled in (app/page.tsx),
 // then refreshed in the browser.
-export default function Home({ initialTools, initialSite, initialStats, news = [], guideCount = 0, children }: { initialTools?: ToolsData | null; initialSite?: HomeSite | null; initialStats?: HomeStats | null; news?: HomeNews[]; guideCount?: number; children?: React.ReactNode }) {
+export default function Home({ initialTools, initialSite, initialStats, guideCount = 0 }: { initialTools?: ToolsData | null; initialSite?: HomeSite | null; initialStats?: HomeStats | null; guideCount?: number }) {
   const data = useTools(initialTools)
   const [site, setSite] = useState<HomeSite | null>(initialSite ?? null)
   const [hidden, setHidden] = useState(true)
@@ -43,26 +68,21 @@ export default function Home({ initialTools, initialSite, initialStats, news = [
   const openSearch = () => window.dispatchEvent(new Event('open-palette'))
 
   const tools = data?.tools ?? []
-  // Designer tools first (in category order), team tools in their own row at the end. The Adobe Stock tool,
-  // the most used one, is the wide featured card.
+  // The Popular row under the search: designer tools in category order. Team tools get their own row at the end.
   const ORDER = ['stock', 'image', 'design', 'file', 'productivity', 'utilities']
   const catName = (id: string) => (data?.categories ?? []).find(c => c.id === id)?.name ?? ''
   const designer = tools.filter(t => t.category !== 'work').sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category))
-  const featured = designer.find(t => t.id === 'adobe-stock-metadata-generator' && t.status === 'active')
-  const rest = designer.filter(t => t !== featured)
-  // Two tools sit beside the featured card; the rest are listed by category below it.
-  const side = featured ? rest.filter(t => t.status === 'active').slice(0, 2) : []
-  const groups = ORDER.map(id => ({ id, name: catName(id), tools: rest.filter(t => t.category === id && !side.includes(t)) })).filter(g => g.tools.length)
-  const allTile = <Link key="all" href="/tools" className="lp-tile lp-tile-all"><span className="lp-tile-ic"><LayoutGrid size={20} /></span><span className="lp-tile-tx"><strong>All tools</strong><em>See every tool in one place, with search.</em></span><ArrowRight size={16} className="lp-tile-go" aria-hidden="true" /></Link>
   const team = tools.filter(t => t.category === 'work')
   const popular = designer.filter(t => t.status === 'active').slice(0, 5)
-  const liveTools = designer.filter(t => t.status === 'active').length
+  // The first HTML already has the registry; while it is missing, every tile shows.
+  const tiles = TILES.filter(t => !t.id || !data || designer.some(d => d.id === t.id && d.status === 'active'))
+  const has = (id: string) => tiles.some(t => t.id === id)
   const card = (t: (typeof tools)[number], cls = '') => t.status === 'active'
     ? <Link key={t.id} href={t.route} className={`lp-tile ${cls}`} data-cat={t.category}><span className="lp-tile-ic"><ToolIcon name={t.icon} size={cls ? 18 : 20} /></span><span className="lp-tile-tx">{!cls && <small>{catName(t.category).replace(/ Tools$/, '')}</small>}<strong>{t.name}</strong><em>{t.description}</em></span><ArrowRight size={16} className="lp-tile-go" aria-hidden="true" /></Link>
     : <span key={t.id} className={`lp-tile off ${cls}`} data-cat={t.category}><span className="lp-tile-ic"><ToolIcon name={t.icon} size={cls ? 18 : 20} /></span><span className="lp-tile-tx">{!cls && <small>{catName(t.category).replace(/ Tools$/, '')}</small>}<strong>{t.name}</strong><em>{t.description}</em></span><i>Soon</i></span>
 
   const numbers: [string, string, React.ReactNode][] = [
-    [fmt(data ? liveTools : null), 'Free tools', <Wand2 key="i" size={18} />],
+    [fmt(tiles.length), 'Free tools', <Wand2 key="i" size={18} />],
     [fmt(stats?.toolRuns), 'Tool runs in 30 days', <Zap key="i" size={18} />],
     [fmt(stats?.templates), 'Templates with AI metadata', <Sparkles key="i" size={18} />],
     [fmt(guideCount || null), 'Practical guides', <BookOpen key="i" size={18} />],
@@ -99,44 +119,33 @@ export default function Home({ initialTools, initialSite, initialStats, news = [
         {numbers.map(([value, label, icon]) => <div key={label} className="lp2-num"><span className="lp2-num-ic" aria-hidden="true">{icon}</span><strong>{value}</strong><span>{label}</span></div>)}
       </section>
 
-      {/* Tools grouped by what they do: the featured generator first, then each category, team tools last. */}
-      <section className="lp2-sec" aria-labelledby="lp2-tools">
-        <div className="lp-sec-head"><div><h2 id="lp2-tools">Browse the tools</h2><p>Pick a tool and start. Your files stay on your computer.</p></div><Link href="/tools" className="lp-more">All tools <ArrowRight size={14} aria-hidden="true" /></Link></div>
-        {!data ? <div className="lp-grid">{Array.from({ length: 6 }, (_, i) => <span key={i} className="skel lp-tile-skel" />)}</div>
-          : <>
-            {featured && <div className="lp-grid lp2-featured-row">
-              <Link href={featured.route} className="lp-feature" data-cat={featured.category}>
-                <span className="lp-feature-badge">Most used</span>
-                <span className="lp-tile-ic"><ToolIcon name={featured.icon} size={24} /></span>
-                <strong>{featured.name}</strong>
-                <em>{featured.description}</em>
-                <span className="lp-feature-cta">Open the generator <ArrowRight size={15} aria-hidden="true" /></span>
-              </Link>
-              <div className="lp2-feature-side">
-                {side.map(t => card(t))}
-              </div>
-            </div>}
-            {groups.map((g, gi) => <div key={g.id} className="lp2-group" data-cat={g.id}>
-              <h3><span className="lp2-dot" aria-hidden="true" />{g.name}<em>{g.tools.length}</em></h3>
-              <div className="lp-grid">{g.tools.map(t => card(t))}{gi === groups.length - 1 && allTile}</div>
-            </div>)}
-            {!groups.length && <div className="lp-grid lp2-all-row">{allTile}</div>}
-            {!!team.length && <section className="lp-team">
-              <h2>For the team</h2>
-              <div className="lp-team-grid">{team.map(t => card(t, 'sm'))}</div>
-            </section>}
-          </>}
+      <section className="lp2-sec" aria-labelledby="home-videos">
+        <h2 className="hv-title" id="home-videos">See it work</h2>
+        <div className="hv-grid">
+          {has('adobe-stock-metadata-generator') && <Demo file="metadata-demo" name="Metadata" note="Folder in, keywords in the files" href="/metadata" />}
+          <div className="hv-side">
+            {has('black-and-white-converter') && <Demo file="black-and-white-converter-demo" name="Black & White" href="/tools/black-and-white-converter" />}
+            {has('image-format-converter') && <Demo file="image-format-converter-demo" name="Change format" href="/tools/image-format-converter" />}
+          </div>
+        </div>
       </section>
 
-      {!!news.length && <section className="lp2-sec" aria-labelledby="lp2-news">
-        <div className="lp-sec-head"><div><h2 id="lp2-news">What’s new</h2><p>The latest updates on the site.</p></div></div>
-        <div className="lp2-news">{news.map(n => {
-          const inner = <><span className="lp2-news-ic" aria-hidden="true"><Bell size={16} /></span><span className="lp2-news-tx"><time dateTime={n.createdAt}>{dateText(n.createdAt)}</time><strong>{n.title}</strong>{n.body && <em>{n.body}</em>}</span>{n.link && <ArrowRight size={16} className="lp2-news-go" aria-hidden="true" />}</>
-          return n.link ? <Link key={n.id} href={n.link} className="lp2-news-item">{inner}</Link> : <div key={n.id} className="lp2-news-item">{inner}</div>
-        })}</div>
-      </section>}
+      <section className="lp2-sec" aria-labelledby="home-tools">
+        <h2 className="hv-title" id="home-tools">All tools</h2>
+        <div className="ht-grid">
+          {tiles.map(t => {
+            const inner = <><span className="ht-ic" style={{ '--c': t.color } as React.CSSProperties} aria-hidden="true">{t.icon}</span><span><strong>{t.name}</strong>{t.text}</span></>
+            // Scripts and Extensions read their list from the address when the page loads, so they are plain links.
+            return t.plain ? <a key={t.name} href={t.href}>{inner}</a> : <Link key={t.name} href={t.href}>{inner}</Link>
+          })}
+          <Link href="/guides"><span className="ht-ic" style={{ '--c': '#c5c9ea' } as React.CSSProperties} aria-hidden="true"><BookOpen size={22} /></span><span><strong>Guides</strong>{guideCount || ''} short, practical guides</span></Link>
+        </div>
+      </section>
 
-      {children}
+      {!!team.length && <section className="lp2-sec lp-team">
+        <h2 className="hv-title">For the team</h2>
+        <div className="lp-team-grid">{team.map(t => card(t, 'sm'))}</div>
+      </section>}
 
       {site?.developer.show && <section className="lp-sec lp-dev lp2-dev" id="developer">
         <img src={site.developer.photoUrl || '/developer.jpg'} alt={site.developer.name} />
