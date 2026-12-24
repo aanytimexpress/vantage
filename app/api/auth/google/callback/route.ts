@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { finishGoogle, GOOGLE_COOKIE } from '@/lib/google'
 import { startSession } from '@/lib/session'
-import { logActivity, setAvatar } from '@/lib/extras'
+import { getProfileExtras, logActivity, setAvatar } from '@/lib/extras'
 import { getSite } from '@/lib/site'
 import { AuthError, findUserByEmail, linkSupabaseUser } from '@/lib/users'
 
@@ -29,7 +29,8 @@ export async function GET(request: Request) {
     const profile = await finishGoogle(code, pending, url.searchParams.get('state'), origin)
     if (!(await getSite()).allowSignup && !(await findUserByEmail(profile.email))) return back('closed')
     const user = await linkSupabaseUser(profile.email, profile.name, profile.id)
-    if (profile.avatarUrl) await setAvatar(user.id, profile.avatarUrl).catch(() => {})
+    // The Google photo is only a start: a photo someone already has here stays.
+    if (profile.avatarUrl && !(await getProfileExtras(user.id).catch(() => null))?.avatarUrl) await setAvatar(user.id, profile.avatarUrl).catch(() => {})
     await startSession(user)
     await logActivity(user, 'Signed in with Google')
     const target = next.startsWith('/') && !next.startsWith('//') ? next : '/'

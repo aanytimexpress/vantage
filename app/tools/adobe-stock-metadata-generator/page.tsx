@@ -169,8 +169,9 @@ async function inside(parent: Dir, child: Dir) {
 // per folder and never per file. A folder inside one remembered from before, or inside another folder given here,
 // is reached through that outer folder and shares its single Allow. Separate folders side by side would need one
 // Allow each, so chooseParent asks the person for the folder that holds them all instead: one Allow covers
-// everything in it, now and later. Returns the handle to write each folder through (null where it was refused).
-type ParentChoice = Dir | 'each' | null
+// everything in it, now and later. They can also take a ZIP instead ('zip') or close the card (null).
+// Returns the handle to write each folder through (null where there is none), and which of those two it was.
+type ParentChoice = Dir | 'zip' | null
 let soloAsked = 0 // single folders asked for one by one since the page opened
 async function grantFor(dirs: Dir[], chooseParent: (tops: Dir[], missed: boolean) => Promise<ParentChoice>) {
   const out = new Map<Dir, Dir | null>()
@@ -204,14 +205,14 @@ async function grantFor(dirs: Dir[], chooseParent: (tops: Dir[], missed: boolean
   for (let missed = false; tops.length > 1 || (tops.length === 1 && (missed || soloAsked > 0)); missed = true) {
     if ((await Promise.all(tops.map(hasWrite))).every(Boolean)) break
     const parent = await chooseParent(tops, missed)
-    if (parent === 'each') break
-    if (!parent) { for (const d of left) out.set(d, null); return { out } }
+    if (!parent || parent === 'zip') { for (const d of left) out.set(d, null); return { out, stopped: parent === 'zip' ? 'zip' as const : 'closed' as const } }
     if (!await ask(parent)) continue
-    await rememberRoot(parent)
+    let fits = false
     for (const d of [...left]) {
       const h = await inside(parent, d).catch(() => null)
-      if (h) { out.set(d, h); left = left.filter(x => x !== d); tops = tops.filter(x => x !== d) }
+      if (h) { fits = true; out.set(d, h); left = left.filter(x => x !== d); tops = tops.filter(x => x !== d) }
     }
+    if (fits) await rememberRoot(parent) // a folder chosen by mistake is not kept
   }
   if (tops.length) soloAsked++
   const granted: Dir[] = []
@@ -222,7 +223,7 @@ async function grantFor(dirs: Dir[], chooseParent: (tops: Dir[], missed: boolean
     out.set(d, h)
   }
   for (const t of granted.reverse()) await rememberRoot(t)
-  return { out }
+  return { out, stopped: null }
 }
 // What one export step hands to its destination (the ZIP, or the folder on disk). from is the file's path in
 // the source (null for a new Thumbnail.jpg / Preview1.jpg); to is where it should end up; changed is false for
@@ -542,18 +543,19 @@ export default function AdobeMetadataGenerator() {
     setZipBusy(`Reading ${dir.name}…`)
     try { await addFiles(await readDir(dir), dir.name, dir) } catch { say(`${dir.name} could not be read`); setZipBusy('') }
   }
-  // The card that asks for the folder holding all the dropped ones. It resolves with the chosen folder,
-  // 'each' (Chrome asks for every folder) or null (closed).
-  const [parentAsk, setParentAsk] = useState<{ names: string[]; missed: boolean; done: (c: ParentChoice) => void } | null>(null)
-  const chooseParent = (tops: Dir[], missed: boolean) => new Promise<ParentChoice>(resolve => setParentAsk({ names: tops.map(d => d.name), missed, done: c => { setParentAsk(null); resolve(c) } }))
+  // The card on Generate that asks where the files go when the browser may not change these folders yet: into the
+  // folders themselves (the folder holding them all is chosen once) or into one ZIP. ZIP is kept until a reload.
+  const zipMode = useRef(false), zipAfter = useRef(false)
+  const [parentAsk, setParentAsk] = useState<{ tops: Dir[]; missed: boolean; done: (c: ParentChoice) => void } | null>(null)
+  const chooseParent = (tops: Dir[], missed: boolean) => new Promise<ParentChoice>(resolve => zipMode.current && !missed ? resolve('zip') : setParentAsk({ tops, missed, done: c => { setParentAsk(null); resolve(c) } }))
   const pickParent = async () => {
     const ask = parentAsk
     if (!ask) return
-    // Closing Chrome's folder window leaves the card open, so it can be tried again.
-    try { ask.done(await (window as PickerWindow).showDirectoryPicker!({ mode: 'readwrite', id: 'bappi-asm-parent' })) } catch { /* closed or refused */ }
+    // It opens inside the first folder, so the one to choose is a step up. Closing Chrome's window leaves the card open.
+    try { ask.done(await (window as PickerWindow).showDirectoryPicker!({ mode: 'readwrite', startIn: ask.tops[0] })) } catch { /* closed or refused */ }
   }
   // A drop. In Chrome and Edge a dropped folder comes with a handle to the real folder, so it is edited in place
-  // like a chosen one. Permission to save is asked for at the drop (if the browser won't ask yet, Generate asks). The handles must be asked for before the
+  // like a chosen one. Nothing is asked at the drop: Generate asks where to save. The handles must be asked for before the
   // drop event ends. Dropped ZIPs and loose files are not taken.
   const onDrop = (data: DataTransfer) => {
     type HandleItem = DataTransferItem & { getAsFileSystemHandle?(): Promise<FileSystemHandle | null> }
@@ -563,10 +565,7 @@ export default function AdobeMetadataGenerator() {
     void (async () => {
       const all = await Promise.all(handles)
       const dirs = all.filter(h => h?.kind === 'directory') as Dir[]
-      // Permission to save is asked for now, while you're adding them, so Generate can just write. Folders inside
-      // one allowed before share its permission, so Chrome asks once at most (or never, after "Allow on every visit").
-      const { out } = await grantFor(dirs, chooseParent)
-      for (const d of dirs) await openFolderHandle(out.get(d) ?? d)
+      for (const d of dirs) await openFolderHandle(d)
       if (dirs.length < all.length) onlyFolders()
     })()
   }
@@ -625,7 +624,9 @@ export default function AdobeMetadataGenerator() {
     const unsaved = itemsRef.current.filter(needsSave).map(i => i.id)
     if (!queue.length && !unsaved.length) return
     // Folders opened for editing in place: write access is asked for now, while the click still counts as the user's own action.
-    const canWrite = await askWrite(itemsRef.current.filter(i => queue.includes(i.id) || unsaved.includes(i.id)))
+    const access = await askWrite(itemsRef.current.filter(i => queue.includes(i.id) || unsaved.includes(i.id)))
+    if (access === 'closed') return
+    const canWrite = access === 'ok'
     if (!queue.length) { await saveItems(unsaved); return }
     stop.current = false; setRunning(true)
     queue.forEach(id => update(id, { status: 'pending', error: undefined }))
@@ -757,6 +758,13 @@ export default function AdobeMetadataGenerator() {
   // No extra wrapper folders, no CSV and no Adobe upload ZIPs are added.
   // JPGs get Tags, a 5-star Rating and Comments (what Windows shows in Properties > Details, plus XMP for Adobe),
   // and no Title or Subject. Each template file is renamed to its title, with the title and keywords inside.
+  // ZIP chosen on the card: it downloads by itself once everything is ready.
+  useEffect(() => {
+    if (running || zipBusy || !zipAfter.current || items.some(i => i.status === 'processing')) return
+    if (!exportRows.length) return
+    zipAfter.current = false
+    void exportZip()
+  }, [running, zipBusy, items]) // eslint-disable-line react-hooks/exhaustive-deps
   const exportZip = async () => {
     const singles = exportRows.filter(i => !i.bundle)
     const stats: Stats = { aitSkipped: 0, jpgFailed: 0, made: 0, files: 0 }
@@ -774,10 +782,20 @@ export default function AdobeMetadataGenerator() {
         out.file(p, bytes, date ? { date } : undefined)
         return p
       }
-      const emit: Emit = async ({ to, bytes, date }) => put(to, bytes, date)
-      for (const [zipId, list] of groupBySource(bundles)) {
+      // Several folders dropped side by side keep a folder of their own in the ZIP, so their Preview1.jpg files don't mix.
+      const groups = [...groupBySource(bundles)], tops = new Set<string>()
+      for (const [zipId, list] of groups) {
         const src = zips.current.get(zipId)
-        if (src) await writeSource(src, list, emit, stats, false)
+        if (!src) continue
+        let top = ''
+        if (groups.length > 1 && src.zip.file(/^[^/]+$/).length) {
+          const name = safeName(src.name.replace(/\.zip$/i, '')) || 'Folder'
+          top = name
+          for (let k = 2; tops.has(top.toLowerCase()); k++) top = `${name} (${k})`
+          tops.add(top.toLowerCase())
+        }
+        const emit: Emit = async ({ to, bytes, date }) => put(top ? `${top}/${to}` : to, bytes, date)
+        await writeSource(src, list, emit, stats, false)
       }
       for (const i of singles) {
         let bytes: Uint8Array = new Uint8Array(await i.file.arrayBuffer())
@@ -803,12 +821,19 @@ export default function AdobeMetadataGenerator() {
   // Edit permission for the folders you chose or dropped that don't have it yet. Generate never opens a folder
   // chooser: only the folders you gave are written, each asked for with the browser's Allow at most once. A
   // folder you refuse is skipped and the others are still saved.
-  const askWrite = async (list: Item[]) => {
+  const askWrite = async (list: Item[]): Promise<'ok' | 'no' | 'closed'> => {
     const ids = [...new Set(list.filter(i => i.bundle && folders.current.has(i.bundle.zipId)).map(i => i.bundle!.zipId))]
     const need: string[] = []
     for (const id of ids) if (!await hasWrite(folders.current.get(id)!)) need.push(id)
     // One Allow per separate folder at most: folders inside a remembered or given folder share its permission.
-    const { out } = await grantFor(need.map(id => folders.current.get(id)!), chooseParent)
+    const { out, stopped } = await grantFor(need.map(id => folders.current.get(id)!), chooseParent)
+    if (stopped === 'closed') return 'closed'
+    if (stopped === 'zip') {
+      // These templates come back as a ZIP when they are ready; their folders are left as they are.
+      zipMode.current = zipAfter.current = true
+      for (const id of need) { const h = out.get(folders.current.get(id)!); if (h) folders.current.set(id, h); else folders.current.delete(id) }
+      return 'ok'
+    }
     const refused: string[] = []
     for (const id of need) {
       const dir = folders.current.get(id)!, h = out.get(dir)
@@ -816,7 +841,7 @@ export default function AdobeMetadataGenerator() {
       else refused.push(dir.name)
     }
     if (refused.length) say(`No permission to change files in ${refused.join(', ')}, so nothing is saved there. Press Generate to try again.`)
-    return refused.length < ids.length || !ids.length
+    return refused.length < ids.length || !ids.length ? 'ok' : 'no'
   }
   // Saves run one at a time, so two templates of the same folder never write at once.
   const saves = useRef<Promise<void>>(Promise.resolve())
@@ -1157,15 +1182,20 @@ export default function AdobeMetadataGenerator() {
               })}
             </div>
       </section>}
-      {parentAsk && <div className="md3-ask" role="dialog" aria-modal="true" aria-labelledby="md3-ask-title" onKeyDown={e => { if (e.key === 'Escape') parentAsk.done(null) }}>
+      {parentAsk && <div className="md3-ask" lang="bn" role="dialog" aria-modal="true" aria-labelledby="md3-ask-title" onKeyDown={e => { if (e.key === 'Escape') parentAsk.done(null) }}>
         <div>
-          <button className="md2-icon" onClick={() => parentAsk.done(null)} aria-label="Close"><X size={18} /></button>
-          <span className="md2-drop-icon"><FolderOpen size={26} aria-hidden="true" /></span>
-          <h2 id="md3-ask-title">Allow once for all folders</h2>
-          <p>{parentAsk.missed ? 'Not in that folder: ' : 'Choose the folder that contains '}<b>{parentAsk.names.slice(0, 4).join(', ')}{parentAsk.names.length > 4 ? ` and ${parentAsk.names.length - 4} more` : ''}</b>{parentAsk.missed ? '. Choose the folder that contains them.' : '. Everything inside it is then saved without asking again.'}</p>
-          <button autoFocus className="btn primary" onClick={() => void pickParent()}><FolderOpen size={17} aria-hidden="true" /> Choose that folder</button>
-          <button className="md2-link" onClick={() => parentAsk.done('each')}>Ask for each folder instead</button>
-          <small>A whole drive (D:), Desktop or Downloads can’t be chosen; use a folder inside it.</small>
+          <button className="md2-icon" onClick={() => parentAsk.done(null)} aria-label="বন্ধ করুন"><X size={18} /></button>
+          <h2 id="md3-ask-title">{parentAsk.missed ? 'এটা ঠিক ফোল্ডার না' : 'ফাইল কোথায় সেভ হবে?'}</h2>
+          {parentAsk.missed && <p>{parentAsk.tops.slice(0, 3).map(d => d.name).join(', ')} ওই ফোল্ডারের ভেতরে নেই। এক ধাপ বাইরের ফোল্ডারটা দিন।</p>}
+          <button autoFocus className="md3-opt main" onClick={() => void pickParent()}>
+            <strong><FolderOpen size={20} aria-hidden="true" /> আমার ফোল্ডারেই সেভ করুন</strong>
+            <span>যে বড় ফোল্ডারের ভেতরে এগুলো আছে, সেটা একবার দেখিয়ে দিন। পরে আর লাগবে না।</span>
+            <span className="md3-nest" aria-hidden="true"><em>বড় ফোল্ডার <Check size={14} /></em><span>{parentAsk.tops.slice(0, 4).map((d, n) => <i key={n}><FolderOpen size={13} /> {d.name}</i>)}{parentAsk.tops.length > 4 && <i>+{parentAsk.tops.length - 4}</i>}</span></span>
+          </button>
+          <button className="md3-opt" onClick={() => parentAsk.done('zip')}>
+            <strong><Download size={20} aria-hidden="true" /> ZIP ডাউনলোড করুন</strong>
+            <span>কিছু দেখাতে হবে না। কাজ শেষে সব ফাইল এক ZIP-এ নেমে যাবে।</span>
+          </button>
         </div>
       </div>}
       {toast && <div className="md-toast" role="status"><Check size={15} /> {toast}</div>}

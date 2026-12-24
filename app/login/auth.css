@@ -99,3 +99,11 @@
 .a2-or::before, .a2-or::after { content: ''; flex: 1; height: 1px; background: var(--a2-border); }
 a.a2-btn { text-decoration: none; }
 .a2-guest-note { margin-top: 8px; }
+
+/* Continue with Google: white button with a blue-violet-red edge */
+.a2-google { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; height: 52px; margin-top: 22px; border: 2px solid transparent; border-radius: 12px; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, #6d6bff, #9146f5 45%, #e2574c) border-box; color: #14163a; font-size: 16px; font-weight: 700; text-decoration: none; transition: transform .15s, box-shadow .15s; }
+.a2-google:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -12px rgba(109, 107, 255, .7); }
+.a2-google:focus-visible { outline: 3px solid color-mix(in srgb, var(--a2-accent) 45%, transparent); outline-offset: 2px; }
+.a2-google.busy { pointer-events: none; opacity: .8; }
+.a2-or.tight { margin: 18px 0 0; } .a2-or.tight + .a2-form { margin-top: 16px; }
+.a2-guest { margin-top: 14px !important; }
