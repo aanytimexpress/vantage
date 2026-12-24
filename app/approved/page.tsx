@@ -15,6 +15,7 @@ type Work = { id: string; name: string; sig: string; mini: string }
 type Data = { allowed: boolean; isSuper: boolean; open: boolean; updatedAt: string | null; sheetAt: string | null; assets: Asset[]; works: Work[] }
 type View = 'ready' | 'check' | 'waiting' | 'sheet' | 'missing'
 const API = '/api/approved'
+const ENOUGH = 90 // one Adobe page holds 100; with fewer than this a thumbnail that isn't found says nothing
 const when = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka' }).format(new Date(iso))
 const post = async (body: unknown) => {
   const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -59,7 +60,7 @@ export default function ApprovedFinder() {
 
   const load = useCallback(async (fresh = false) => {
     const d = await fetch(`${API}${fresh ? '?fresh=1' : ''}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
-    setData(d); if (d?.allowed && !d.assets.length) setUpdating(true)
+    setData(d); if (d?.allowed && d.assets.length < ENOUGH) setUpdating(true)
   }, [])
   useEffect(() => { void load() }, [load])
 
@@ -76,10 +77,17 @@ export default function ApprovedFinder() {
       return { work: w, asset, state }
     })
   }, [data])
+  // After a drop or a paste, show the first tab that has something, never an empty one.
+  const settle = useRef(true)
+  useEffect(() => {
+    if (!settle.current || !rows.length) return
+    settle.current = false
+    setView((['ready', 'check', 'waiting', 'sheet'] as View[]).find(v => rows.some(r => r.state === v)) ?? 'ready')
+  }, [rows])
   if (data === undefined) return <main className="home"><div className="home-wrap"><p className="admin-empty"><Loader2 className="spin" size={18} /> Loading…</p></div></main>
   if (!data?.allowed) return <main className="home"><div className="home-wrap af"><ToolHead title="Approved Finder" /><div className="tu-box af-no"><strong>For the ContestDesign team only</strong><p>Your account must be linked to your name in Team hours. Ask the admin to link it.</p><Link className="btn primary" href="/">Home</Link></div></div></main>
 
-  const sheetOk = Boolean(data.sheetAt)
+  const sheetOk = Boolean(data.sheetAt), thin = data.assets.length < ENOUGH
   const of = (v: View) => rows.filter(r => r.state === v)
   const missing = sheetOk ? data.assets.filter(a => !a.tab) : []
   const count: Record<View, number> = { ready: of('ready').length, check: of('check').length, waiting: of('waiting').length, sheet: of('sheet').length, missing: missing.length }
@@ -96,8 +104,8 @@ export default function ApprovedFinder() {
     })
     try {
       for (const part of chunks(items, 40)) await post({ action: 'works', items: part })
-      await load(); setView('ready')
-      setMsg({ ok: !bad, text: `${items.length} thumbnail${items.length === 1 ? '' : 's'} checked${bad ? `, ${bad} could not be read` : ''}.` })
+      settle.current = true; await load()
+      setMsg({ ok: !bad && !thin, text: `${items.length} thumbnail${items.length === 1 ? '' : 's'} ${thin ? 'added' : 'checked'}${bad ? `, ${bad} could not be read` : ''}.${thin ? ' Now load the Adobe list above, so they can be found.' : ''}` })
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy('') }
   }
   const onDrop = async (e: React.DragEvent) => {
@@ -125,7 +133,7 @@ export default function ApprovedFinder() {
     })
     try {
       for (const part of chunks(items, 100)) await post({ action: 'assets', items: part })
-      await load()
+      settle.current = true; await load()
       const lost = fresh.length - items.length
       setMsg({ ok: !lost, text: `${items.length} new approved added${lost ? `, ${lost} pictures did not load: paste again` : fresh.length === all.length ? '. Paste the next page too' : '. The list is up to date'}.` })
     } catch (x) { setMsg({ ok: false, text: (x as Error).message }) } finally { setBusy('') }
@@ -145,46 +153,50 @@ export default function ApprovedFinder() {
   const flip = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n }
   const ready = of('ready').filter(r => !off.has(r.work.id)).map(r => r.asset!)
   const chosen = view === 'ready' ? ready : view === 'missing' ? missing.filter(a => picked.has(a.id)) : view === 'check' ? of('check').filter(r => picked.has(r.asset!.id)).map(r => r.asset!) : []
-  const TABS: [View, string][] = [['ready', 'Approved'], ['check', 'Please check'], ['waiting', 'Not approved yet'], ['sheet', 'Already in sheet'], ['missing', 'All missing from sheet']]
-  const slim = data.works.length > 0
+  const TABS: [View, string][] = [['ready', 'Approved'], ['check', 'Please check'], ['waiting', thin ? 'Not checked yet' : 'Not found'], ['sheet', 'Already in sheet'], ['missing', 'All missing from sheet']]
+  const slim = data.works.length > 0 || thin
+
+  const guide = <div className="af-update">
+    <ol>
+      <li><b>1</b><span>Open the page<span className="af-pages">{[1, 2, 3, 4].map(n => <a key={n} className="btn ghost sm" href={portfolioPage(n)} target="_blank" rel="noopener noreferrer">Page {n} <ExternalLink size={13} /></a>)}</span></span></li>
+      <li><b>2</b><span>Press <kbd>Ctrl</kbd>+<kbd>A</kbd>, then <kbd>Ctrl</kbd>+<kbd>C</kbd></span></li>
+      <li><b>3</b><span>Come back, click the box and press <kbd>Ctrl</kbd>+<kbd>V</kbd></span></li>
+    </ol>
+    <div className="af-paste" contentEditable suppressContentEditableWarning role="textbox" aria-label="Paste the Adobe page here" tabIndex={0} onPaste={e => void onPaste(e)} onBeforeInput={e => e.preventDefault()} onDrop={e => e.preventDefault()}><span contentEditable={false}><ClipboardPaste size={20} /> {busy || 'Click here, then Ctrl+V'}</span></div>
+  </div>
 
   return <main className="home">
     <div className="home-wrap af">
       <ToolHead title="Approved Finder" />
+      {thin && <section className="tu-box af-first"><h2>First, load the approved list from Adobe</h2>{guide}</section>}
       <section className="tu-box">
         <div className={`tu-drop${over ? ' over' : ''}${slim ? ' small' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={e => void onDrop(e)}>
           <span className="tu-icon">{busy ? <Loader2 className="spin" aria-hidden="true" /> : <UploadCloud aria-hidden="true" />}</span>
-          <strong>{busy || (slim ? 'Drop more thumbnails' : 'Drop your thumbnails')}</strong>
+          <strong>{busy || (data.works.length ? 'Drop more thumbnails' : 'Drop your thumbnails')}</strong>
           {!busy && <div className="af-pick"><button className={`btn ${slim ? 'ghost sm' : 'primary'}`} onClick={() => folder.current?.click()}><FolderOpen size={16} /> Choose folder</button><button className={`btn ghost${slim ? ' sm' : ''}`} onClick={() => input.current?.click()}>Choose images</button></div>}
           <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { fromInput(e.target.files); e.target.value = '' }} />
           <input ref={folder} type="file" multiple hidden {...{ webkitdirectory: '', directory: '' }} onChange={e => { fromInput(e.target.files); e.target.value = '' }} />
         </div>
         <div className="tu-foot af-foot">
-          <button className={`btn ghost sm${updating ? ' on' : ''}`} aria-expanded={updating} onClick={() => setUpdating(v => !v)}><RefreshCw size={15} /> Update Adobe list</button>
+          {!thin && <button className={`btn ghost sm${updating ? ' on' : ''}`} aria-expanded={updating} onClick={() => setUpdating(v => !v)}><RefreshCw size={15} /> Update Adobe list</button>}
           <span>{data.updatedAt ? `${data.assets.length} approved, last added ${when(data.updatedAt)}` : 'Empty: add the Adobe list first'}</span>
           <span className={sheetOk ? '' : 'bad'}>{sheetOk ? `Sheet read ${when(data.sheetAt!)}` : 'The sheet could not be read'} <button onClick={() => { setBusy('Reading the sheet…'); void load(true).finally(() => setBusy('')) }}>Read again</button></span>
           {data.isSuper && <label className="md2-switch af-open"><input type="checkbox" checked={data.open} onChange={e => { void post({ action: 'open', open: e.target.checked }).then(() => load()) }} /><i aria-hidden="true" /><span>Open to the team</span></label>}
         </div>
-        {updating && <div className="af-update">
-          <ol>
-            <li><b>1</b><span>Open the page<span className="af-pages">{[1, 2, 3, 4].map(n => <a key={n} className="btn ghost sm" href={portfolioPage(n)} target="_blank" rel="noopener noreferrer">Page {n} <ExternalLink size={13} /></a>)}</span></span></li>
-            <li><b>2</b><span>Press <kbd>Ctrl</kbd>+<kbd>A</kbd>, then <kbd>Ctrl</kbd>+<kbd>C</kbd></span></li>
-            <li><b>3</b><span>Come back, click the box and press <kbd>Ctrl</kbd>+<kbd>V</kbd></span></li>
-          </ol>
-          <div className="af-paste" contentEditable suppressContentEditableWarning role="textbox" aria-label="Paste the Adobe page here" tabIndex={0} onPaste={e => void onPaste(e)} onBeforeInput={e => e.preventDefault()} onDrop={e => e.preventDefault()}><span contentEditable={false}><ClipboardPaste size={20} /> {busy || 'Click here, then Ctrl+V'}</span></div>
-        </div>}
+        {!thin && updating && guide}
       </section>
 
       {msg && <p className={`af-msg${msg.ok ? '' : ' bad'}`} role="status">{msg.ok ? <CheckCircle2 size={17} /> : <AlertTriangle size={17} />} {msg.text}<button onClick={() => setMsg(null)} aria-label="Close"><X size={15} /></button></p>}
       {!sheetOk && data.assets.length > 0 && <p className="af-msg bad"><AlertTriangle size={17} /> The sheet could not be read, so rows already in it are not marked.</p>}
 
-      {(slim || missing.length > 0) && <>
+      {(data.works.length > 0 || missing.length > 0) && <>
         <div className="af-bar">
           <div className="md2-seg af-seg" role="tablist">{TABS.map(([v, label]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => { setView(v); setPicked(new Set()) }}>{label} <em>{count[v]}</em></button>)}</div>
           {['ready', 'check', 'missing'].includes(view) && <button className="btn primary" disabled={!chosen.length} onClick={() => void copy(chosen)}><Copy size={16} /> Copy {chosen.length} for the sheet</button>}
           {view === 'missing' && missing.length > 0 && <button className="btn ghost" onClick={() => setPicked(picked.size === missing.length ? new Set() : new Set(missing.map(a => a.id)))}>{picked.size === missing.length ? 'Select none' : 'Select all'}</button>}
           {view === 'sheet' && count.sheet > 0 && <button className="btn ghost" onClick={() => void forget(of('sheet').map(r => r.work.id))}><Trash2 size={15} /> Clear these</button>}
         </div>
+        {view === 'waiting' && count.waiting > 0 && <p className="af-note">{thin ? `Only ${data.assets.length} approved designs are loaded, so these could not be checked.` : `Not among the ${data.assets.length} approved designs loaded. An older one? Load the next Adobe pages.`}</p>}
         {!count[view] && <p className="af-empty">{view === 'waiting' ? <Hourglass size={18} /> : <Search size={18} />} {view === 'ready' ? 'Nothing new to add to the sheet.' : 'Nothing here.'}</p>}
         <ul className="af-grid">
           {view === 'missing' ? missing.map(a => <li key={a.id} className={picked.has(a.id) ? 'on' : ''}>

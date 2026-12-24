@@ -29,3 +29,5 @@
 @media (max-width: 860px) { .af-update { grid-template-columns: 1fr; } .af-open { margin-left: 0; } .af-bar > .btn:first-of-type { margin-left: 0; } }
 @media (hover: none) { .af-x { opacity: 1; } }
 .af-info a svg { display: inline; vertical-align: -1px; }
+.af-first { margin-bottom: 16px; } .af-first h2 { margin: 0; color: var(--head); font-size: 20px; } .af-first .af-update { margin-top: 14px; }
+.af-note { margin: 0 0 14px; color: var(--muted); font-size: 14.5px; }
