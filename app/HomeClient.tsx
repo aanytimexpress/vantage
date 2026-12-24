@@ -5,8 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BadgeCheck, BookOpen, Command, Contrast, FileCode2, PictureInPicture2, Play, RefreshCcw, Search, Sparkles, Table2, Tags, Wand2, X, Zap } from 'lucide-react'
 import ToolIcon from '@/components/ToolIcon'
 import { useTools, type ToolsData } from '@/components/useTools'
-import VisitCounter from '@/components/VisitCounter'
-import NewYearGreeting, { NewYearPill } from '@/components/NewYear'
+import NewYearGreeting from '@/components/NewYear'
 import type { HomeStats } from '@/lib/home-stats'
 import './home.css'
 
@@ -68,12 +67,10 @@ export default function Home({ initialTools, initialSite, initialStats, guideCou
   const openSearch = () => window.dispatchEvent(new Event('open-palette'))
 
   const tools = data?.tools ?? []
-  // The Popular row under the search: designer tools in category order. Team tools get their own row at the end.
   const ORDER = ['stock', 'image', 'design', 'file', 'productivity', 'utilities']
   const catName = (id: string) => (data?.categories ?? []).find(c => c.id === id)?.name ?? ''
   const designer = tools.filter(t => t.category !== 'work').sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category))
   const team = tools.filter(t => t.category === 'work')
-  const popular = designer.filter(t => t.status === 'active').slice(0, 5)
   // The first HTML already has the registry; while it is missing, every tile shows.
   const tiles = TILES.filter(t => !t.id || !data || designer.some(d => d.id === t.id && d.status === 'active'))
   const has = (id: string) => tiles.some(t => t.id === id)
@@ -94,24 +91,15 @@ export default function Home({ initialTools, initialSite, initialStats, guideCou
     <NewYearGreeting />
     <section className="lp-hero lp2-hero">
       <div className="lp2-glow" aria-hidden="true" />
-      <NewYearPill />
-      <p className="lp2-kicker"><Sparkles size={14} aria-hidden="true" /> Free · runs in your browser · no sign-up for most tools</p>
-      <h1>Design tools that <span>just work</span></h1>
-      <p className="lp-lead">Free image, design and Adobe Stock tools, right in your browser.</p>
-      <button type="button" className="lp2-search" onClick={openSearch} aria-label="Search tools, guides and pages">
-        <Search size={19} aria-hidden="true" />
-        <span>Search tools, guides and pages…</span>
-        <kbd><Command size={12} aria-hidden="true" /> K</kbd>
-      </button>
-      {!!popular.length && <nav className="lp2-chips" aria-label="Popular tools">
-        <span>Popular:</span>
-        {popular.map(t => <Link key={t.id} href={t.route} data-cat={t.category}><ToolIcon name={t.icon} size={14} /> {t.name.replace(/^Batch /, '')}</Link>)}
-      </nav>}
-      <div className="hero-cta">
-        <Link href="/tools" className="btn primary">Browse all tools <ArrowRight size={16} aria-hidden="true" /></Link>
-        <button className="btn ghost lp-k" onClick={openSearch}><Search size={15} aria-hidden="true" /> Search <kbd>Ctrl K</kbd></button>
-      </div>
-      <VisitCounter />
+      <h1>Design tools<br />that <span>just work</span></h1>
+      <div className="hero-cta"><Link href="/tools" className="btn primary">Browse all tools <ArrowRight size={16} aria-hidden="true" /></Link></div>
+      {/* The tool icons float around the headline; on small screens they are a row under the button. */}
+      <nav className="hf" aria-label="Tools">
+        {tiles.filter(t => t.name !== 'ReelFly').map(t => {
+          const p = { href: t.href, className: 'hf-i', title: t.name, 'aria-label': t.name, style: { '--c': t.color } as React.CSSProperties }
+          return t.plain ? <a key={t.name} {...p}>{t.icon}</a> : <Link key={t.name} {...p}>{t.icon}</Link>
+        })}
+      </nav>
     </section>
 
     <div className="home-wrap lp-wrap">
