@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { DEFAULT_AI, encryptKey, ensureAiTables, getAiSettings, hasKey, isProvider, maskedKeys, PROVIDERS, saveAiSettings, targets, type AiSettings, type Provider } from '@/lib/ai'
+import { DEFAULT_AI, encryptKey, ensureAiTables, getAiSettings, hasKey, isProvider, maskedKeys, PROVIDERS, saveAiSettings, targets, testProvider, type AiSettings, type Provider } from '@/lib/ai'
 import { sql } from '@/lib/db'
 import { logActivity } from '@/lib/extras'
 import { currentUser } from '@/lib/session'
@@ -74,4 +74,16 @@ export async function PUT(request: Request) {
   await logActivity(me, 'Changed AI settings', [`${PROVIDERS[provider].label} · ${next.model}`, backupProvider ? `backup ${PROVIDERS[backupProvider].label} · ${next.backupModel}` : 'no backup', ...changed].join(' · '))
   return NextResponse.json({ ok: true, settings: view(next) })
 }
+// Tries one provider with its saved key and says whether it answered and could read a picture.
+export async function POST(request: Request) {
+  const me = await currentUser()
+  if (me?.role !== 'super_admin') return NextResponse.json({ error: 'Only the super admin can test AI providers.' }, { status: 403 })
+  const body = await request.json().catch(() => ({})) as { provider?: unknown; model?: unknown }
+  if (!isProvider(body.provider)) return NextResponse.json({ error: 'Choose a provider.' }, { status: 400 })
+  try {
+    const model = cleanModel(body.model, body.provider)
+    return NextResponse.json({ ok: true, model, ...await testProvider(await getAiSettings(), body.provider, model) })
+  } catch (error) { return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : 'The test failed.' }) }
+}
+export const maxDuration = 60
 export const dynamic = 'force-dynamic'
