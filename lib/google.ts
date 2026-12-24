@@ -20,7 +20,8 @@ const directConfig = () => {
   return id && secret ? { id, secret } : null
 }
 // One fixed address for Google to send people back to (it must match Google Cloud exactly).
-export const siteBase = (origin: string) => (process.env.GOOGLE_REDIRECT_BASE || origin).replace(/\/$/, '')
+// The live site is also reachable on *.vercel.app addresses; Google only knows bappi.online, so sign-in always runs there.
+export const siteBase = (origin: string) => (process.env.GOOGLE_REDIRECT_BASE || (process.env.VERCEL_ENV === 'production' ? 'https://bappi.online' : origin)).replace(/\/$/, '')
 export const redirectUri = (origin: string) => `${siteBase(origin)}/api/auth/google/callback`
 const viaSupabase = () => process.env.GOOGLE_VIA === 'supabase'
 export const googleReady = () => !viaSupabase() || Boolean(directConfig() || supabaseConfig())
