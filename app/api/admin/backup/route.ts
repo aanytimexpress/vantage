@@ -1,6 +1,9 @@
-import { timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { NextResponse } from 'next/server'
 import { listBackups, makeBackup, readBackup, storeBackup } from '@/lib/backup'
+import { sql } from '@/lib/db'
 import { currentUser } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
@@ -17,25 +20,39 @@ async function allowed(request: Request) {
   return me?.role === 'super_admin'
 }
 
-const file = (body: BodyInit, day: string) => new NextResponse(body, {
-  headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="bappi-data-${day}.json"`, 'cache-control': 'no-store' },
-})
+// A download with its SHA-256, so the PC script and the admin page can prove the copy is whole before they replace the
+// old one. Sent in pieces: Vercel limits an answer sent in one go to 4.5 MB.
+function file(bytes: Uint8Array, name: string, type = 'application/json; charset=utf-8', extra: Record<string, string> = {}) {
+  let at = 0
+  const body = new ReadableStream<Uint8Array>({ pull(c) { if (at >= bytes.length) { c.close(); return } c.enqueue(bytes.slice(at, at += 256 * 1024)) } })
+  return new NextResponse(body, { headers: { 'content-type': type, 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store, no-transform', 'x-content-sha256': createHash('sha256').update(bytes).digest('hex'), ...extra } })
+}
+// The commit that is live, and when the PC script last saved a copy.
+const codeSha = () => process.env.VERCEL_GIT_COMMIT_SHA ?? 'local'
 
 // Every table in the database as JSON: accounts, tools and site settings, the Software Library,
 // team hours scans, metadata history, ReelFly orders and licenses, and usage counters.
-// ?list=1 names the stored cloud backups, ?file=<name> downloads one of them.
+// ?list=1 names the stored cloud backups, ?file=<name> downloads one of them, ?info=1 says which code is live and
+// when the PC last saved a copy, ?code=1 downloads that code. from=pc marks a visit by the PC script.
 export async function GET(request: Request) {
   if (!(await allowed(request))) return NextResponse.json({ error: 'Super admin only.' }, { status: 403 })
   const p = new URL(request.url).searchParams
   try {
     if (p.get('list')) return NextResponse.json({ backups: await listBackups() })
+    if (p.get('info')) {
+      const [row] = await sql()`SELECT value, updated_at FROM app_settings WHERE key = 'backup_pc'`
+      return NextResponse.json({ sha: codeSha(), pcAt: row ? new Date(row.updated_at as string).toISOString() : null })
+    }
+    if (p.get('code')) return file(await readFile(join(process.cwd(), '.site-code/site-code.zip')), `bappi-site-code-${codeSha().slice(0, 7)}.zip`, 'application/zip', { 'x-code-sha': codeSha() })
     const name = p.get('file')
     if (name) {
       const stored = await readBackup(name)
-      return stored ? file(Buffer.from(stored), name.slice(3, 22)) : NextResponse.json({ error: 'No backup by that name.' }, { status: 404 })
+      return stored ? file(stored, `bappi-data-${name.slice(3, 22)}.json`) : NextResponse.json({ error: 'No backup by that name.' }, { status: 404 })
     }
     const data = await makeBackup()
-    return file(JSON.stringify(data, null, 1), data.createdAt.slice(0, 10))
+    const rows = Object.values(data.tables).reduce((n, t) => n + t.count, 0)
+    if (p.get('from') === 'pc') await sql()`INSERT INTO app_settings (key, value) VALUES ('backup_pc', ${`${rows} rows`}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`
+    return file(Buffer.from(JSON.stringify(data, null, 1)), `bappi-data-${data.createdAt.slice(0, 10)}.json`, undefined, { 'x-rows': String(rows) })
   } catch (error) {
     console.error('Backup failed', error)
     return NextResponse.json({ error: 'Backup failed. Try again in a minute.' }, { status: 500 })

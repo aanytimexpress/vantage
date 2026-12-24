@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Bot, CheckCircle2, Crown, Database, Download, Eye, FileDown, KeyRound, Loader2, MousePointerClick, Package, Sparkles, UserPlus, Users, Wrench, XCircle } from 'lucide-react'
 import { Face } from '@/components/LiveUsers'
@@ -80,7 +81,7 @@ export default function LiveDashboard({ name, isSuper }: { name: string; isSuper
         <span className={`lv-live${live && !error ? '' : ' off'}`} title={at ? `Updated ${updated}` : undefined}><i />{live && !error ? `Live · ${updated}` : 'Paused'}</span>
         <div className="lv-seg" role="group" aria-label="Time range">{RANGES.map(([d, label]) => <button key={d} className={days === d ? 'on' : ''} onClick={() => setDays(d)}>{label}</button>)}</div>
         <button className="lv-btn" onClick={exportCsv} disabled={!data}><FileDown size={15} /> CSV</button>
-        {isSuper && <a className="lv-btn" href="/api/admin/backup" download title="Accounts, tools, Software Library, team hours, settings and more, as one JSON file"><Database size={15} /> Backup</a>}
+        {isSuper && <Link className="lv-btn" href="/admin/backup" title="Save all data and code to your PC"><Database size={15} /> Backup</Link>}
       </div>
     </section>
     {error && <p className="lv-err">{error}</p>}

@@ -1,6 +1,9 @@
 # dependencies
 node_modules/
 
+# source zip made at build time
+.site-code/
+
 # next.js
 .next/
 out/
