@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Clock3, FileCode2, FileSearch, Images, Layers, LayoutGrid, Menu, Package, Puzzle, Tags, X } from 'lucide-react'
+import { BadgeCheck, ChevronDown, Clock3, FileCode2, FileSearch, Images, Layers, LayoutGrid, Menu, Package, Puzzle, Tags, X } from 'lucide-react'
 import AccountButton from './AccountButton'
 import NotificationBell from './Notifications'
 import ToolIcon from './ToolIcon'
@@ -36,6 +36,7 @@ export default function GlobalNav() {
   }, [])
   if (path?.startsWith('/login') || path?.startsWith('/reset')) return null
 
+  const finder = data?.tools.some(t => t.id === 'approved-finder')
   const groups = (data?.categories ?? []).map(category => ({ category, tools: (data?.tools ?? []).filter(t => t.category === category.id) })).filter(g => g.tools.length)
   // Tools menu: stock tools as the big cards on the left, designer tools in tidy columns, team tools (signed-in
   // members only) as a small strip at the bottom.
@@ -74,6 +75,7 @@ export default function GlobalNav() {
         </div>
         <Link href={META} className={`gnav-all${path?.startsWith(META) ? ' on' : ''}`}>Metadata</Link>
         <Link href="/batch" className={`gnav-all${path?.startsWith('/batch') ? ' on' : ''}`}>Batch</Link>
+        {finder && <Link href="/approved" className={`gnav-all gnav-wide${path?.startsWith('/approved') ? ' on' : ''}`}>Approved</Link>}
         <Link href="/file-review" className={`gnav-all${path?.startsWith('/file-review') ? ' on' : ''}`}>File review</Link>
         {/* Plain links: the library reads its filter from the address when it loads, so switching between
             Scripts and Software must load the page again. */}
@@ -89,6 +91,7 @@ export default function GlobalNav() {
       <Link href="/tools" className="gnav-all"><LayoutGrid size={15} aria-hidden="true" /> All tools</Link>
       <Link href={META} className="gnav-all"><Tags size={15} aria-hidden="true" /> Metadata</Link>
       <Link href="/batch" className="gnav-all"><Layers size={15} aria-hidden="true" /> Batch</Link>
+      {finder && <Link href="/approved" className="gnav-all"><BadgeCheck size={15} aria-hidden="true" /> Approved Finder</Link>}
       <Link href="/file-review" className="gnav-all"><FileSearch size={15} aria-hidden="true" /> File review</Link>
       <a href={SCRIPTS} className="gnav-all"><FileCode2 size={15} aria-hidden="true" /> Scripts</a>
       <Link href="/software-library" className="gnav-all"><Package size={15} aria-hidden="true" /> Software Library</Link>
