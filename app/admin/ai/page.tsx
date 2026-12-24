@@ -71,7 +71,7 @@ export default function AiSettingsPage() {
   return <main className="home">
     <div className="home-wrap tool-page">
       <section className="head"><div><p className="crumb"><Link href="/admin">Admin panel</Link></p><h1><Sparkles size={26} aria-hidden="true" /> AI settings</h1><p>The AI used by the Adobe Stock Metadata Generator. The main provider is tried first; if it fails (too slow, daily limit reached, server error) the backup takes over automatically. Keys are stored encrypted and never shown again.</p></div>
-        <Link className="btn ghost" href="/tools/adobe-stock-metadata-generator">Open the generator</Link></section>
+        <Link className="btn ghost" href="/metadata">Open the generator</Link></section>
       {message && <div className="adm-done" role="status">{message}</div>}
 
       <section className="adm-cards">

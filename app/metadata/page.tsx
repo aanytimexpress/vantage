@@ -9,7 +9,7 @@ import { readJpegMeta } from '@/lib/template-csv/jpeg-meta'
 import { shortenA4 } from '@/lib/print-size'
 import { ADOBE, describeArt, jpegSize, readArtInfo, TEMPLATE_EXT, writeJpegMeta, writeTemplateMeta } from '@/lib/stock-files'
 import type JSZip from 'jszip'
-import '../tools.css'
+import '../tools/tools.css'
 import './metadata.css'
 
 // A page or option count in a Comments text: "16 Pages", "1 Page", "3 Options".
@@ -986,7 +986,7 @@ export default function AdobeMetadataGenerator() {
     <div className="home-wrap tool-page md md2">
       <header className="md2-head start"><h1>Adobe Stock Metadata</h1></header>
 
-      {signedOut && <div className="alert md-alert" role="status"><LogIn size={17} aria-hidden="true" /><div><strong>Sign in to generate with AI</strong></div><Link className="btn primary sm" href={`/login?next=${encodeURIComponent('/tools/adobe-stock-metadata-generator')}`}><LogIn size={14} /> Sign in</Link></div>}
+      {signedOut && <div className="alert md-alert" role="status"><LogIn size={17} aria-hidden="true" /><div><strong>Sign in to generate with AI</strong></div><Link className="btn primary sm" href={`/login?next=${encodeURIComponent('/metadata')}`}><LogIn size={14} /> Sign in</Link></div>}
       {config && !config.configured && <div className="alert md-alert" role="alert"><AlertTriangle size={17} aria-hidden="true" /><div><strong>AI isn’t set up yet</strong><p>{config.isAdmin ? 'Add an API key for Claude, OpenAI or Gemini to start generating.' : 'Ask the admin to connect an AI provider. You can add templates now and write metadata by hand.'}</p></div>{config.isAdmin && <Link className="btn primary sm" href="/admin/ai"><Settings2 size={14} /> AI settings</Link>}</div>}
 
       {pickers}
@@ -1034,7 +1034,7 @@ export default function AdobeMetadataGenerator() {
               </div>
               <div className="md2-actions">
                 {running ? <button className="btn ghost" onClick={() => { stop.current = true }}><X size={15} /> Stop</button>
-                  : toRun > 0 && signedOut ? <Link className="btn primary" href={`/login?next=${encodeURIComponent('/tools/adobe-stock-metadata-generator')}`}><LogIn size={15} /> Sign in to generate</Link>
+                  : toRun > 0 && signedOut ? <Link className="btn primary" href={`/login?next=${encodeURIComponent('/metadata')}`}><LogIn size={15} /> Sign in to generate</Link>
                   : toRun > 0 && <button className="btn primary" disabled={!!zipBusy || (c.waiting + c.failed > 0 && !config?.configured)} onClick={() => void run()} title={items.some(i => i.bundle && folders.current.has(i.bundle.zipId)) ? 'Writes the metadata straight into your files as each one is ready' : undefined}><Sparkles size={15} /> Generate {toRun}</button>}
                 {c.failed > 0 && !running && <button className="btn ghost" onClick={() => run(items.filter(i => i.status === 'failed').map(i => i.id))}><RotateCcw size={15} /> Retry failed</button>}
                 {ready.length > 0 && <button className={`btn ${step === 3 && !inPlace.length && !unsavedCount ? 'primary' : 'ghost'}`} disabled={!exportRows.length || !!zipBusy || running} onClick={exportZip} title="One ZIP with all your files, metadata written in">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <FolderArchive size={15} />} Download ZIP</button>}

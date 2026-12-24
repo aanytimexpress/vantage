@@ -9,7 +9,7 @@ import NotificationBell from './Notifications'
 import ToolIcon from './ToolIcon'
 import { useTools } from './useTools'
 
-const META = '/tools/adobe-stock-metadata-generator'
+const META = '/metadata'
 const SCRIPTS = '/software-library?cat=scripts'
 const EXTENSIONS = '/software-library?cat=extensions'
 const label = (status: string) => status === 'coming_soon' ? 'Soon' : status === 'maintenance' ? 'Paused' : ''
