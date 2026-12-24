@@ -4,7 +4,7 @@ import { del, get, list, put } from '@vercel/blob'
 import { sql } from './db'
 
 // Backups of the whole database, kept in the private Blob store "bappi-backups", apart from the database itself.
-// - While the site is in use, a new one every 3 hours (started by the presence ping, see maybeBackup).
+// - While the site is in use, a new one every hour (started by the presence ping, see maybeBackup).
 // - Every night one more from the nightly cron, used or not.
 // Neon keeps its own second-by-second history for the last 6 hours (free plan), so the two overlap.
 // Kept: everything from the last 7 days, then one a day for 90 days, then one a month for good.
@@ -12,7 +12,7 @@ import { sql } from './db'
 // Short-lived rows that are never worth restoring: one-time sign-in codes and who is online right now.
 export const SKIP = new Set(['login_codes', 'presence'])
 const PREFIX = 'db/'
-const EVERY_HOURS = 3
+const EVERY_HOURS = 1
 
 export type Backup = { site: string; createdAt: string; skipped: string[]; tables: Record<string, { count: number; rows: unknown[] }> }
 
@@ -81,7 +81,7 @@ export async function pruneBackups() {
   return old.length
 }
 
-// Called on ordinary site traffic. Only one request every 3 hours wins the database row and takes the backup.
+// Called on ordinary site traffic. Only one request an hour wins the database row and takes the backup.
 let checked = 0
 export async function maybeBackup() {
   if (process.env.VERCEL_ENV !== 'production' || Date.now() - checked < 5 * 60000) return
@@ -95,7 +95,7 @@ export async function maybeBackup() {
       const b = await storeBackup()
       await sql()`UPDATE app_settings SET value = ${`${b.path} (${b.rows} rows)`} WHERE key = 'backup_last'`
     } catch (error) {
-      // Try again in about 15 minutes instead of waiting for the next 3 hours.
+      // Try again in about 15 minutes instead of waiting for the next hour.
       await sql()`UPDATE app_settings SET value = 'failed', updated_at = now() - make_interval(hours => ${EVERY_HOURS}) + interval '15 minutes' WHERE key = 'backup_last'`
       throw error
     }

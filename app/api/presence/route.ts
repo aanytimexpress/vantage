@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const guestId = typeof body.guestId === 'string' && /^[a-z0-9-]{8,64}$/i.test(body.guestId) ? body.guestId : null
   const key = me ? `user:${me.id}` : guestId ? `guest:${guestId}` : null
   const page = typeof body.page === 'string' ? body.page.slice(0, 60) : '/'
-  after(maybeBackup) // after the answer is sent: a database backup, at most one every 3 hours
+  after(maybeBackup) // after the answer is sent: a database backup, at most one an hour
   try {
     if (key) await touchPresence(key, me?.id ?? null, page)
     return NextResponse.json(await listOnline())

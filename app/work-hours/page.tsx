@@ -344,7 +344,7 @@ export default function Page() {
     <div className="wrap">
       <section className="head">
         <div>
-          <h1>Team hours</h1>
+          <h1>ContestDesign Team Hours</h1>
           <p>{loadingSaved ? 'Loading saved hours…' : scanned ? <>{scannedFor.month} {scannedFor.year}, from {inspected.toLocaleString()} Discord messages{savedAt && <span className="saved" style={savedStyle}><Check size={13} aria-hidden="true" /> Saved {formatSaved(savedAt)}</span>}</> : `Nothing saved for ${month} ${year} yet. Scan the channel to count everyone’s hours.`}</p>
         </div>
         <div className="controls">
