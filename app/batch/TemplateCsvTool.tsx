@@ -370,18 +370,7 @@ export default function TemplateCsvTool() {
       <input ref={fileInput} type="file" hidden multiple {...({ webkitdirectory: "", directory: "" } as any)} onChange={(e) => { onPick(e.target.files); e.target.value = ""; }} />
       <input ref={zipInput} type="file" hidden accept=".zip,application/zip" onChange={(e) => { onPick(e.target.files); e.target.value = ""; }} />
 
-      <header className="tcsv-hero">
-        <div>
-          <span className="tcsv-eyebrow">Stock Contributor Tools</span>
-          <h1>Adobe Stock Template CSV</h1>
-          <p>Drop your templates folder. The metadata form fills itself from your preview images, checks every cell against Adobe Stock&apos;s rules, and gives you a CSV that uploads first time.</p>
-        </div>
-        <ol className="tcsv-steps">
-          <li className={rows.length ? "done" : "now"}><b>1</b>Add folder</li>
-          <li className={rows.length && !errors.length ? "done" : rows.length ? "now" : ""}><b>2</b>Check the sheet</li>
-          <li className={rows.length && !errors.length ? "now" : ""}><b>3</b>Download ZIPs + CSV</li>
-        </ol>
-      </header>
+      <header className="tcsv-hero"><h1>Adobe Stock Template CSV</h1></header>
 
       <section className={`tcsv-controls ${batch ? "" : "needs-batch"}`}>
         <div className="tcsv-once"><b>Batch setup</b><span>Write it once. It is added to every template name.</span></div>
@@ -460,8 +449,7 @@ export default function TemplateCsvTool() {
             empty={
               <button className="tcsv-drop" onClick={addFolder}>
                 <span className="ico" aria-hidden><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M12 10v6M9 13l3-3 3 3" /></svg></span>
-                <b>Select your templates folder, or the ZIP from the Metadata generator</b>
-                <span>Click here or drop it anywhere on this page. Title, keywords, size and pages come from the generator. Every cell stays editable.</span>
+                <b>Drop your folder or generator ZIP</b>
               </button>
             }
           />

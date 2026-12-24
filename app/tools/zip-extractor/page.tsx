@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Download, File, FileArchive, Folder, Loader2, Search, UploadCloud, X } from 'lucide-react'
+import { Download, File, Folder, Search, X } from 'lucide-react'
+import DropBox, { ToolHead } from '@/components/DropBox'
 import { track } from '@/lib/track'
 import { size } from '@/components/BatchImageTool'
 import '../tools.css'
@@ -18,9 +19,7 @@ export default function ZipExtractor() {
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [preview, setPreview] = useState<{ name: string; url: string } | null>(null)
-  const [dragging, setDragging] = useState(false)
   const zip = useRef<Zip | null>(null)
-  const input = useRef<HTMLInputElement>(null)
   useEffect(() => { track('zip-extractor', 'open') }, [])
 
   const open = async (file?: File) => {
@@ -69,16 +68,12 @@ export default function ZipExtractor() {
 
   return <main className="home">
     <div className="home-wrap tool-page">
-      <section className="head"><div><p className="crumb">File Tools</p><h1><FileArchive size={26} aria-hidden="true" /> ZIP Extractor</h1><p>Open a ZIP file right in your browser, look inside, preview images and save only the files you need.</p></div></section>
+      <ToolHead title="ZIP Extractor" />
 
-      {!entries.length && <div className={`drop${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); open(e.dataTransfer.files[0]) }} onClick={() => !busy && input.current?.click()} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') input.current?.click() }}>
-        {busy ? <Loader2 className="spin" size={34} aria-hidden="true" /> : <UploadCloud size={34} aria-hidden="true" />}
-        <strong>{busy ? `Opening ${name}…` : 'Drop a ZIP file here, or click to choose'}</strong><span>Up to 500 MB · stays on your computer</span>
-        <input ref={input} type="file" accept=".zip,application/zip" hidden onChange={e => { open(e.target.files?.[0]); e.target.value = '' }} />
-      </div>}
+      {!entries.length && <DropBox title="Drop your ZIP" button="Choose ZIP" accept=".zip,application/zip" busy={busy ? `Opening ${name}…` : ''} onFiles={files => void open(files[0])} />}
       {error && <div className="alert" role="alert"><div><strong>That didn’t work</strong><p>{error}</p></div></div>}
 
-      {entries.length > 0 && <>
+      {entries.length > 0 && <div className="tu-working">
         <section className="adm-cards">
           <div className="stat"><span>ZIP file</span><strong className="zx-name" title={name}>{name}</strong></div>
           <div className="stat"><span>Files</span><strong>{entries.length}</strong></div>
@@ -99,7 +94,7 @@ export default function ZipExtractor() {
           {shown.length > 2000 && <p className="adm-hint pad">Showing the first 2,000 files. Search to find others.</p>}
           {!shown.length && <p className="none">No file matches “{query}”.</p>}
         </section>
-      </>}
+      </div>}
 
       {preview && <div className="cmdk-back" onMouseDown={() => { URL.revokeObjectURL(preview.url); setPreview(null) }}>
         <div className="zx-preview" onMouseDown={e => e.stopPropagation()}>

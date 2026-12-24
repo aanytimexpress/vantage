@@ -4,7 +4,7 @@
 // All three keep their metadata in an XMP packet, so one writer serves them all.
 export const TEMPLATE_EXT = /\.(ait|ai|indt|indd|psdt|psd|psb)$/i
 import { Decompress as Zstd } from 'fzstd' // Illustrator 2024+ keeps its document data Zstandard-compressed
-import { fromPoints, unitForPoints } from './print-size'
+import { fromPoints, isA4, sizeText, unitForPoints } from './print-size'
 import { indesignPageSize, isIndesignFile } from './indesign'
 
 const enc = new TextEncoder()
@@ -264,7 +264,6 @@ function pointsInfo(boxes: [number, number][], hint?: string, pages = boxes.leng
 }
 
 const UNITS: Record<string, string> = { pixels: 'px', points: 'px', picas: 'px', millimeters: 'mm', centimeters: 'cm', inches: 'in' }
-const round = (n: number) => String(Math.round(n * 100) / 100)
 
 // Page size and count. Illustrator and InDesign record both in the file's XMP (xmpTPg:MaxPageSize,
 // xmpTPg:NPages); Photoshop keeps the canvas size in its own header. For Illustrator the PDF part also lists
@@ -342,8 +341,11 @@ function pdfPageBoxes(bytes: Uint8Array): [number, number][] {
 }
 // Pixels are whole numbers; print units (mm, cm, in) keep two decimals.
 export const describeArt = (a: ArtInfo) => {
-  const n = (v: number) => a.unit === 'px' ? String(Math.round(v)) : round(v)
-  const size = a.sizes?.length ? `${a.sizes.join(' / ')} ${a.unit}` : `${n(a.width)} x ${n(a.height)} ${a.unit}`
+  // Several artboard sizes: "210 x 297 / 100 x 150 mm", with an A4 one written as A4.
+  const many = a.sizes?.map(s => { const [w, h] = s.split(' x ').map(Number); return isA4(w, h, a.unit) ? 'A4' : s })
+  const list = many && [...new Set(many)]
+  const size = !list?.length ? sizeText(a.width, a.height, a.unit) : list.every(s => s === 'A4') ? 'A4'
+    : list[list.length - 1] === 'A4' ? list.map(s => s === 'A4' ? s : `${s} ${a.unit}`).join(' / ') : `${list.join(' / ')} ${a.unit}`
   return a.pages ? `${size}, ${a.pages} ${a.pages === 1 ? 'Page' : 'Pages'}` : size
 }
 

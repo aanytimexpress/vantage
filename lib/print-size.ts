@@ -52,3 +52,24 @@ export function fromPoints(pt: number, unit: SizeUnit): number {
   if (unit === 'in') return Math.round((pt / 72) * 100) / 100
   return Math.round(pt)
 }
+
+// A4 in each unit: 210 x 297 mm, 21 x 29.7 cm, 8.27 x 11.69 in, and in pixels at 72, 96, 150 and 300 ppi.
+const A4: Record<string, [number, number, number][]> = {
+  mm: [[210, 297, 0.6]], cm: [[21, 29.7, 0.06]], in: [[8.27, 11.69, 0.03]],
+  px: [[595, 842, 1], [794, 1123, 1], [1240, 1754, 2], [2480, 3508, 2]],
+}
+export const isA4 = (w: number, h: number, unit: string) => {
+  const [short, long] = w < h ? [w, h] : [h, w]
+  return (A4[unit] ?? []).some(([a, b, tol]) => Math.abs(short - a) <= tol && Math.abs(long - b) <= tol)
+}
+
+/** A size the way it is written in Comments and the CSV: "A4" for an A4 page (either way up), else "1080 x 1350 px". */
+export function sizeText(w: number, h: number, unit: string): string {
+  if (isA4(w, h, unit)) return 'A4'
+  const n = (v: number) => unit === 'px' ? String(Math.round(v)) : String(Math.round(v * 100) / 100)
+  return `${n(w)} x ${n(h)} ${unit}`
+}
+
+/** Older Comments that spell an A4 page out ("210 x 297 mm, 2 Pages") in today's form ("A4, 2 Pages"). */
+export const shortenA4 = (text: string) =>
+  text.replace(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(px|mm|cm|in)\b/gi, (all, w, h, u) => isA4(Number(w), Number(h), u.toLowerCase()) ? 'A4' : all)

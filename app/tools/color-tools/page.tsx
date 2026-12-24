@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Copy, Pipette } from 'lucide-react'
+import { ToolHead } from '@/components/DropBox'
 import { track } from '@/lib/track'
 import '../tools.css'
 
@@ -52,7 +53,8 @@ export default function ColorTools() {
   const [hex, setHex] = useState('#6D78FF')
   const [text, setText] = useState('#FFFFFF')
   const [draft, setDraft] = useState('#6D78FF')
-  useEffect(() => { track('color-tools', 'open') }, [])
+  const [dropper, setDropper] = useState(false) // known only in the browser, so it is set after the first paint
+  useEffect(() => { track('color-tools', 'open'); setDropper('EyeDropper' in window) }, [])
   const rgb = parseHex(hex) ?? { r: 109, g: 120, b: 255 }
   const hsl = toHsl(rgb)
   const textRgb = parseHex(text) ?? { r: 255, g: 255, b: 255 }
@@ -79,7 +81,7 @@ export default function ColorTools() {
 
   return <main className="home">
     <div className="home-wrap tool-page">
-      <section className="head"><div><p className="crumb">Design Tools</p><h1><Pipette size={26} aria-hidden="true" /> Color Tools</h1><p>Convert colors, build shades and palettes, and check text contrast. Click any swatch to copy it.</p></div></section>
+      <ToolHead title="Color Tools" />
       <div className="tl-layout">
         <aside className="adm-box tl-controls">
           <h2>Your color</h2>
@@ -87,7 +89,7 @@ export default function ColorTools() {
           <div className="ct-pick">
             <input type="color" value={hex} onChange={e => set(e.target.value)} aria-label="Pick a color" />
             <input type="text" value={draft} onChange={e => set(e.target.value)} aria-label="Hex color" spellCheck={false} />
-            {typeof window !== 'undefined' && 'EyeDropper' in window && <button className="tl-copy" onClick={pick} title="Pick a color from the screen"><Pipette size={14} /></button>}
+            {dropper && <button className="tl-copy" onClick={pick} title="Pick a color from the screen"><Pipette size={14} /></button>}
           </div>
           <CopyRow label="HEX" value={hex.toUpperCase()} />
           <CopyRow label="RGB" value={`rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`} />

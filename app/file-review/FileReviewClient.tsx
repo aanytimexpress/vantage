@@ -1,7 +1,9 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileSearch, FolderOpen, Info, Loader2, Lock, Settings2, ShieldCheck, Trash2, UploadCloud, XCircle } from 'lucide-react'
+import { ToolHead } from '@/components/DropBox'
+import { CircleHelp, AlertTriangle, CheckCircle2, ChevronDown, Download, FolderOpen, Info, Loader2, Lock, Settings2, ShieldCheck, Trash2, UploadCloud, XCircle } from 'lucide-react'
 import type { Issue, Mark, Options, TemplateFacts } from '@/lib/file-review/types'
 import { GROUPS, MANUAL, CATEGORY_NAMES, PRINT_CATEGORIES, SCREEN_CATEGORIES, type Group } from '@/lib/file-review/rules'
 import { BRAND_GROUPS, brandCsv, brandList } from '@/lib/file-review/brands'
@@ -291,33 +293,30 @@ export default function FileReviewClient() {
 
   return <main className="home">
     <div className="home-wrap tool-page fr">
-      <section className="head"><div>
-        <p className="crumb">Stock Contributor Tools</p>
-        <h1><FileSearch size={26} aria-hidden="true" /> File review</h1>
-        <p>Check Adobe Stock design templates before you upload: the main file (AIT, INDT), Thumbnail.jpg and Preview1.jpg. Every problem is marked in red where it sits in the design. Photoshop (PSDT) review is coming soon.</p>
-      </div>
-      {access?.isSuper && <button className="btn ghost sm" onClick={() => setShowSettings(v => !v)}><Settings2 size={15} aria-hidden="true" /> Settings</button>}
-      </section>
+      <ToolHead title="File Review" />
 
       {access?.isSuper && showSettings && settings && <SettingsPanel settings={settings} onSave={putSettings} />}
 
       {access && !access.canUse && <div className="fr-locked">
         <Lock size={22} aria-hidden="true" />
-        <div><strong>View only</strong><p>File review is open to the site admin for now. You can see below what it checks; uploading and checking files will open to accounts later.</p></div>
+        <strong>{access.signedIn ? 'File review is closed for now' : 'Sign in to check your files'}</strong>
+        {!access.signedIn && <Link className="btn primary sm" href="/login?next=%2Ffile-review">Sign in</Link>}
       </div>}
 
       {access?.canUse && <>
-        <div className={`drop${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
-          <UploadCloud size={34} aria-hidden="true" />
-          <strong>Drop template ZIPs or folders here</strong>
-          <span>One ZIP or folder per template (template file, Thumbnail.jpg, Preview1.jpg), or a single SVG to check just the design. Add the metadata CSV to check it too. For InDesign, a PDF export with the same name gives red marks on the pages. Files stay on your computer; small copies of the preview and pages go to the AI logo check.</span>
+        <section className="tu-box"><div className={`tu-drop${dragging ? ' over' : ''}${items.length ? ' small' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
+          <span className="tu-icon"><UploadCloud aria-hidden="true" /></span>
+          <strong>{items.length ? 'Drop more' : 'Drop your templates'}</strong>
           <div className="fr-pick">
-            <button className="btn primary sm" onClick={() => pickZip.current?.click()}><UploadCloud size={15} aria-hidden="true" /> Choose ZIPs</button>
-            <button className="btn ghost sm" onClick={() => pickFolder.current?.click()}><FolderOpen size={15} aria-hidden="true" /> Choose folder</button>
+            <button className={`btn primary${items.length ? ' sm' : ''}`} onClick={() => pickZip.current?.click()}><UploadCloud size={16} aria-hidden="true" /> Choose ZIPs</button>
+            <button className={`btn ghost${items.length ? ' sm' : ''}`} onClick={() => pickFolder.current?.click()}><FolderOpen size={16} aria-hidden="true" /> Choose folder</button>
           </div>
+          {!items.length && <small>AIT, INDT, SVG</small>}
           <input ref={pickZip} type="file" multiple accept=".zip,.csv,.pdf,.svg" hidden onChange={e => { take(Array.from(e.target.files ?? []), []); e.target.value = '' }} />
           <input ref={pickFolder} type="file" hidden {...{ webkitdirectory: '', directory: '' }} onChange={e => { onFolderPick(e.target.files); e.target.value = '' }} />
         </div>
+        {access.isSuper && <div className="tu-foot"><button className="btn ghost sm" aria-expanded={showSettings} onClick={() => setShowSettings(v => !v)}><Settings2 size={15} aria-hidden="true" /> Settings</button></div>}
+        </section>
         {error && <div className="alert" role="alert"><div><strong>That didn’t work</strong><p>{error}</p></div></div>}
         {csv && <div className="adm-box fr-csv"><strong>Metadata CSV: {csv.name}</strong> <span className="muted">{csv.rows.length} rows</span>
           {csv.issues.map(i => <p key={i.id} className={`fr-lv ${i.level}`}>{levelIcon(i.level)} {i.title}{i.detail ? ` ${i.detail}` : ''}</p>)}
@@ -497,9 +496,14 @@ function WhatItChecks() {
     ['similar', ['Templates that look almost the same as others in the batch or earlier reviews']],
     ['metadata', ['The metadata CSV: file name, title, 5 to 49 keywords, category, color space, size, pages, disclaimer']],
   ]
-  return <section className="adm-box fr-what">
-    <h2><ShieldCheck size={18} aria-hidden="true" /> What File review checks</h2>
+  return <details className="md3-help fr-help"><summary><CircleHelp size={18} aria-hidden="true" /> Help &amp; what it checks <ChevronDown size={18} aria-hidden="true" /></summary><div className="fr-what">
+    <ul className="fr-how">
+      <li>Give one ZIP or folder per template: the template file (AIT or INDT), Thumbnail.jpg and Preview1.jpg. A single SVG checks just the design.</li>
+      <li>Add the metadata CSV to check it too. For InDesign, a PDF export with the same name gives red marks on the pages.</li>
+      <li>Your files stay on your computer. Small copies of the preview and pages go to the AI logo check.</li>
+      <li>Photoshop (PSDT) review is coming soon.</li>
+    </ul>
     <div className="fr-what-grid">{rows.map(([g, list]) => <div key={g}><strong>{GROUPS.find(x => x.id === g)?.label}</strong><ul>{list.map(t => <li key={t}>{t}</li>)}</ul></div>)}</div>
     <p className="adm-hint">Based on Adobe Stock’s rules for design template contributors. Some things can only be judged by a person, so each template also gets a checklist.</p>
-  </section>
+  </div></details>
 }

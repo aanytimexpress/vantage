@@ -13,7 +13,7 @@ export default function ImageResizer() {
   const [quality, setQuality] = useState(90)
   const valid = mode === 'percent' ? percent >= 1 && percent <= 400 : width >= 1 && height >= 1 && width <= 16000 && height <= 16000
   return <BatchImageTool tool="image-resizer" icon="Scaling" title="Image Resizer" suffix="-resized" zipLabel="Resized-Images" ready={valid}
-    intro="Resize many images to the same size in one go."
+    verb="Resize"
     job={file => ({ type: file.type, quality: quality / 100, ...(mode === 'percent' ? { scale: percent / 100 } : mode === 'fit' ? { maxWidth: width, maxHeight: height } : { maxWidth: width, maxHeight: height, exact: true }) })}
     controls={<>
       <div className="tl-row"><span>Resize by</span><div className="tl-seg">
@@ -27,7 +27,7 @@ export default function ImageResizer() {
           <label className="tl-row"><span>Width (px)</span><input type="number" min={1} max={16000} value={width} onChange={e => setWidth(Number(e.target.value))} /></label>
           <label className="tl-row"><span>Height (px)</span><input type="number" min={1} max={16000} value={height} onChange={e => setHeight(Number(e.target.value))} /></label>
         </div>}
-      <p className="adm-hint">{mode === 'fit' ? 'Each image shrinks to fit inside this box and keeps its shape. Smaller images are not enlarged.' : mode === 'exact' ? 'Every image becomes exactly this size. Images with a different shape will be stretched.' : 'Every image is scaled by the same amount.'}</p>
-      <label className="tl-row"><span>Quality: {quality}%</span><input type="range" min={40} max={100} value={quality} onChange={e => setQuality(Number(e.target.value))} /><em>Applies to JPG and WebP. PNG stays lossless.</em></label>
+      {mode === 'exact' && <p className="adm-hint">Images with a different shape will be stretched.</p>}
+      <label className="tl-row"><span>Quality: {quality}%</span><input type="range" min={40} max={100} value={quality} onChange={e => setQuality(Number(e.target.value))} /></label>
     </>} />
 }

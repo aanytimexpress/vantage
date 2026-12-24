@@ -57,3 +57,38 @@
 .site-foot nav a:hover { color: var(--head); }
 .site-foot-bottom { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; max-width: 1200px; margin: 0 auto; padding: 16px var(--gutter, 24px) 28px; border-top: 1px solid var(--line); color: var(--faint, var(--muted)); font-size: 13px; }
 @media (max-width: 720px) { .site-foot-in { grid-template-columns: 1fr 1fr; } .site-foot-brand { grid-column: 1 / -1; } }
+
+/* ---- Tool pages (Dec 2026): centered name, one big drop box, settings under it, demo video, folded help ---- */
+.md3-guide { width: 100%; max-width: calc(1240px + 2 * var(--gutter, 24px)); margin: 0 auto; padding: 0 var(--gutter, 24px) 56px; }
+.md3-guide video { display: block; width: min(820px, 100%); height: auto; margin: 0 auto 36px; aspect-ratio: 16 / 9; border-radius: 18px; background: #e9ecfb; box-shadow: 0 0 0 1px var(--line), 0 18px 44px rgba(60, 60, 140, .16); }
+.home:has(.md2-list, .md2-history, .tu-working) ~ .md3-guide video { display: none; }
+.md3-help { border-radius: 18px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+.md3-help > summary { display: flex; align-items: center; gap: 10px; padding: 18px 22px; border-radius: 18px; color: var(--head); font-weight: 650; list-style: none; cursor: pointer; }
+.md3-help > summary::-webkit-details-marker { display: none; }
+.md3-help > summary:focus-visible { outline: 2px solid #8b93ff; outline-offset: 2px; }
+.md3-help > summary svg:last-child { margin-left: auto; transition: transform .15s; }
+.md3-help[open] > summary svg:last-child { transform: rotate(180deg); }
+.md3-help .tool-guide { margin-top: 0; border-top: 0; padding-top: 0; }
+.tu-head { display: flex; justify-content: center; margin: 18px 0 28px; text-align: center; }
+.tu-head h1 { margin: 0; color: var(--head); font-family: var(--font-display); font-size: clamp(28px, 3.4vw, 40px); font-weight: 750; line-height: 1.15; letter-spacing: -.02em; }
+.tu-box { padding: 18px; border-radius: 22px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line), 0 14px 36px rgba(60, 60, 140, .08); }
+.tu-drop { display: grid; justify-items: center; align-content: center; gap: 16px; min-height: 340px; padding: 40px 24px; border: 2px dashed color-mix(in srgb, #6d78ff 38%, transparent); border-radius: 20px; background: color-mix(in srgb, #6d78ff 3%, var(--bg-2)); text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.tu-drop:hover, .tu-drop.over { border-color: #6d78ff; }
+.tu-drop.over { background: color-mix(in srgb, #6d78ff 12%, var(--bg-2)); }
+.tu-icon { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: color-mix(in srgb, #6d78ff 13%, transparent); color: #6d78ff; }
+.tu-icon svg { width: 38px; height: 38px; }
+.tu-drop strong { max-width: 100%; color: var(--head); font-family: var(--font-display); font-size: 27px; font-weight: 700; overflow-wrap: anywhere; }
+.tu-drop .btn:not(.sm) { height: 48px; padding: 0 24px; border-radius: 12px; font-size: 16px; }
+.tu-drop small { color: var(--faint); font-size: 13px; }
+.tu-drop.small { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; min-height: 0; padding: 14px; border-radius: 14px; }
+.tu-drop.small .tu-icon { width: 38px; height: 38px; } .tu-drop.small .tu-icon svg { width: 18px; height: 18px; }
+.tu-drop.small strong { font-size: 15px; }
+.tu-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px 28px; align-items: start; padding: 22px 6px 4px; }
+.tu-controls .adm-hint { margin: 0; align-self: center; } .tu-controls .tl-check { align-self: center; }
+.tu-foot { display: flex; flex-wrap: wrap; gap: 12px; padding: 16px 4px 0; }
+.home:has(.tu-head) { flex: none; min-height: 0; }
+.home:has(.tu-head) .home-wrap { padding-bottom: 40px; }
+.home:has(.tu-head) .adm-box { border-radius: 20px; }
+.home:has(.tu-head) .tl-layout { margin-top: 0; }
+@media (max-width: 860px) { .tu-drop { min-height: 280px; } }
+.tu-working .admin-table-wrap { position: relative; }

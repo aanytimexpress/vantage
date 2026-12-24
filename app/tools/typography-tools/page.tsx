@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Copy, Type } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
+import { ToolHead } from '@/components/DropBox'
 import { track } from '@/lib/track'
 import '../tools.css'
 
@@ -40,7 +41,7 @@ export default function TypographyTools() {
 
   return <main className="home">
     <div className="home-wrap tool-page">
-      <section className="head"><div><p className="crumb">Design Tools</p><h1><Type size={26} aria-hidden="true" /> Typography Tools</h1><p>Build a harmonious type scale, preview font pairs, and copy ready-to-use CSS.</p></div></section>
+      <ToolHead title="Typography Tools" />
       <div className="tl-layout">
         <aside className="adm-box tl-controls">
           <h2>Settings</h2>
