@@ -26,7 +26,8 @@ const COPY: Record<Kind, { subject: string; preheader: string; title: string; bo
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
 // Table-based layout with inline styles so it looks the same in Gmail, Outlook and phone mail apps.
-// Deliberately plain: logo, title, one line of text, one button, the fallback link and a short footer.
+// Matches the site: dark navy page, a purple-to-blue glow line, the BAPPI logo, one gradient button.
+// Solid bgcolor fallbacks sit under every gradient for mail apps that don't draw gradients (Outlook).
 const FONT = "'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif"
 function html(kind: Kind, name: string, link: string, site: string) {
   const c = COPY[kind]
@@ -34,32 +35,34 @@ function html(kind: Kind, name: string, link: string, site: string) {
   const host = site.replace(/^https?:\/\//, '')
   const expiry = kind === 'verify' ? 'This link expires in 3 days.' : 'This link expires in 1 hour.'
   const ignore = kind === 'verify' ? 'If you didn’t create an account, you can ignore this email.' : 'If you didn’t ask for this, you can ignore this email. Your password stays the same.'
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${c.subject}</title></head>
-<body style="margin:0;padding:0;background:#f5f6f8;-webkit-font-smoothing:antialiased">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"><title>${c.subject}</title></head>
+<body style="margin:0;padding:0;background:#0b0b1f;-webkit-font-smoothing:antialiased" bgcolor="#0b0b1f">
 <span style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${c.preheader}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6f8;padding:40px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0b0b1f" style="background:#0b0b1f;background-image:radial-gradient(120% 60% at 50% 0%,#2a1f6e 0%,#0b0b1f 60%);padding:40px 16px">
 <tr><td align="center">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
-    <tr><td style="padding:0 4px 20px">
-      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-        <td style="width:32px;height:32px"><img src="https://bappi.online/logo.png" width="32" height="32" alt="BAPPI" style="display:block;border-radius:9px"></td>
-        <td style="padding-left:10px;font:700 16px ${FONT};color:#111827">BAPPI</td>
-      </tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px">
+    <tr><td align="center" style="padding:0 0 24px">
+      <img src="https://bappi.online/logo.png" width="56" height="56" alt="BAPPI" style="display:block;border-radius:16px;border:0">
+      <div style="margin-top:10px;font:800 18px ${FONT};letter-spacing:2px;color:#ffffff">BAPPI</div>
     </td></tr>
-    <tr><td style="background:#ffffff;border:1px solid #e5e7eb;border-radius:14px;padding:36px 36px 32px;font-family:${FONT}">
-      <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:700;color:#111827">${c.title}</h1>
-      <p style="margin:0 0 8px;font-size:15px;line-height:1.6;color:#374151">Hi ${esc(name)},</p>
-      <p style="margin:0 0 28px;font-size:15px;line-height:1.6;color:#374151">${c.body}</p>
-      <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:10px;background:#5b4cf0">
-        <a href="${link}" target="_blank" style="display:inline-block;padding:13px 26px;font:600 15px ${FONT};color:#ffffff;text-decoration:none;border-radius:10px">${c.button}</a>
+    <tr><td bgcolor="#14142e" style="background:#14142e;border:1px solid #2c2a5c;border-radius:18px;overflow:hidden">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td height="4" bgcolor="#7c5cff" style="height:4px;line-height:4px;font-size:0;background:#7c5cff;background-image:linear-gradient(90deg,#a855f7,#6d78ff,#22d3ee)">&nbsp;</td></tr></table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:34px 34px 30px;font-family:${FONT}">
+        <h1 style="margin:0 0 14px;font-size:24px;line-height:1.3;font-weight:800;color:#ffffff">${c.title}</h1>
+        <p style="margin:0 0 8px;font-size:15px;line-height:1.65;color:#c9cbe8">Hi ${esc(name)},</p>
+        <p style="margin:0 0 28px;font-size:15px;line-height:1.65;color:#c9cbe8">${c.body}</p>
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#7c5cff" style="border-radius:12px;background:#7c5cff;background-image:linear-gradient(135deg,#6d78ff,#a855f7)">
+          <a href="${link}" target="_blank" style="display:inline-block;padding:14px 28px;font:700 15px ${FONT};color:#ffffff;text-decoration:none;border-radius:12px">${c.button} &rarr;</a>
+        </td></tr></table>
+        <p style="margin:26px 0 0;font-size:13px;line-height:1.65;color:#8e90b8">${expiry} ${ignore}</p>
+        <div style="height:1px;background:#2c2a5c;margin:24px 0 16px;line-height:1px;font-size:0">&nbsp;</div>
+        <p style="margin:0 0 4px;font-size:12px;line-height:1.6;color:#8e90b8">Button not working? Paste this link into your browser:</p>
+        <p style="margin:0;font-size:12px;line-height:1.6;word-break:break-all"><a href="${link}" style="color:#a99bff;text-decoration:none">${link}</a></p>
       </td></tr></table>
-      <p style="margin:28px 0 0;font-size:13px;line-height:1.6;color:#6b7280">${expiry} ${ignore}</p>
-      <div style="height:1px;background:#f0f1f3;margin:24px 0 18px"></div>
-      <p style="margin:0 0 4px;font-size:12px;line-height:1.6;color:#9ca3af">Button not working? Paste this link into your browser:</p>
-      <p style="margin:0;font-size:12px;line-height:1.6;word-break:break-all"><a href="${link}" style="color:#5b4cf0;text-decoration:none">${link}</a></p>
     </td></tr>
-    <tr><td align="center" style="padding:20px 12px 0;font:12px/1.7 ${FONT};color:#9ca3af">
-      &copy; ${year} BAPPI &middot; <a href="${site}" style="color:#9ca3af;text-decoration:none">${host}</a>
+    <tr><td align="center" style="padding:22px 12px 0;font:12px/1.7 ${FONT};color:#6f7199">
+      Free design tools, team hours and file review for designers.<br>
+      &copy; ${year} BAPPI &middot; <a href="${site}" style="color:#a99bff;text-decoration:none">${host}</a>
     </td></tr>
   </table>
 </td></tr></table></body></html>`
