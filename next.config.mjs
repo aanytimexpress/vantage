@@ -25,6 +25,8 @@ const nextConfig = {
   async redirects() {
     return [
       { source: '/tools/adobe-stock-template-csv/:path*', destination: '/batch', permanent: false },
+      // Color Tools was removed.
+      { source: '/tools/color-tools', destination: '/tools', permanent: false },
       // The metadata generator has a short address now; links to the long one keep working.
       { source: '/tools/adobe-stock-metadata-generator', destination: '/metadata', permanent: true },
     ]
