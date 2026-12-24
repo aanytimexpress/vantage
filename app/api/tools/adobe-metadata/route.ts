@@ -55,8 +55,10 @@ export async function POST(request: Request) {
   // Try the main provider, then the backup. Without a real backup, a busy Gemini model is retried once
   // with a sister model (same key): "high demand" is usually limited to one model at a time.
   // Everything stays inside the 60 second function limit.
-  const sister = order.length === 1 && order[0].provider === 'gemini' ? PROVIDERS.gemini.models.find(m => m !== order[0].model) : undefined
-  const plan = order.length > 1 ? order : [order[0], sister ? { provider: order[0].provider, model: sister } : order[0]]
+  // With a backup from another company, that sister model is tried in between, so the backup's small free
+  // allowance is only used when Gemini can't answer at all.
+  const sister = order[0].provider === 'gemini' && order[1]?.provider !== 'gemini' ? PROVIDERS.gemini.models.find(m => m !== order[0].model) : undefined
+  const plan = order.length > 1 ? (sister ? [order[0], { provider: order[0].provider, model: sister }, order[1]] : order) : [order[0], sister ? { provider: order[0].provider, model: sister } : order[0]]
   const busy: AiError[] = []
   const errors: string[] = []
   const started = Date.now()
@@ -67,7 +69,7 @@ export async function POST(request: Request) {
     if (left < 10_000) break
     // Two tries fit in the 60 second limit: the first may use about half, so a slow or overloaded model
     // never uses up the time the second try (backup provider or sister model) needs.
-    const budget = i === 0 && plan.length > 1 ? Math.min(27_000, left - 12_000) : Math.min(40_000, left)
+    const budget = i === plan.length - 1 ? Math.min(40_000, left) : Math.min(plan.length > 2 ? (i ? 14_000 : 20_000) : 27_000, left - 12_000)
     last = target
     try {
       const answer = await askVision(s, target, SYSTEM, prompt, body.image, mime, budget)
