@@ -9,7 +9,8 @@ export type Provider = 'gemini' | 'mistral' | 'cerebras' | 'cloudflare' | 'anthr
 type ProviderInfo = { label: string; defaultModel: string; models: string[]; free: boolean; keyHint: string; needsAccountId?: boolean }
 export const PROVIDERS: Record<Provider, ProviderInfo> = {
   gemini: { label: 'Google Gemini', free: true, defaultModel: 'gemini-3.5-flash-lite', models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'], keyHint: 'aistudio.google.com → Get API key' },
-  mistral: { label: 'Mistral', free: true, defaultModel: 'mistral-small-latest', models: ['mistral-small-latest', 'mistral-large-latest', 'ministral-14b-latest'], keyHint: 'console.mistral.ai → API keys' },
+  // Mistral's free plan stopped including the API in Nov 2026 (402 "You need a subscription"): it needs prepaid credit.
+  mistral: { label: 'Mistral', free: false, defaultModel: 'mistral-small-latest', models: ['mistral-small-latest', 'mistral-large-latest', 'ministral-14b-latest'], keyHint: 'console.mistral.ai → API keys' },
   // Cerebras has no lasting free plan any more, only a short trial credit.
   cerebras: { label: 'Cerebras', free: false, defaultModel: 'gemma-4-31b', models: ['gemma-4-31b'], keyHint: 'cloud.cerebras.ai → API Keys' },
   cloudflare: { label: 'Cloudflare Workers AI', free: true, needsAccountId: true, defaultModel: '@cf/meta/llama-4-scout-17b-16e-instruct', models: ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/qwen/qwen3.8-27b', '@cf/meta/llama-3.2-11b-vision-instruct'], keyHint: 'dash.cloudflare.com → AI → Workers AI → Use REST API (token with Workers AI permission)' },

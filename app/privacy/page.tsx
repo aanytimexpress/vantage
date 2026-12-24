@@ -15,7 +15,7 @@ export default function Page() {
       <h2>Files you use in the tools</h2>
       <ul>
         <li>The image, design and file tools work inside your browser. Your files are not uploaded to our server.</li>
-        <li>The Adobe Stock Metadata Generator sends a small preview of each design to an AI provider (Google Gemini, or Mistral when it is busy) so it can write keywords. We do not store the preview. The title, keywords and category it returns are saved in your history, which you can delete at any time.</li>
+        <li>The Adobe Stock Metadata Generator sends a small preview of each design to an AI provider (for example Google Gemini) so it can write keywords. We do not store the preview. The title, keywords and category it returns are saved in your history, which you can delete at any time.</li>
       </ul>
       <h2>Team hours</h2>
       <p>For team members, daily work reports from our Discord channel are read to count monthly hours.</p>
