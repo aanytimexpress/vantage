@@ -11,9 +11,11 @@ export async function GET(request: Request) {
   const next = here.searchParams.get('next') ?? ''
   if (!googleReady()) return NextResponse.redirect(`${base}/login?error=not_configured`)
   const { url, cookie } = startGoogle(here.origin)
+  // Google posts the answer back from its own site, and browsers only send SameSite=None cookies with such a post.
+  const kind = { httpOnly: true, secure: true, sameSite: cookie.startsWith('idtoken') ? 'none' as const : 'lax' as const, path: '/api/auth/google', maxAge: 600 }
   const response = NextResponse.redirect(url)
-  response.cookies.set(GOOGLE_COOKIE, cookie, { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth/google', maxAge: 600 })
-  if (next.startsWith('/') && !next.startsWith('//') && next.length < 300) response.cookies.set('dx_next', next, { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/auth/google', maxAge: 600 })
+  response.cookies.set(GOOGLE_COOKIE, cookie, kind)
+  if (next.startsWith('/') && !next.startsWith('//') && next.length < 300) response.cookies.set('dx_next', next, kind)
   return response
 }
 export const dynamic = 'force-dynamic'
