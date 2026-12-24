@@ -5,10 +5,12 @@ import { sql } from './db'
 // (AES-256-GCM, key derived from AUTH_SECRET) and never sent to the browser.
 // A main provider is used first; an optional backup provider takes over when the main one fails
 // (timeout, daily limit reached, server error).
-export type Provider = 'gemini' | 'mistral' | 'cerebras' | 'cloudflare' | 'anthropic' | 'openai'
+export type Provider = 'gemini' | 'groq' | 'mistral' | 'cerebras' | 'cloudflare' | 'anthropic' | 'openai'
 type ProviderInfo = { label: string; defaultModel: string; models: string[]; free: boolean; keyHint: string; needsAccountId?: boolean }
 export const PROVIDERS: Record<Provider, ProviderInfo> = {
   gemini: { label: 'Google Gemini', free: true, defaultModel: 'gemini-3.5-flash-lite', models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'], keyHint: 'aistudio.google.com → Get API key' },
+  // Free plan (Dec 2026): about 100 pictures a day and 8K tokens a minute, so a backup and not a main provider.
+  groq: { label: 'Groq', free: true, defaultModel: 'qwen/qwen3.8-27b', models: ['qwen/qwen3.8-27b'], keyHint: 'console.groq.com → API Keys' },
   // Mistral's free plan stopped including the API in Nov 2026 (402 "You need a subscription"): it needs prepaid credit.
   mistral: { label: 'Mistral', free: false, defaultModel: 'mistral-small-latest', models: ['mistral-small-latest', 'mistral-large-latest', 'ministral-14b-latest'], keyHint: 'console.mistral.ai → API keys' },
   // Cerebras has no lasting free plan any more, only a short trial credit.
@@ -150,8 +152,9 @@ export async function askVision(s: AiSettings, target: { provider: Provider; mod
     text = (body.candidates?.[0]?.content?.parts ?? []).filter(p => !p.thought).map(p => p.text ?? '').join('')
     inputTokens = body.usageMetadata?.promptTokenCount ?? 0; outputTokens = body.usageMetadata?.candidatesTokenCount ?? 0
   } else {
-    // OpenAI, Mistral, Cerebras and Cloudflare Workers AI all speak the OpenAI chat-completions format.
+    // OpenAI, Groq, Mistral, Cerebras and Cloudflare Workers AI all speak the OpenAI chat-completions format.
     const url = provider === 'openai' ? 'https://api.openai.com/v1/chat/completions'
+      : provider === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions'
       : provider === 'mistral' ? 'https://api.mistral.ai/v1/chat/completions'
       : provider === 'cerebras' ? 'https://api.cerebras.ai/v1/chat/completions'
       : `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(s.cfAccountId)}/ai/v1/chat/completions`
@@ -161,7 +164,11 @@ export async function askVision(s: AiSettings, target: { provider: Provider; mod
     }
     if (provider === 'openai') { payload.max_completion_tokens = 4000; payload.response_format = { type: 'json_object' } }
     else payload.max_tokens = 3000
-    if (provider === 'mistral') payload.response_format = { type: 'json_object' }
+    if (provider === 'mistral' || provider === 'groq') payload.response_format = { type: 'json_object' }
+    if (provider === 'groq') {
+      payload.max_tokens = 1500 // the whole allowance counts towards Groq's per-minute token limit
+      if (/qwen/i.test(model)) payload.reasoning_effort = 'none' // straight to the answer, without a long thinking part
+    }
     res = await timedFetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(payload) }, timeoutMs, label)
     const body = await res.json().catch(() => ({})) as ErrorBody & { choices?: { message?: { content?: string | { type?: string; text?: string }[] } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } }
     if (!res.ok) throw new AiError(res.status, errorText(body) ?? `${label} returned ${res.status}`)
