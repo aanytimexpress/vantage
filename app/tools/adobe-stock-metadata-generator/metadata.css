@@ -230,12 +230,7 @@
 .md2-head h1 { display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; font-size: clamp(26px, 3.2vw, 34px); letter-spacing: -.02em; }
 .md2-head h1 svg { color: var(--md-accent); }
 .md2-head p:not(.crumb) { margin: 0; max-width: 620px; color: var(--muted); font-size: 14.5px; }
-.md2-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--md-border); }
-.md2-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
-.md2-tabs button.on { background: var(--bg); color: var(--head); box-shadow: 0 1px 2px rgba(0,0,0,.12), inset 0 0 0 1px var(--md-border); }
 
-.md2-grid { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; align-items: start; }
-.md2-side { position: sticky; top: 76px; display: grid; gap: 14px; max-height: calc(100vh - 92px); overflow: auto; scrollbar-width: thin; }
 .md2-main { display: grid; gap: 12px; min-width: 0; }
 .md2-card { display: grid; gap: 12px; padding: 16px; border-radius: 14px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--md-border); }
 .md2-card h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--head); font-size: 14px; font-weight: 700; }
@@ -281,7 +276,6 @@
 .md2-rules li:last-child { border-bottom: 0; }
 .md2-rules b { color: var(--head); font-weight: 650; white-space: nowrap; }
 .md2-rules span { color: var(--muted); text-align: right; }
-.md2-rulecard p { margin: 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
 
 /* Drop area */
 .md2-drop { display: grid; justify-items: center; gap: 8px; padding: 18px 14px; border: 1.5px dashed var(--md-border); border-radius: 12px; background: var(--bg); text-align: center; transition: border-color .15s, background .15s; }
@@ -390,10 +384,7 @@
 :root[data-theme="light"] .md2-bar { box-shadow: inset 0 0 0 1px var(--md-border), 0 8px 24px rgba(15,23,42,.06); }
 
 @media (max-width: 1080px) {
-  .md2-grid { grid-template-columns: 1fr; }
-  .md2-side { position: static; max-height: none; overflow: visible; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
-  .md2-main { order: -1; }
-}
+    }
 @media (max-width: 680px) {
   .md2-item { grid-template-columns: 1fr; }
   .md2-thumb img { aspect-ratio: 16 / 9; }
@@ -428,3 +419,11 @@
 .md2 > .md-alert { margin-bottom: 18px; border-radius: 14px; }
 .home:has(.md3-box) { flex: none; min-height: 0; }
 .home:has(.md3-box) .home-wrap { padding-bottom: 40px; }
+/* After files are added: the drop area becomes a slim strip and the list follows under the box, full width. */
+.md2-drop:not(.big) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 14px; border-width: 2px; border-color: color-mix(in srgb, var(--md-accent) 38%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--md-accent) 3%, var(--bg-2)); }
+.md2-drop:not(.big).over { border-color: var(--md-accent); background: var(--md-accent-soft); }
+.md2-drop:not(.big) .md2-drop-icon { border-radius: 50%; } .md2-drop:not(.big) .md2-drop-btns { margin: 0; }
+.md2-drop:not(.big) strong { font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+.md3-foot.alone { padding-top: 0; }
+.md3-box ~ .md2-main, .md3-box ~ .md2-history { margin-top: 18px; }
+.md3-box ~ .md2-main .md2-item, .md3-box ~ .md2-main .md2-bar, .md3-box ~ .md2-history { border-radius: 18px; }

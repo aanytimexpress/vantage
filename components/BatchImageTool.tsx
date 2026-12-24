@@ -140,16 +140,10 @@ export default function BatchImageTool({ tool, icon, title, verb, controls, job,
     <div className="home-wrap tool-page">
       <ToolHead title={title} />
 
-      {!items.length ? <>
-        <DropBox title="Drop your images" button="Choose images" note="JPG, PNG, WebP" accept={ACCEPT} multiple onFiles={add}>{controls}</DropBox>
-        {notice && <div className="note" role="status">{notice}</div>}
-      </> :       <div className="tl-layout tu-working">
-        <aside className="adm-box tl-controls" aria-label="Settings"><h2>Settings</h2>{controls}</aside>
-        <div className="tl-main">
-          {phase === 'pick' && <DropBox small title="Drop more" button="Choose images" accept={ACCEPT} multiple onFiles={add} />}
-          {notice && <div className="note" role="status">{notice}</div>}
+      <DropBox slim={items.length > 0} locked={phase !== 'pick'} title={items.length ? 'Drop more' : 'Drop your images'} button="Choose images" note="JPG, PNG, WebP" accept={ACCEPT} multiple onFiles={add}>{controls}</DropBox>
+      {notice && <div className="note" role="status">{notice}</div>}
 
-          <>
+      {items.length > 0 && <div className="tu-working">
             <section className="bw-bar">
               {phase === 'pick' && <><span className="adm-count">{c.total} {c.total === 1 ? 'image' : 'images'} · {size(items.reduce((s, i) => s + i.file.size, 0))}</span>
                 <div className="adm-actions"><button className="btn ghost" onClick={clear}><Trash2 size={15} aria-hidden="true" /> Clear all</button><button className="btn primary" disabled={!ready} onClick={() => run()}><ToolIcon name={icon} size={16} /> {verb} {c.total}</button></div></>}
@@ -184,8 +178,6 @@ export default function BatchImageTool({ tool, icon, title, verb, controls, job,
               <span className={`bw-state ${item.status}`}>{item.status === 'processing' ? <><Loader2 className="spin" size={14} aria-hidden="true" /> Working</> : item.status === 'done' ? <><CheckCircle2 size={14} aria-hidden="true" /> Done</> : item.status === 'failed' ? <><XCircle size={14} aria-hidden="true" /> Failed</> : `#${n + 1}`}</span>
               {phase === 'pick' && <button className="adm-icon" onClick={() => remove(item.id)} aria-label={`Remove ${item.file.name}`}><X size={15} /></button>}
             </li>)}</ul>
-          </>
-        </div>
       </div>}
     </div>
   </main>

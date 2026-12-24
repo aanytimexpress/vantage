@@ -174,7 +174,7 @@ export default function BlackAndWhitePage() {
     <div className="home-wrap tool-page">
       <ToolHead title="Black & White Converter" />
 
-      {phase === 'pick' && <DropBox small={items.length > 0} title={items.length ? 'Drop more' : 'Drop your images'} button="Choose images" note="JPG, PNG, WebP" accept="image/jpeg,image/png,image/webp" multiple onFiles={add} />}
+      {phase === 'pick' && <DropBox slim={items.length > 0} title={items.length ? 'Drop more' : 'Drop your images'} button="Choose images" note="JPG, PNG, WebP" accept="image/jpeg,image/png,image/webp" multiple onFiles={add} />}
 
       {notice && <div className="note" role="status">{notice}</div>}
 

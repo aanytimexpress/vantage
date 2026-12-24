@@ -92,3 +92,4 @@
 .home:has(.tu-head) .tl-layout { margin-top: 0; }
 @media (max-width: 860px) { .tu-drop { min-height: 280px; } }
 .tu-working .admin-table-wrap { position: relative; }
+.tu-box.locked { opacity: .6; } .tu-box.locked .tu-controls { padding-top: 4px; }
