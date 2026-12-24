@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Contrast, Download, Loader2, RotateCcw, Trash2, UploadCloud, X, XCircle } from 'lucide-react'
+import { CheckCircle2, Contrast, Download, Loader2, RotateCcw, Trash2, X, XCircle } from 'lucide-react'
+import DropBox, { ToolHead } from '@/components/DropBox'
 import { track } from '@/lib/track'
 
 const TOOL = 'black-and-white-converter'
@@ -70,12 +71,10 @@ export default function BlackAndWhitePage() {
   const [items, setItems] = useState<Item[]>([])
   const [phase, setPhase] = useState<Phase>('pick')
   const [notice, setNotice] = useState('')
-  const [dragging, setDragging] = useState(false)
   const [zipProgress, setZipProgress] = useState(0)
   const [zip, setZip] = useState<{ url: string; name: string; bytes: number; started: boolean } | null>(null)
   const cancelled = useRef(false)
   const workers = useRef<Worker[]>([])
-  const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => { track(TOOL, 'open') }, [])
   useEffect(() => () => { workers.current.forEach(w => w.terminate()); items.forEach(i => URL.revokeObjectURL(i.thumb)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -173,24 +172,19 @@ export default function BlackAndWhitePage() {
 
   return <main className="home">
     <div className="home-wrap tool-page">
-      <section className="head"><div><p className="crumb">Image Tools</p><h1><Contrast size={26} aria-hidden="true" /> Batch Black &amp; White Converter</h1><p>Convert many images to black and white at once. Everything happens in your browser, so your images are never uploaded.</p></div></section>
+      <ToolHead title="Black & White Converter" />
 
-      {phase === 'pick' && <div className={`drop${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); add(e.dataTransfer.files) }} onClick={() => input.current?.click()} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') input.current?.click() }}>
-        <UploadCloud size={34} aria-hidden="true" />
-        <strong>Drop images here, or click to choose</strong>
-        <span>JPG, PNG or WebP · up to {MAX_FILES} images · 30 MB each</span>
-        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
-      </div>}
+      {phase === 'pick' && <DropBox small={items.length > 0} title={items.length ? 'Drop more' : 'Drop your images'} button="Choose images" note="JPG, PNG, WebP" accept="image/jpeg,image/png,image/webp" multiple onFiles={add} />}
 
       {notice && <div className="note" role="status">{notice}</div>}
 
-      {items.length > 0 && <>
+      {items.length > 0 && <div className="tu-working">
         <section className="bw-bar">
           {phase === 'pick' && <>
             <span className="adm-count">{counts.total} {counts.total === 1 ? 'image' : 'images'} · {size(items.reduce((s, i) => s + i.file.size, 0))}</span>
             <div className="adm-actions">
               <button className="btn ghost" onClick={clear}><Trash2 size={15} aria-hidden="true" /> Clear all</button>
-              <button className="btn primary" onClick={() => run()}><Contrast size={16} aria-hidden="true" /> Convert {counts.total - counts.done === counts.total ? 'all' : `${counts.total - counts.done} left`}</button>
+              <button className="btn primary" onClick={() => run()}><Contrast size={16} aria-hidden="true" /> Convert {counts.total - counts.done}</button>
             </div>
           </>}
           {busy && <div className="bw-progress">
@@ -223,7 +217,7 @@ export default function BlackAndWhitePage() {
           <span className={`bw-state ${item.status}`}>{item.status === 'processing' ? <><Loader2 className="spin" size={14} aria-hidden="true" /> Working</> : item.status === 'done' ? <><CheckCircle2 size={14} aria-hidden="true" /> Done</> : item.status === 'failed' ? <><XCircle size={14} aria-hidden="true" /> Failed</> : `#${n + 1} Waiting`}</span>
           {phase === 'pick' && <button className="adm-icon" onClick={() => remove(item.id)} aria-label={`Remove ${item.file.name}`}><X size={15} /></button>}
         </li>)}</ul>
-      </>}
+      </div>}
     </div>
   </main>
 }

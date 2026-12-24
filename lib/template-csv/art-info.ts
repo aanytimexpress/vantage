@@ -2,7 +2,7 @@
 // bappi.online's Adobe Stock Metadata Generator (lib/stock-files.ts), so the size/pages text matches
 // what the generator writes into the preview's Comments: "4500 x 3000 px, 1 Page".
 
-import { fromPoints, unitForPoints } from "../print-size";
+import { fromPoints, unitForPoints, sizeText } from "../print-size";
 import { indesignPageSize, isIndesignFile } from "../indesign";
 
 export type ArtInfo = { width: number; height: number; unit: string; pages: number };
@@ -39,7 +39,6 @@ function readPsdHeader(b: Uint8Array): ArtInfo | null {
 }
 
 const UNITS: Record<string, string> = { pixels: "px", points: "px", picas: "px", millimeters: "mm", centimeters: "cm", inches: "in" };
-const round = (n: number) => String(Math.round(n * 100) / 100);
 
 export function readArtInfo(bytes: Uint8Array): ArtInfo | null {
   const psd = readPsdHeader(bytes);
@@ -57,7 +56,7 @@ export function readArtInfo(bytes: Uint8Array): ArtInfo | null {
     const unitName = (pick("unit") ?? "Pixels").toLowerCase();
     if (unitName === "picas") { w *= 12; h *= 12; }
     if (pages && w && h && (unitName === "points" || unitName === "picas")) {
-      // Sizes in points: an A4 print template must read "210 x 297 mm", not "595 x 842 px" (lib/print-size.ts).
+      // Sizes in points: an A4 print template must read "A4", not "595 x 842 px" (lib/print-size.ts).
       const unit = unitForPoints(w, h);
       return { width: fromPoints(w, unit), height: fromPoints(h, unit), unit, pages };
     }
@@ -81,8 +80,7 @@ export function readArtInfo(bytes: Uint8Array): ArtInfo | null {
 }
 
 export const describeArt = (a: ArtInfo) => {
-  const n = (v: number) => (a.unit === "px" ? String(Math.round(v)) : round(v));
-  const size = `${n(a.width)} x ${n(a.height)} ${a.unit}`;
+  const size = sizeText(a.width, a.height, a.unit);
   return a.pages ? `${size}, ${a.pages} ${a.pages === 1 ? "Page" : "Pages"}` : size;
 };
 

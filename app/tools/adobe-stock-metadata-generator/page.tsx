@@ -6,6 +6,7 @@ import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, Download, FileIm
 import { track } from '@/lib/track'
 import { addKeywords, AI_TAGS, categoryName, cleanKeywords, findBrand, MAX_KEYWORDS, tidyKeywords, uniqueKeywords } from '@/lib/adobe-metadata'
 import { readJpegMeta } from '@/lib/template-csv/jpeg-meta'
+import { shortenA4 } from '@/lib/print-size'
 import { ADOBE, describeArt, jpegSize, readArtInfo, TEMPLATE_EXT, writeJpegMeta, writeTemplateMeta } from '@/lib/stock-files'
 import type JSZip from 'jszip'
 import '../tools.css'
@@ -480,7 +481,7 @@ export default function AdobeMetadataGenerator() {
       // in the preview's Comments, e.g. "A4, 16 Pages" typed earlier. The size read from the template wins.
       if (!PAGES_RE.test(comment)) {
         for (const p of [preview, ...pics.filter(x => x !== preview)]) {
-          const saved = await zip.file(p)!.async('uint8array').then(b => readJpegMeta(b).comment.trim()).catch(() => '')
+          const saved = await zip.file(p)!.async('uint8array').then(b => shortenA4(readJpegMeta(b).comment.trim())).catch(() => '')
           if (!saved) continue
           const pm = saved.match(PAGES_RE)
           comment = comment ? (pm ? `${comment}, ${pm[1]} ${/^opt/i.test(pm[2]) ? (pm[1] === '1' ? 'Option' : 'Options') : pm[1] === '1' ? 'Page' : 'Pages'}` : comment) : saved

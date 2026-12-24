@@ -1,3 +1,4 @@
+import { isA4 } from "../print-size";
 // Shared rules for Adobe Stock Templates metadata (columns A-H).
 
 export const CATEGORIES: { code: string; name: string }[] = [
@@ -142,14 +143,14 @@ export function formatSize(s: string): string {
   let u = (m[3] || "px").toLowerCase();
   if (u.startsWith("pix")) u = "px";
   if (u.startsWith("inch")) u = "in";
-  return `${m[1]} x ${m[2]} ${u}`;
+  return isA4(Number(m[1]), Number(m[2]), u) ? "A4" : `${m[1]} x ${m[2]} ${u}`;
 }
 
 /** Split "1920 x 1080 px, 18 Pages" (comma or not) into [size, pages], both in the approved format. */
 export function splitComment(comment: string): [string, string] {
   const c = (comment || "").replace(/\u0000/g, "").trim();
   if (!c) return ["", ""];
-  const sm = c.match(SIZE_RE);
+  const sm = /^a4\b/i.test(c) ? null : c.match(SIZE_RE);
   if (sm) {
     const pm = c.slice((sm.index || 0) + sm[0].length).match(/(\d+)\s*(pages?|options?)\b/i);
     return [formatSize(sm[0]), pm ? formatPages(pm[0]) : ""];

@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Download, Loader2, RotateCcw, Trash2, UploadCloud, X, XCircle } from 'lucide-react'
+import { CheckCircle2, Download, Loader2, RotateCcw, Trash2, X, XCircle } from 'lucide-react'
+import DropBox, { ToolHead } from './DropBox'
 import ToolIcon from './ToolIcon'
 import { track } from '@/lib/track'
 
@@ -12,6 +13,7 @@ type Item = { id: string; file: File; thumb: string; status: Status; out?: Blob;
 type Phase = 'pick' | 'processing' | 'zipping' | 'done'
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+const ACCEPT = 'image/jpeg,image/png,image/webp'
 const MAX_FILES = 300
 const MAX_BYTES = 40 * 1024 * 1024
 export const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -49,19 +51,17 @@ function outName(file: File, type: string, suffix: string, taken: Set<string>) {
   return name
 }
 
-export default function BatchImageTool({ tool, icon, title, intro, controls, job, suffix, zipLabel, ready = true }: {
-  tool: string; icon: string; title: string; intro: string; controls: React.ReactNode
+export default function BatchImageTool({ tool, icon, title, verb, controls, job, suffix, zipLabel, ready = true }: {
+  tool: string; icon: string; title: string; verb: string; controls: React.ReactNode
   job: (file: File) => Job; suffix: string; zipLabel: string; ready?: boolean
 }) {
   const [items, setItems] = useState<Item[]>([])
   const [phase, setPhase] = useState<Phase>('pick')
   const [notice, setNotice] = useState('')
-  const [dragging, setDragging] = useState(false)
   const [zipPct, setZipPct] = useState(0)
   const [zip, setZip] = useState<{ url: string; name: string; bytes: number } | null>(null)
   const cancelled = useRef(false)
   const workers = useRef<Worker[]>([])
-  const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => { track(tool, 'open') }, [tool])
 
@@ -138,21 +138,21 @@ export default function BatchImageTool({ tool, icon, title, intro, controls, job
 
   return <main className="home">
     <div className="home-wrap tool-page">
-      <section className="head"><div><p className="crumb">Image Tools</p><h1><ToolIcon name={icon} size={26} /> {title}</h1><p>{intro} Everything happens in your browser, so your images are never uploaded.</p></div></section>
+      <ToolHead title={title} />
 
-      <div className="tl-layout">
+      {!items.length ? <>
+        <DropBox title="Drop your images" button="Choose images" note="JPG, PNG, WebP" accept={ACCEPT} multiple onFiles={add}>{controls}</DropBox>
+        {notice && <div className="note" role="status">{notice}</div>}
+      </> :       <div className="tl-layout tu-working">
         <aside className="adm-box tl-controls" aria-label="Settings"><h2>Settings</h2>{controls}</aside>
         <div className="tl-main">
-          {phase === 'pick' && <div className={`drop${dragging ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); add(e.dataTransfer.files) }} onClick={() => input.current?.click()} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') input.current?.click() }}>
-            <UploadCloud size={34} aria-hidden="true" /><strong>Drop images here, or click to choose</strong><span>JPG, PNG or WebP · up to {MAX_FILES} images · 40 MB each</span>
-            <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
-          </div>}
+          {phase === 'pick' && <DropBox small title="Drop more" button="Choose images" accept={ACCEPT} multiple onFiles={add} />}
           {notice && <div className="note" role="status">{notice}</div>}
 
-          {items.length > 0 && <>
+          <>
             <section className="bw-bar">
               {phase === 'pick' && <><span className="adm-count">{c.total} {c.total === 1 ? 'image' : 'images'} · {size(items.reduce((s, i) => s + i.file.size, 0))}</span>
-                <div className="adm-actions"><button className="btn ghost" onClick={clear}><Trash2 size={15} aria-hidden="true" /> Clear all</button><button className="btn primary" disabled={!ready} onClick={() => run()}><ToolIcon name={icon} size={16} /> Process {c.total === 1 ? 'image' : `all ${c.total}`}</button></div></>}
+                <div className="adm-actions"><button className="btn ghost" onClick={clear}><Trash2 size={15} aria-hidden="true" /> Clear all</button><button className="btn primary" disabled={!ready} onClick={() => run()}><ToolIcon name={icon} size={16} /> {verb} {c.total}</button></div></>}
               {busy && <div className="bw-progress">
                 <div className="bw-progress-top"><strong>{phase === 'zipping' ? `Building ZIP ${zipPct}%` : `Working ${pct}%`}</strong>{phase === 'processing' && <button className="btn ghost sm" onClick={cancel}><X size={14} aria-hidden="true" /> Cancel</button>}</div>
                 <div className="bw-track"><span style={{ width: `${phase === 'zipping' ? zipPct : pct}%` }} /></div>
@@ -184,9 +184,9 @@ export default function BatchImageTool({ tool, icon, title, intro, controls, job
               <span className={`bw-state ${item.status}`}>{item.status === 'processing' ? <><Loader2 className="spin" size={14} aria-hidden="true" /> Working</> : item.status === 'done' ? <><CheckCircle2 size={14} aria-hidden="true" /> Done</> : item.status === 'failed' ? <><XCircle size={14} aria-hidden="true" /> Failed</> : `#${n + 1}`}</span>
               {phase === 'pick' && <button className="adm-icon" onClick={() => remove(item.id)} aria-label={`Remove ${item.file.name}`}><X size={15} /></button>}
             </li>)}</ul>
-          </>}
+          </>
         </div>
-      </div>
+      </div>}
     </div>
   </main>
 }

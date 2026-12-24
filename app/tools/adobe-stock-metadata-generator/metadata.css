@@ -425,16 +425,6 @@
 .md3-settings p { margin: 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
 @media (max-width: 860px) { .md3-settings { grid-template-columns: 1fr; } .md3-switches { margin-left: 0; } .md2-drop.big { min-height: 280px; } }
 
-.md3-guide { width: 100%; max-width: calc(1240px + 2 * var(--gutter, 24px)); margin: 0 auto; padding: 0 var(--gutter, 24px) 56px; }
-.md3-guide video { display: block; width: min(820px, 100%); height: auto; margin: 0 auto 36px; aspect-ratio: 16 / 9; border-radius: 18px; background: #e9ecfb; box-shadow: 0 0 0 1px var(--line), 0 18px 44px rgba(60, 60, 140, .16); }
-.home:has(.md2-list, .md2-history) ~ .md3-guide video { display: none; }
-.md3-help { border-radius: 18px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
-.md3-help > summary { display: flex; align-items: center; gap: 10px; padding: 18px 22px; border-radius: 18px; color: var(--head); font-weight: 650; list-style: none; cursor: pointer; }
-.md3-help > summary::-webkit-details-marker { display: none; }
-.md3-help > summary:focus-visible { outline: 2px solid #8b93ff; outline-offset: 2px; }
-.md3-help > summary svg:last-child { margin-left: auto; transition: transform .15s; }
-.md3-help[open] > summary svg:last-child { transform: rotate(180deg); }
-.md3-help .tool-guide { margin-top: 0; border-top: 0; padding-top: 0; }
 .md2 > .md-alert { margin-bottom: 18px; border-radius: 14px; }
 .home:has(.md3-box) { flex: none; min-height: 0; }
 .home:has(.md3-box) .home-wrap { padding-bottom: 40px; }
