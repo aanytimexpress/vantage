@@ -21,7 +21,7 @@ const GROUPS: Group[] = [
   { title: 'Tools', items: [
     { href: '/admin/tools', label: 'Tool manager', icon: <Wrench size={16} /> },
     { href: '/admin/ai', label: 'AI settings', icon: <Bot size={16} />, superOnly: true },
-    { href: '/admin/software-library', label: 'Software Library', icon: <Package size={16} /> },
+    { href: '/admin/software-library', label: 'Scripts & extensions', icon: <Package size={16} /> },
     { href: '/admin/studio', label: 'Template Studio', icon: <LayoutTemplate size={16} />, superOnly: true },
     { href: '/file-review', label: 'File review', icon: <FileSearch size={16} />, superOnly: true, external: true },
   ] },

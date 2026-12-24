@@ -1,12 +1,12 @@
+import { redirect } from 'next/navigation'
 import LibraryClient from './LibraryClient'
-import { softwareFirstPage } from '@/lib/software-public'
 
 export const dynamic = 'force-dynamic'
 
-// The plain library address is rendered on the server with its first page of software in the HTML.
-// Filtered addresses (?cat=scripts and so on) load in the browser.
+// Two lists live here, each with its own tab in the menu: ?cat=scripts and ?cat=extensions. There is no general
+// software list any more, so every other address goes to Scripts.
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const params = await searchParams
-  const initial = Object.keys(params).length ? null : await softwareFirstPage()
-  return <LibraryClient initial={initial} />
+  const { cat } = await searchParams
+  if (cat !== 'scripts' && cat !== 'extensions') redirect('/software-library?cat=scripts')
+  return <LibraryClient />
 }

@@ -14,7 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE}/`, lastModified: now, changeFrequency: 'weekly', priority: 1 },
     { url: `${BASE}/tools`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${BASE}/guides`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
-    ...['/software-library', '/portfolio', '/about', '/contact', '/privacy', '/terms'].map(path => ({ url: `${BASE}${path}`, lastModified: now, changeFrequency: 'monthly' as const, priority: 0.5 })),
+    ...['/software-library?cat=scripts', '/portfolio', '/about', '/contact', '/privacy', '/terms'].map(path => ({ url: `${BASE}${path}`, lastModified: now, changeFrequency: 'monthly' as const, priority: 0.5 })),
     ...TOOLS.filter(t => (t.route.startsWith('/tools/') || t.route === '/metadata') && t.status === 'active').map(t => ({ url: `${BASE}${t.route}`, lastModified: new Date(t.updatedAt), changeFrequency: 'monthly' as const, priority: 0.8 })),
     ...GUIDES.map(g => ({ url: `${BASE}/guides/${g.slug}`, lastModified: new Date(g.date), changeFrequency: 'monthly' as const, priority: 0.7 })),
   ]

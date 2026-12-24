@@ -212,7 +212,7 @@ export async function syncAutoNotes() {
   }
   for (const [slug, version] of Object.entries(now.software)) {
     const s = now.info.software[slug]
-    if (!(slug in old.software)) await announce({ category: 'software', title: `New in the Software Library: ${s.name}`, body: s.shortDesc, link: `/software-library/${slug}` })
+    if (!(slug in old.software)) await announce({ category: 'software', title: `New download: ${s.name}`, body: s.shortDesc, link: `/software-library/${slug}` })
     else if (version && old.software[slug] !== version) await announce({ category: 'software', title: `${s.name} updated to v${version}`, body: s.shortDesc, link: `/software-library/${slug}` })
   }
 }
