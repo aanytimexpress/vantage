@@ -48,6 +48,18 @@ export default function AiSettingsPage() {
     finally { setBusy(false) }
   }
 
+  const test = async (p: string) => {
+    if (!draft || !data) return
+    const model = p === draft.provider ? draft.model : p === draft.backupProvider ? draft.backupModel : data.providers[p].defaultModel
+    const label = data.providers[p].label
+    setBusy(true); setMessage(`Testing ${label}…`)
+    try {
+      const d = await fetch('/api/admin/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: p, model }) }).then(r => r.json())
+      setMessage(!d.ok ? `${label} did not work: ${d.error}` : !d.sawImage ? `${label} answered, but could not read the test picture. Choose another model.` : `${label} works (${d.model}, ${(d.ms / 1000).toFixed(1)} seconds).`)
+    } catch { setMessage(`${label} could not be tested. Try again.`) }
+    finally { setBusy(false) }
+  }
+
   if (data === undefined) return <main className="home"><div className="home-wrap"><p className="admin-empty"><Loader2 className="spin" size={18} /> Loading…</p></div></main>
   if (!data || !draft) return <main className="home"><div className="home-wrap"><div className="admin-gate"><h1>Super admin only</h1><p>Only the super admin can change AI settings.</p><Link className="btn primary" href="/">Home</Link></div></div></main>
   const P = data.providers
@@ -93,7 +105,7 @@ export default function AiSettingsPage() {
               const k = draft.keys[p]
               return <label key={p} className="field wide"><span>{name(p)}{used.includes(p) ? (p === draft.provider ? ' · main' : ' · backup') : ''}</span>
                 <input type="password" autoComplete="off" value={newKeys[p] ?? ''} onChange={e => setNewKeys({ ...newKeys, [p]: e.target.value })} placeholder={k?.saved ? `Saved: ${k.masked} (leave empty to keep)` : `Paste the key · ${P[p].keyHint}`} />
-                {k?.saved && <button type="button" className="btn ghost danger" style={{ marginTop: 6, justifySelf: 'start' }} disabled={busy} onClick={() => { if (window.confirm(`Remove the saved ${P[p].label} key?`)) save({ removeKeys: [p] }) }}>Remove key</button>}
+                {k?.saved && <span className="adm-actions" style={{ marginTop: 6 }}><button type="button" className="btn ghost" disabled={busy} onClick={() => void test(p)}>Test</button><button type="button" className="btn ghost danger" disabled={busy} onClick={() => { if (window.confirm(`Remove the saved ${P[p].label} key?`)) save({ removeKeys: [p] }) }}>Remove key</button></span>}
               </label>
             })}
             {(P[draft.provider]?.needsAccountId || P[draft.backupProvider]?.needsAccountId || draft.cfAccountId) && <label className="field wide"><span>Cloudflare account ID</span>
