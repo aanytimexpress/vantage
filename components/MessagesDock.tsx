@@ -19,6 +19,7 @@ export default function MessagesDock() {
   const [unread, setUnread] = useState(0)
   const [view, setView] = useState<View>('min')
   const [loaded, setLoaded] = useState(false)
+  const [left, setLeft] = useState(false)
   const hidden = HIDDEN.some(p => path === p || path.startsWith(p + '/'))
 
   useEffect(() => {
@@ -26,11 +27,11 @@ export default function MessagesDock() {
     let stop = false
     const load = (first: boolean) => fetch('/api/messages/unread', { cache: 'no-store' }).then(r => r.json()).then(d => {
       if (stop) return
-      setSignedIn(!!d.signedIn); setUnread(Number(d.unread) || 0)
+      setSignedIn(!!d.signedIn); setUnread(Number(d.unread) || 0); setLeft(d.side === 'left')
       if (first) {
         let saved: string | null = null
         try { saved = sessionStorage.getItem(KEY) } catch { /* private mode */ }
-        setView(saved === 'closed' || saved === 'min' ? saved : d.signedIn ? 'open' : 'min')
+        setView(saved === 'closed' || saved === 'min' ? saved : d.signedIn && d.popup !== false ? 'open' : 'min')
         setReady(true)
       }
     }).catch(() => {})
@@ -52,13 +53,13 @@ export default function MessagesDock() {
   if (hidden || !ready || view === 'closed') return null
   const showPanel = view === 'open' || view === 'full'
   return <>
-    {!showPanel && <div className="md-bubble-wrap">
+    {!showPanel && <div className={`md-bubble-wrap${left ? ' left' : ''}`}>
       <button className="md-bubble" onClick={() => go('open')} aria-label={unread ? `ALPHA 12, ${unread} unread` : 'Open ALPHA 12'} title="ALPHA 12">
         <MessageCircle size={26} />{unread > 0 && <b>{unread > 99 ? '99+' : unread}</b>}
       </button>
       <button className="md-bubble-x" onClick={() => go('closed')} aria-label="Close ALPHA 12" title="Close"><X size={12} /></button>
     </div>}
-    {(showPanel || loaded) && <section className={`md-panel${view === 'full' ? ' full' : ''}`} hidden={!showPanel} aria-label="ALPHA 12">
+    {(showPanel || loaded) && <section className={`md-panel${view === 'full' ? ' full' : ''}${left ? ' left' : ''}`} hidden={!showPanel} aria-label="ALPHA 12">
       <header className="md-head">
         <img src="/logo.png" alt="" width={26} height={26} />
         <strong>ALPHA 12</strong>

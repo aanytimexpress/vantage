@@ -56,6 +56,8 @@ export async function ensureMessages() {
     await db`CREATE TABLE IF NOT EXISTS msg_unfriends (user_id int NOT NULL, other_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, other_id))`
     await db`CREATE TABLE IF NOT EXISTS msg_pin4 (user_id int PRIMARY KEY, salt text NOT NULL, auth_hash text NOT NULL, share_enc text NOT NULL, blob jsonb NOT NULL, fails int NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_bans (user_id int PRIMARY KEY, by_id int, reason text, at timestamptz NOT NULL DEFAULT now())`
+    await db`CREATE TABLE IF NOT EXISTS msg_prefs (user_id int PRIMARY KEY, prefs jsonb NOT NULL DEFAULT '{}', updated_at timestamptz NOT NULL DEFAULT now())`
+    await db`CREATE TABLE IF NOT EXISTS msg_chat_prefs (user_id int NOT NULL, conv_id text NOT NULL, prefs jsonb NOT NULL DEFAULT '{}', PRIMARY KEY (user_id, conv_id))`
   })().catch(error => { ready = null; throw error })
   await ready
 }
@@ -214,12 +216,12 @@ export async function searchUsers(me: number, q: string) {
 // Friends: every active account on the site is in everyone's list by default. Unfriending takes someone off your
 // own list (you can add them back any time); blocking stops direct messages both ways.
 export async function friends(me: number) {
-  const rows = await sql()`SELECT u.id, u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa,
+  const rows = await sql()`SELECT u.id, u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa, pr.prefs->>'status' AS status,
       EXISTS (SELECT 1 FROM msg_unfriends f WHERE f.user_id = ${me} AND f.other_id = u.id) AS removed
-    FROM app_users u LEFT JOIN msg_keys k ON k.user_id = u.id LEFT JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp
+    FROM app_users u LEFT JOIN msg_keys k ON k.user_id = u.id LEFT JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp LEFT JOIN msg_prefs pr ON pr.user_id = u.id
     WHERE u.status = 'active' AND u.id <> ${me} AND u.id NOT IN (SELECT user_id FROM msg_bans)
     ORDER BY lower(u.name) LIMIT 1000`
-  return rows.map(r => ({ id: num(r.id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, removed: !!r.removed, fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null }))
+  return rows.map(r => ({ id: num(r.id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, removed: !!r.removed, fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: (r.status as string) ?? '' }))
 }
 export async function setFriend(me: number, other: number, friend: boolean) {
   if (!Number.isInteger(other) || other === me) throw new MsgError(400, 'Pick someone else.')
@@ -306,17 +308,21 @@ async function touch(convId: string) {
   await sql()`UPDATE msg_conversations SET last_message_id = COALESCE((SELECT max(id) FROM msg_messages WHERE conv_id = ${convId}), 0), last_message_at = now() WHERE id = ${convId}`
 }
 
-type MemberRow = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: unknown }
-async function membersOf(convIds: string[]) {
+type MemberRow = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: unknown; status: string }
+async function membersOf(convIds: string[], viewer = 0) {
   if (!convIds.length) return new Map<string, MemberRow[]>()
   const rows = await sql()`SELECT m.conv_id, m.user_id, m.role, m.left_at, m.last_read_id, (m.typing_at > now() - interval '6 seconds') AS typing,
-      u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa
+      u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa, pr.prefs
     FROM msg_members m JOIN app_users u ON u.id = m.user_id LEFT JOIN msg_keys k ON k.user_id = m.user_id LEFT JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp
+    LEFT JOIN msg_prefs pr ON pr.user_id = m.user_id
     WHERE m.conv_id = ANY(${convIds}) ORDER BY m.joined_at`
   const map = new Map<string, MemberRow[]>()
   for (const r of rows) {
     const list = map.get(r.conv_id as string) ?? []
-    list.push({ id: num(r.user_id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, role: r.role as string, active: !r.left_at, lastReadId: num(r.last_read_id), typing: !!r.typing && !r.left_at, fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null })
+    const pf = (r.prefs ?? {}) as Prefs
+    // read receipts and typing turned off: others don't see them (the person still sees their own)
+    const hide = num(r.user_id) !== viewer
+    list.push({ id: num(r.user_id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, role: r.role as string, active: !r.left_at, lastReadId: hide && pf.receipts === false ? 0 : num(r.last_read_id), typing: !!r.typing && !r.left_at && !(hide && pf.typing === false), fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: typeof pf.status === 'string' ? pf.status : '' })
     map.set(r.conv_id as string, list)
   }
   return map
@@ -330,7 +336,7 @@ export async function state(me: number) {
       (SELECT count(*) FROM msg_messages x WHERE x.conv_id = c.id AND x.kind = 'msg' AND x.sender_id <> ${me} AND x.id > m.last_read_id AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)) AS unread
     FROM msg_members m JOIN msg_conversations c ON c.id = m.conv_id WHERE m.user_id = ${me} ORDER BY c.last_message_at DESC NULLS LAST LIMIT 300`
   const ids = convs.map(c => c.id as string)
-  const members = await membersOf(ids)
+  const members = await membersOf(ids, me)
   const last = ids.length ? await db`SELECT DISTINCT ON (x.conv_id) x.id, x.conv_id, x.sender_id, x.sender_fp, x.key_version, x.kind, x.iv, x.ct, x.sig, x.system, x.created_at
     FROM msg_messages x JOIN msg_members m ON m.conv_id = x.conv_id AND m.user_id = ${me}
     WHERE x.conv_id = ANY(${ids}) AND x.kind IN ('msg', 'system') AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)
@@ -385,7 +391,7 @@ export async function unreadTotal(me: number) {
 export async function conversation(me: number, convId: string) {
   const m = await membership(convId, me)
   const c = (await sql()`SELECT * FROM msg_conversations WHERE id = ${convId}`)[0]
-  const members = (await membersOf([convId])).get(convId) ?? []
+  const members = (await membersOf([convId], me)).get(convId) ?? []
   return { id: convId, type: c.type as string, keyVersion: num(c.key_version), membersVersion: num(c.members_version), rotateNeeded: !!c.rotate_needed, encMeta: c.enc_meta ?? null, metaVersion: c.meta_version == null ? null : num(c.meta_version), myRole: m.role, left: !m.active, members }
 }
 
@@ -641,4 +647,70 @@ export async function adminAction(admin: User, body: Record<string, unknown>) {
   } else if ((body.action === 'resolve' || body.action === 'reopen') && Number.isInteger(body.reportId)) {
     await db`UPDATE msg_reports SET status = ${body.action === 'resolve' ? 'resolved' : 'open'} WHERE id = ${body.reportId as number}`
   } else throw new MsgError(400, 'Unknown action.')
+}
+
+// ---------- settings ----------
+// Personal settings (not secret: whether sound is on, the bubble colour, the popup side…) and a short status line
+// that friends see. Per-chat settings (mute, pin, archive, nickname, colour, quick emoji) are only for the person who
+// set them. Messages themselves stay encrypted; none of this touches them.
+export type Prefs = { status?: string; sound?: boolean; notify?: boolean; receipts?: boolean; typing?: boolean; color?: string; font?: string; popup?: boolean; side?: string; enter?: boolean }
+export type ChatPrefs = { muted?: boolean; pinned?: boolean; archived?: boolean; nickname?: string; color?: string; emoji?: string }
+const COLORS = ['peach', 'pink', 'purple', 'blue', 'teal', 'green', 'orange', 'red']
+const cleanPrefs = (b: Record<string, unknown>): Prefs => {
+  const out: Prefs = {}
+  if (typeof b.status === 'string') out.status = b.status.replace(/\s+/g, ' ').trim().slice(0, 80)
+  for (const k of ['sound', 'notify', 'receipts', 'typing', 'popup', 'enter'] as const) if (typeof b[k] === 'boolean') out[k] = b[k] as boolean
+  if (typeof b.color === 'string' && COLORS.includes(b.color)) out.color = b.color
+  if (b.font === 's' || b.font === 'm' || b.font === 'l') out.font = b.font
+  if (b.side === 'left' || b.side === 'right') out.side = b.side
+  return out
+}
+const cleanChat = (b: Record<string, unknown>): ChatPrefs => {
+  const out: ChatPrefs = {}
+  for (const k of ['muted', 'pinned', 'archived'] as const) if (typeof b[k] === 'boolean') out[k] = b[k] as boolean
+  if (typeof b.nickname === 'string') out.nickname = b.nickname.replace(/\s+/g, ' ').trim().slice(0, 40)
+  if (typeof b.color === 'string' && (b.color === '' || COLORS.includes(b.color))) out.color = b.color
+  if (typeof b.emoji === 'string' && [...b.emoji].length <= 2 && b.emoji.length <= 16 && !/[A-Za-z0-9<>]/.test(b.emoji)) out.emoji = b.emoji
+  return out
+}
+export async function prefsFor(me: number) {
+  const db = sql()
+  const [p, chats, files] = await Promise.all([
+    db`SELECT prefs FROM msg_prefs WHERE user_id = ${me}`,
+    db`SELECT conv_id, prefs FROM msg_chat_prefs WHERE user_id = ${me}`,
+    db`SELECT (SELECT count(*) FROM msg_files WHERE uploader_id = ${me}) AS n, (SELECT COALESCE(sum(size), 0) FROM msg_files WHERE uploader_id = ${me}) AS bytes`,
+  ])
+  return {
+    prefs: (p[0]?.prefs ?? {}) as Prefs,
+    chats: Object.fromEntries(chats.map(c => [c.conv_id as string, c.prefs as ChatPrefs])),
+    storage: { files: num(files[0].n), bytes: num(files[0].bytes) },
+  }
+}
+export async function savePrefs(me: number, body: Record<string, unknown>) {
+  const db = sql()
+  if (body.convId !== undefined) {
+    const convId = body.convId as string
+    await membership(convId, me)
+    const chat = cleanChat((body.chat ?? {}) as Record<string, unknown>)
+    await db`INSERT INTO msg_chat_prefs (user_id, conv_id, prefs) VALUES (${me}, ${convId}, ${JSON.stringify(chat)}::jsonb)
+      ON CONFLICT (user_id, conv_id) DO UPDATE SET prefs = msg_chat_prefs.prefs || EXCLUDED.prefs`
+    return
+  }
+  const p = cleanPrefs((body.prefs ?? {}) as Record<string, unknown>)
+  await db`INSERT INTO msg_prefs (user_id, prefs) VALUES (${me}, ${JSON.stringify(p)}::jsonb)
+    ON CONFLICT (user_id) DO UPDATE SET prefs = msg_prefs.prefs || EXCLUDED.prefs, updated_at = now()`
+}
+export async function popupPrefs(me: number) {
+  const r = await sql()`SELECT prefs FROM msg_prefs WHERE user_id = ${me}`
+  const p = (r[0]?.prefs ?? {}) as Prefs
+  return { popup: p.popup !== false, side: p.side === 'left' ? 'left' : 'right' }
+}
+
+// Unread messages waiting for someone who hasn't set up ALPHA 12 yet, by sender (names and counts only).
+export async function waitingFor(me: number) {
+  const rows = await sql()`SELECT u.name, count(*) AS n FROM msg_members m JOIN msg_messages x ON x.conv_id = m.conv_id
+    JOIN app_users u ON u.id = x.sender_id
+    WHERE m.user_id = ${me} AND m.left_at IS NULL AND x.kind = 'msg' AND x.sender_id <> ${me} AND x.id > m.last_read_id
+    GROUP BY u.name ORDER BY max(x.id) DESC LIMIT 5`
+  return rows.map(r => ({ name: r.name as string, count: num(r.n) }))
 }

@@ -7,7 +7,7 @@ import {
   type Identity, type PublicKeys, type Sealed, type Wrap,
 } from './crypto'
 
-export type Member = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: PublicKeys | null }
+export type Member = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: PublicKeys | null; status?: string }
 export type RawMessage = { id: number; sender: number; senderFp: string | null; keyVersion: number | null; kind: string; iv: string | null; ct: string | null; sig: string | null; system: Record<string, unknown> | null; at: string }
 export type Conv = {
   id: string; type: 'direct' | 'group'; keyVersion: number; membersVersion: number; rotateNeeded: boolean; encMeta: Sealed | null; metaVersion: number | null

@@ -1,4 +1,4 @@
-import { fail, msgUser, myKeys, noStore, pin4Status, saveKeys } from '@/lib/messages/server'
+import { fail, msgUser, myKeys, noStore, pin4Status, saveKeys, waitingFor } from '@/lib/messages/server'
 import { readBody } from '@/lib/auth-route'
 
 // My ALPHA 12 keys: the public keys, the backups that only my passkeys or recovery key can open, and whether a
@@ -7,7 +7,9 @@ export async function GET() {
   try {
     const me = await msgUser()
     const [keys, pin4] = await Promise.all([myKeys(me.id), pin4Status(me.id)])
-    return noStore({ user: { id: me.id, name: me.name }, keys: keys ? { ...keys, pin4 } : null })
+    // before setting up: who has already sent messages, so the setup screen can say so
+    const waiting = keys ? [] : await waitingFor(me.id).catch(() => [])
+    return noStore({ user: { id: me.id, name: me.name }, keys: keys ? { ...keys, pin4 } : null, waiting })
   } catch (error) { return fail(error) }
 }
 export async function POST(request: Request) {
