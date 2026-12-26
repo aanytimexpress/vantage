@@ -149,3 +149,4 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 .mx-friend-name strong { overflow: hidden; color: var(--head); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .mx-friend-name em { color: var(--faint); font-size: 12px; font-style: normal; }
 .mx-pad { padding: 4px 10px; }
+.mx-pin { width: 160px; letter-spacing: .6em; font-size: 22px !important; text-align: center; }

@@ -54,6 +54,7 @@ export async function ensureMessages() {
     await db`CREATE TABLE IF NOT EXISTS msg_blocks (blocker_id int NOT NULL, blocked_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (blocker_id, blocked_id))`
     await db`CREATE TABLE IF NOT EXISTS msg_reports (id serial PRIMARY KEY, reporter_id int NOT NULL, reported_id int, conv_id text, reason text NOT NULL, shared jsonb NOT NULL DEFAULT '[]', status text NOT NULL DEFAULT 'open', created_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_unfriends (user_id int NOT NULL, other_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, other_id))`
+    await db`CREATE TABLE IF NOT EXISTS msg_pin4 (user_id int PRIMARY KEY, salt text NOT NULL, auth_hash text NOT NULL, share_enc text NOT NULL, blob jsonb NOT NULL, fails int NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_bans (user_id int PRIMARY KEY, by_id int, reason text, at timestamptz NOT NULL DEFAULT now())`
   })().catch(error => { ready = null; throw error })
   await ready
@@ -104,27 +105,90 @@ export async function myKeys(userId: number) {
 // get a new key from the other members the next time they open them (until then I can't read new messages there).
 export async function saveKeys(userId: number, body: Record<string, unknown>) {
   const pub = body.pub as Record<string, unknown> | undefined
-  const backup = body.backup as Record<string, unknown> | undefined
+  const backup = cleanBackup(body.backup)
   if (!pub || !pubOk(pub.ecdh) || !pubOk(pub.ecdsa) || !isFp(body.fp)) throw new MsgError(400, 'Those keys are not valid.')
-  if (!backup || backup.v !== 1 || !b64(backup.salt, 40) || !b64(backup.iv, 40) || !b64(backup.ct, 4000) || !Number.isInteger(backup.rounds) || (backup.rounds as number) < 100_000) throw new MsgError(400, 'That key backup is not valid.')
+  if (!backup) throw new MsgError(400, 'That key backup is not valid.')
   const existing = await myKeys(userId)
   if (existing && body.changePin) {
     // A new Chat PIN for the same keys: only the backup changes.
     if (existing.fp !== body.fp) throw new MsgError(409, 'Your keys changed on another device. Reload and try again.')
-    await sql()`UPDATE msg_keys SET backup = ${JSON.stringify({ v: 1, salt: backup.salt, rounds: backup.rounds, iv: backup.iv, ct: backup.ct })}::jsonb, updated_at = now() WHERE user_id = ${userId}`
+    await sql()`UPDATE msg_keys SET backup = ${JSON.stringify(backup)}::jsonb, updated_at = now() WHERE user_id = ${userId}`
     return
   }
   if (existing && !body.reset) throw new MsgError(409, 'Your chat keys are already set up.')
   const db = sql()
   const ecdh = JSON.stringify(cleanPub(pub.ecdh as Record<string, string>)), ecdsa = JSON.stringify(cleanPub(pub.ecdsa as Record<string, string>))
-  const bk = JSON.stringify({ v: 1, salt: backup.salt, rounds: backup.rounds, iv: backup.iv, ct: backup.ct })
+  const bk = JSON.stringify(backup)
   await db.transaction([
     db`INSERT INTO msg_pubkeys (user_id, fp, ecdh, ecdsa) VALUES (${userId}, ${body.fp as string}, ${ecdh}::jsonb, ${ecdsa}::jsonb) ON CONFLICT DO NOTHING`,
     db`INSERT INTO msg_keys (user_id, fp, backup) VALUES (${userId}, ${body.fp as string}, ${bk}::jsonb)
        ON CONFLICT (user_id) DO UPDATE SET fp = EXCLUDED.fp, backup = EXCLUDED.backup, updated_at = now()`,
+    ...(existing ? [db`DELETE FROM msg_pin4 WHERE user_id = ${userId}`] : []),
     ...(existing ? [db`UPDATE msg_conversations SET rotate_needed = true WHERE id IN (SELECT conv_id FROM msg_members WHERE user_id = ${userId} AND left_at IS NULL)`] : []),
   ])
 }
+
+// A key backup: v1 (old Chat PIN) or v2 (passkeys and recovery keys). Only its shape is checked: the server can't open it.
+function cleanBackup(b: unknown) {
+  const x = b as Record<string, unknown> | undefined
+  if (!x) return null
+  if (x.v === 1) return b64(x.salt, 40) && b64(x.iv, 40) && b64(x.ct, 4000) && Number.isInteger(x.rounds) && (x.rounds as number) >= 100_000 ? { v: 1, salt: x.salt, rounds: x.rounds, iv: x.iv, ct: x.ct } : null
+  if (x.v !== 2 || !Array.isArray(x.entries) || x.entries.length > 20) return null
+  const entries = []
+  for (const e of x.entries as Record<string, unknown>[]) {
+    if (!b64(e.salt, 60) || !b64(e.iv, 40) || !b64(e.ct, 4000)) return null
+    if (e.kind === 'passkey' && typeof e.id === 'string' && /^[A-Za-z0-9_-]{8,700}$/.test(e.id)) entries.push({ kind: 'passkey', id: e.id, salt: e.salt, iv: e.iv, ct: e.ct })
+    else if (e.kind === 'recovery') entries.push({ kind: 'recovery', salt: e.salt, iv: e.iv, ct: e.ct })
+    else return null
+  }
+  return { v: 2, entries }
+}
+
+// ---------- 4-digit key ----------
+// The backup locked with a 4-digit key also needs a random "server share", which is kept encrypted with the site's
+// secret and handed out only after the right digits. 10 wrong tries in a row turn the 4-digit key off.
+const PIN4_TRIES = 10
+const shareBox = async () => {
+  const s = process.env.AUTH_SECRET
+  if (!s) throw new Error('AUTH_SECRET is not set')
+  const raw = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`alpha12-pin4-share|${s}`))
+  return globalThis.crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
+}
+const sha = async (v: string) => Buffer.from(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))).toString('base64')
+export async function pin4Status(userId: number) {
+  const r = (await sql()`SELECT salt, fails FROM msg_pin4 WHERE user_id = ${userId}`)[0]
+  return r ? { exists: true, salt: r.salt as string, triesLeft: Math.max(0, PIN4_TRIES - num(r.fails)) } : { exists: false }
+}
+export async function pin4Set(userId: number, body: Record<string, unknown>) {
+  const keys = await myKeys(userId)
+  const blob = body.blob as Record<string, unknown> | undefined
+  if (!keys || keys.fp !== body.fp) throw new MsgError(409, 'Your keys changed on another device. Reload and try again.')
+  if (!b64(body.salt, 40) || !b64(body.auth, 60) || !b64(body.share, 60) || !blob || !b64(blob.iv, 40) || !b64(blob.ct, 4000)) throw new MsgError(400, 'That 4-digit key is not valid.')
+  const box = await shareBox(), iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
+  const shareEnc = Buffer.from(iv).toString('base64') + '.' + Buffer.from(await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, box, Buffer.from(body.share as string, 'base64'))).toString('base64')
+  const row = JSON.stringify({ iv: blob.iv, ct: blob.ct })
+  await sql()`INSERT INTO msg_pin4 (user_id, salt, auth_hash, share_enc, blob, fails) VALUES (${userId}, ${body.salt as string}, ${await sha(body.auth as string)}, ${shareEnc}, ${row}::jsonb, 0)
+    ON CONFLICT (user_id) DO UPDATE SET salt = EXCLUDED.salt, auth_hash = EXCLUDED.auth_hash, share_enc = EXCLUDED.share_enc, blob = EXCLUDED.blob, fails = 0, updated_at = now()`
+}
+export async function pin4Open(userId: number, body: Record<string, unknown>) {
+  const db = sql()
+  const r = (await db`SELECT * FROM msg_pin4 WHERE user_id = ${userId}`)[0]
+  if (!r) throw new MsgError(404, 'No 4-digit key is set up.')
+  if (num(r.fails) >= PIN4_TRIES) throw new MsgError(423, 'The 4-digit key is turned off after too many wrong tries. Use your fingerprint, face or recovery key, or start fresh.')
+  if (!b64(body.auth, 60)) throw new MsgError(400, 'That is not valid.')
+  // Count the try first, so parallel guesses can't get past the limit.
+  const up = await db`UPDATE msg_pin4 SET fails = fails + 1 WHERE user_id = ${userId} AND fails < ${PIN4_TRIES} RETURNING fails`
+  if (!up.length) throw new MsgError(423, 'The 4-digit key is turned off after too many wrong tries.')
+  if (await sha(body.auth as string) !== r.auth_hash) {
+    const left = Math.max(0, PIN4_TRIES - num(up[0].fails))
+    throw new MsgError(403, left ? `That 4-digit key is not right. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'The 4-digit key is now turned off after too many wrong tries.')
+  }
+  await db`UPDATE msg_pin4 SET fails = 0 WHERE user_id = ${userId}`
+  const [ivB, ctB] = (r.share_enc as string).split('.')
+  const share = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(ivB, 'base64') }, await shareBox(), Buffer.from(ctB, 'base64'))
+  return { share: Buffer.from(share).toString('base64'), blob: r.blob }
+}
+export async function pin4Remove(userId: number) { await sql()`DELETE FROM msg_pin4 WHERE user_id = ${userId}` }
 
 // Public keys by (user, fp) pairs, for checking signatures on older messages and key wraps.
 export async function pubkeys(pairs: { user: number; fp: string }[]) {
