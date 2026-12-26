@@ -723,22 +723,26 @@ async function resizePhoto(file: File): Promise<string> {
 function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: { engine: Engine; title: string; group?: boolean; exclude?: number[]; onClose: () => void; onPick: (people: Member[], name?: string, photo?: string) => Promise<void> }) {
   const [q, setQ] = useState(''), [found, setFound] = useState<Member[]>([]), [picked, setPicked] = useState<Member[]>([])
   const [all, setAll] = useState<Member[] | null>(null)
+  const excludeKey = exclude.join(',')
   const [name, setName] = useState(''), [photo, setPhoto] = useState<string | undefined>()
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   // everyone on the site is a friend: show them straight away; a group needs people who have turned ALPHA 12 on
   useEffect(() => {
-    api<{ friends: Friend[] }>('/api/messages/friends').then(r => setAll(r.friends.filter(f => !exclude.includes(f.id) && (!group || f.pub)).map(f => ({ ...f, role: 'member', active: true, lastReadId: 0, typing: false })))).catch(e => setErr(e instanceof Error ? e.message : 'Could not load your friends.'))
-  }, [exclude, group])
+    // once per dialog: `exclude` is a new array on every render, so it must not be a dependency (that looped)
+    const skip = new Set(excludeKey ? excludeKey.split(',').map(Number) : [])
+    api<{ friends: Friend[] }>('/api/messages/friends').then(r => setAll(r.friends.filter(f => !skip.has(f.id) && (!group || f.pub)).map(f => ({ ...f, role: 'member', active: true, lastReadId: 0, typing: false })))).catch(e => setErr(e instanceof Error ? e.message : 'Could not load your friends.'))
+  }, [excludeKey, group])
   useEffect(() => {
     if (!q.includes('@') || q.trim().length < 5) { setFound([]); return }
     const t = setTimeout(async () => {
       try {
         const r = await api<{ users: { id: number; name: string; avatarUrl: string | null; fp: string; pub: PublicKeys }[] }>(`/api/messages/users?q=${encodeURIComponent(q)}`)
-        setFound(r.users.filter(u => !exclude.includes(u.id)).map(u => ({ ...u, role: 'member', active: true, lastReadId: 0, typing: false })))
+        const skip = new Set(excludeKey ? excludeKey.split(',').map(Number) : [])
+        setFound(r.users.filter(u => !skip.has(u.id)).map(u => ({ ...u, role: 'member', active: true, lastReadId: 0, typing: false })))
       } catch (e) { setErr(e instanceof Error ? e.message : 'Search failed.') }
     }, 250)
     return () => clearTimeout(t)
-  }, [q, exclude])
+  }, [q, excludeKey])
   const term = q.trim().toLowerCase()
   const shown = q.includes('@') ? found : (all ?? []).filter(m => !term || m.name.toLowerCase().includes(term)).slice(0, 60)
   const go = async (people: Member[]) => {
