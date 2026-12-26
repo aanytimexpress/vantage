@@ -391,28 +391,23 @@ a.upd-ok { display: block; text-decoration: none; box-sizing: border-box; }
 .upd-later:hover { color: #fff; background: rgba(255, 255, 255, .06); }
 :root[data-theme="light"] .upd-later { color: #555a80; } :root[data-theme="light"] .upd-later:hover { color: #14163a; background: #f0f0fa; }
 /* Messages launch popup (components/MessagesNotice.tsx, design 1) */
-.mn-back { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(20, 16, 8, .55); backdrop-filter: blur(6px); animation: upd-fade .25s ease both; }
-.mn-card { position: relative; width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 32px 30px 22px; border-radius: 26px; color: #181a28; font-family: 'Hind Siliguri', 'Noto Sans Bengali', 'Nirmala UI', system-ui, sans-serif;
-  background: radial-gradient(60% 40% at 15% 0%, rgba(255, 196, 120, .55), transparent 70%), radial-gradient(55% 40% at 95% 0%, rgba(120, 210, 170, .5), transparent 70%), #fffbf4; box-shadow: 0 30px 80px -20px rgba(60, 40, 10, .45); animation: upd-pop .45s cubic-bezier(.2, 1.4, .4, 1) both; }
-.mn-x { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .06); color: #555a6e; cursor: pointer; }
-.mn-x:hover { background: rgba(0, 0, 0, .1); }
-.mn-top { display: flex; align-items: center; gap: 12px; }
-.mn-top img { border-radius: 14px; }
-.mn-top span { padding: 4px 12px; border-radius: 999px; background: #16a36a; color: #fff; font-size: 13px; font-weight: 700; }
-.mn-card h2 { margin: 22px 0 4px; color: #181a28; font-size: 30px; line-height: 1.25; font-weight: 800; }
-.mn-intro { margin: 0 0 18px; color: #5a5c6e; font-size: 16px; line-height: 1.55; }
-.mn-hero { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 20px; background: linear-gradient(135deg, #ffaa3c, #ff7043); color: #fff; box-shadow: 0 14px 30px -14px rgba(255, 112, 67, .8); }
-.mn-hero i { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #fff; color: #ff7832; }
-.mn-hero strong { display: block; font-size: 22px; line-height: 1.3; font-weight: 800; }
-.mn-hero span { display: block; color: #fff0e1; font-size: 14px; }
-.mn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
-.mn-tile { display: grid; gap: 2px; justify-items: start; padding: 16px; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px #eee8de; }
-.mn-tile:last-child { grid-column: 1 / -1; }
-.mn-tile i { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 8px; border-radius: 11px; }
-.mn-tile strong { color: #1e2030; font-size: 15px; font-weight: 700; line-height: 1.35; }
-.mn-tile span { color: #787a8a; font-size: 13px; }
-.mn-pin { margin: 14px 2px; color: #8c785a; font-size: 13px; line-height: 1.6; }
-.mn-ok { display: block; padding: 13px 16px; border-radius: 14px; background: #181a28; color: #fff; font-size: 17px; font-weight: 700; text-align: center; text-decoration: none; }
+.mn-back { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(12, 12, 18, .6); backdrop-filter: blur(6px); animation: upd-fade .25s ease both; }
+.mn-card { position: relative; display: flex; width: min(460px, 100%); max-height: calc(100vh - 32px); overflow: auto; border-radius: 24px; background: #fffbf4; color: #181a28; font-family: 'Hind Siliguri', 'Noto Sans Bengali', 'Nirmala UI', system-ui, sans-serif; box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .6); animation: upd-pop .3s cubic-bezier(.2, .9, .3, 1.2) both; }
+.mn-side { flex: none; display: flex; flex-direction: column; align-items: center; width: 130px; padding: 30px 10px 24px; background: linear-gradient(180deg, #ffaa3c 0%, #ff7043 60%, #ec4899 100%); color: #fff; text-align: center; }
+.mn-side img { border-radius: 16px; margin-bottom: 26px; }
+.mn-side b { font-size: 54px; line-height: 1; font-weight: 700; }
+.mn-side strong { margin-top: 6px; font-size: 26px; line-height: 1.1; font-weight: 800; letter-spacing: .5px; }
+.mn-side span { margin-top: 6px; color: #fff0e1; font-size: 13px; font-weight: 600; }
+.mn-body { position: relative; flex: 1; min-width: 0; padding: 26px 22px 16px 22px; }
+.mn-x { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: #6e7080; cursor: pointer; }
+.mn-x:hover { background: rgba(0, 0, 0, .06); }
+.mn-card h2 { margin: 0 28px 2px 0; color: #181a28; font-size: 22px; line-height: 1.3; font-weight: 800; }
+.mn-sub { margin: 0 0 12px; color: #646676; font-size: 13px; }
+.mn-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mn-body ul { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; }
+.mn-body li { display: flex; align-items: flex-start; gap: 9px; color: #282a3a; font-size: 14px; line-height: 1.45; }
+.mn-body li svg { flex: none; margin-top: 2px; color: #16a36a; }
+.mn-ok { display: block; padding: 11px 14px; border-radius: 12px; background: #181a28; color: #fff; font-size: 15px; font-weight: 700; text-align: center; text-decoration: none; }
 .mn-ok:hover { background: #2a2d42; }
-.mn-later { width: 100%; margin-top: 6px; padding: 10px; border: 0; background: none; color: #828496; font: inherit; font-size: 14px; cursor: pointer; }
-@media (max-width: 480px) { .mn-card { padding: 26px 18px 18px; } .mn-card h2 { font-size: 25px; } .mn-grid { grid-template-columns: 1fr; } .mn-hero strong { font-size: 19px; } }
+.mn-later { width: 100%; margin-top: 4px; padding: 8px; border: 0; background: none; color: #828496; font: inherit; font-size: 12.5px; cursor: pointer; }
+@media (max-width: 420px) { .mn-side { width: 96px; padding: 24px 6px 18px; } .mn-side img { width: 44px; height: 44px; margin-bottom: 18px; } .mn-side b { font-size: 44px; } .mn-side strong { font-size: 22px; } .mn-body { padding: 22px 16px 12px; } .mn-card h2 { font-size: 19px; } .mn-body li { font-size: 13.5px; } }
