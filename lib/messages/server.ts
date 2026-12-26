@@ -173,15 +173,15 @@ export async function pin4Set(userId: number, body: Record<string, unknown>) {
 export async function pin4Open(userId: number, body: Record<string, unknown>) {
   const db = sql()
   const r = (await db`SELECT * FROM msg_pin4 WHERE user_id = ${userId}`)[0]
-  if (!r) throw new MsgError(404, 'No 4-digit key is set up.')
-  if (num(r.fails) >= PIN4_TRIES) throw new MsgError(423, 'The 4-digit key is turned off after too many wrong tries. Use your fingerprint, face or recovery key, or start fresh.')
+  if (!r) throw new MsgError(404, 'No PIN is set up.')
+  if (num(r.fails) >= PIN4_TRIES) throw new MsgError(423, 'The PIN is turned off after too many wrong tries. Use your fingerprint, face or recovery key, or start fresh.')
   if (!b64(body.auth, 60)) throw new MsgError(400, 'That is not valid.')
   // Count the try first, so parallel guesses can't get past the limit.
   const up = await db`UPDATE msg_pin4 SET fails = fails + 1 WHERE user_id = ${userId} AND fails < ${PIN4_TRIES} RETURNING fails`
-  if (!up.length) throw new MsgError(423, 'The 4-digit key is turned off after too many wrong tries.')
+  if (!up.length) throw new MsgError(423, 'The PIN is turned off after too many wrong tries.')
   if (await sha(body.auth as string) !== r.auth_hash) {
     const left = Math.max(0, PIN4_TRIES - num(up[0].fails))
-    throw new MsgError(403, left ? `That 4-digit key is not right. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'The 4-digit key is now turned off after too many wrong tries.')
+    throw new MsgError(403, left ? `That PIN is not right. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'The PIN is now turned off after too many wrong tries.')
   }
   await db`UPDATE msg_pin4 SET fails = 0 WHERE user_id = ${userId}`
   const [ivB, ctB] = (r.share_enc as string).split('.')

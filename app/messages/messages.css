@@ -154,3 +154,22 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 /* inside the chat popup (app/messages/embed) */
 .mx-embed-root .mx { height: 100dvh; max-width: none; border: 0; }
 .mx-embed-root .mx-gate { min-height: 100dvh; }
+
+/* PIN screens: short, centred, four boxes */
+.mx-lock { justify-items: center; gap: 14px; padding: 36px 28px 26px; text-align: center; background: radial-gradient(120% 60% at 50% 0%, rgba(255, 138, 60, .14), transparent 60%), var(--bg-2); }
+.mx-lock .mx-gate-icon { width: 60px; height: 60px; border-radius: 20px; background: linear-gradient(135deg, #ffaa3c, #ff7043 60%, #ec4899); color: #fff; box-shadow: 0 12px 28px -10px rgba(255, 112, 67, .8); }
+.mx-lock h1 { font-size: 24px; }
+.mx-lock > p { max-width: 300px; }
+.mx-boxes { display: flex; gap: 12px; margin: 6px 0 2px; }
+.mx-boxes input { width: 54px; height: 62px; padding: 0; border: 0; border-radius: 14px; outline: 0; background: var(--bg-deep); color: var(--head); font: inherit; font-size: 28px; font-weight: 700; text-align: center; caret-color: #ff8a4c; box-shadow: inset 0 0 0 1.5px var(--line); transition: box-shadow .15s, transform .15s; }
+.mx-boxes input:focus { box-shadow: inset 0 0 0 2px #ff8a4c, 0 0 0 4px rgba(255, 138, 76, .18); }
+.mx-boxes input.on { box-shadow: inset 0 0 0 2px rgba(255, 138, 76, .7); }
+.mx-boxes.bad input { box-shadow: inset 0 0 0 2px #f87171; animation: mx-shake .35s; }
+@keyframes mx-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.mx-lock .mx-hint { margin: 0; color: var(--muted); font-size: 12.5px; }
+.mx-lock .mx-link { display: inline-flex; align-items: center; gap: 6px; }
+.mx-lock .btn { width: 100%; justify-content: center; }
+.mx-lock-spin { margin: 18px 0; color: #ff8a4c; }
+.mx-lock-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 4px; }
+.mx-wide { width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: var(--bg-deep); color: var(--head); font: inherit; font-size: 15px; text-align: center; box-shadow: inset 0 0 0 1px var(--line); }
+@media (max-width: 380px) { .mx-boxes { gap: 9px; } .mx-boxes input { width: 48px; height: 56px; } }

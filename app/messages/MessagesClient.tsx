@@ -34,10 +34,24 @@ const errText = (e: unknown, fallback: string) => e instanceof Error && e.name !
 
 // Turning ALPHA 12 on: a passkey (fingerprint, face, Windows Hello) or a 4-digit key. Keys stay on this device after
 // logging out or turning the PC off; the passkey or 4-digit key opens them on another device.
+// Four boxes for a 4-digit PIN: one digit each, moves on by itself, takes a paste, shows dots.
+function PinBoxes({ value, onChange, onDone, autoFocus = true, bad }: { value: string; onChange: (v: string) => void; onDone?: (v: string) => void; autoFocus?: boolean; bad?: boolean }) {
+  const refs = useRef<(HTMLInputElement | null)[]>([])
+  useEffect(() => { if (autoFocus) refs.current[Math.min(value.length, 3)]?.focus() }, [autoFocus, value.length])
+  const set = (v: string) => { const d = v.replace(/\D/g, '').slice(0, 4); onChange(d); if (d.length === 4) onDone?.(d) }
+  return <div className={`mx-boxes${bad ? ' bad' : ''}`} onPaste={e => { e.preventDefault(); set(e.clipboardData.getData('text')) }}>
+    {[0, 1, 2, 3].map(i => <input key={i} ref={el => { refs.current[i] = el }} type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={1} aria-label={`Digit ${i + 1}`}
+      value={value[i] ?? ''} className={value[i] ? 'on' : ''}
+      onFocus={() => { if (i > value.length) refs.current[value.length]?.focus() }}
+      onChange={e => { const d = e.target.value.replace(/\D/g, '').slice(-1); if (d) set(value.slice(0, i) + d) }}
+      onKeyDown={e => { if (e.key === 'Backspace') { e.preventDefault(); onChange(value.slice(0, Math.max(0, value.length - 1))) } }} />)}
+  </div>
+}
+
 function KeySetup({ me, reset, onDone }: { me: Me; reset?: boolean; onDone: (keys: NonNullable<Keys>, engine: Engine) => void }) {
-  const [mode, setMode] = useState<'choose' | 'pin4'>(passkeysPossible() ? 'choose' : 'pin4')
+  const [step, setStep] = useState<'pin' | 'again'>('pin')
   const [pin, setPin] = useState(''), [again, setAgain] = useState('')
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const finish = async (pub: PublicKeys, priv: { ecdh: JsonWebKey; ecdsa: JsonWebKey }, fp: string, entries: Entry[], pin4?: string) => {
     let res = await api<{ keys: NonNullable<Keys> }>('/api/messages/me', { method: 'POST', json: { pub, backup: { v: 2, entries }, fp, reset: !!reset } })
     if (pin4) {
@@ -50,45 +64,37 @@ function KeySetup({ me, reset, onDone }: { me: Me; reset?: boolean; onDone: (key
     onDone(res.keys, new Engine(me, fp, identity, pub))
   }
   const withPasskey = async () => {
-    setBusy(true); setErr(''); setNote('')
+    setBusy(true); setErr('')
     try {
       const { pub, priv } = await newIdentity()
       const entry = await addPasskey(priv, me)
       await finish(pub, priv, await fingerprintOf(pub), [entry])
     } catch (e) {
-      if (e instanceof NoPrf) { setNote('This device can’t use a fingerprint or face for chat keys. Set a 4-digit key instead.'); setMode('pin4') }
-      else setErr(errText(e, 'That was cancelled. Try again, or use a 4-digit key.'))
+      setErr(e instanceof NoPrf ? 'This device can’t do that. Use a PIN.' : errText(e, 'Cancelled. Try again or use a PIN.'))
       setBusy(false)
     }
   }
-  const withPin4 = async () => {
+  const confirm = async (second: string) => {
+    if (second !== pin) { setErr('The PINs didn’t match. Try again.'); setPin(''); setAgain(''); setStep('pin'); return }
     const p = pin4Problem(pin)
-    if (p) return setErr(p)
-    if (pin !== again) return setErr('The two keys are not the same.')
+    if (p) { setErr(p); setPin(''); setAgain(''); setStep('pin'); return }
     setBusy(true); setErr('')
     try { const { pub, priv } = await newIdentity(); await finish(pub, priv, await fingerprintOf(pub), [], pin) }
-    catch (e) { setErr(errText(e, 'Could not set up your keys.')); setBusy(false) }
+    catch (e) { setErr(errText(e, 'Could not set up your PIN.')); setBusy(false); setPin(''); setAgain(''); setStep('pin') }
   }
   return <div className="mx-gate">
-    <div className="mx-gate-card">
+    <div className="mx-gate-card mx-lock">
       <span className="mx-gate-icon"><Lock size={26} /></span>
-      <h1>{reset ? 'Start fresh on ALPHA 12' : 'Turn on ALPHA 12'}</h1>
-      <p>Your chats are end-to-end encrypted. Only the people in a chat can read them. Not the site, not the admin.</p>
-      <p>Your keys stay on this device, even after you log out or turn the PC off.</p>
-      {reset && <div className="mx-warn bad"><ShieldAlert size={18} /><span>Starting fresh makes new keys. Messages you got before can’t be opened anymore. Your chats stay, and new messages work again once the others open the chat.</span></div>}
-      {note && <div className="mx-warn"><ShieldAlert size={18} /><span>{note}</span></div>}
-      {mode === 'choose' ? <>
-        <button className="btn primary" disabled={busy} onClick={withPasskey}>{busy ? <><Loader2 className="spin" size={16} /> Waiting for your device…</> : <><Fingerprint size={18} /> Use fingerprint, face or Windows Hello</>}</button>
-        <p className="mx-hint">Your phone or PC lock opens your chats on any device where this passkey is. Nothing to remember.</p>
-        <button className="btn ghost" disabled={busy} onClick={() => setMode('pin4')}><KeyRound size={16} /> Use a 4-digit key instead</button>
-      </> : <>
-        <label>4-digit key<input className="mx-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
-        <label>Type it again<input className="mx-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} value={again} onChange={e => setAgain(e.target.value.replace(/\D/g, ''))} onKeyDown={e => { if (e.key === 'Enter') void withPin4() }} /></label>
-        <p className="mx-hint">You’ll use it to open your chats on another device. 10 wrong tries in a row turn it off. A fingerprint or face is safer than 4 digits.</p>
-        <button className="btn primary" disabled={busy || pin.length !== 4} onClick={withPin4}>{busy ? <><Loader2 className="spin" size={16} /> Making your keys…</> : 'Turn on ALPHA 12'}</button>
-        {passkeysPossible() && <button className="mx-link" onClick={() => { setMode('choose'); setErr('') }}>Use fingerprint or face instead</button>}
-      </>}
+      <h1>{busy ? 'Setting up…' : step === 'pin' ? (reset ? 'Set a new PIN' : 'Set a 4-digit PIN') : 'Type it again'}</h1>
+      <p>{step === 'pin' ? 'Only you and the people you chat with can read your messages.' : 'Just to be sure.'}</p>
+      {reset && step === 'pin' && <p className="mx-err">Messages from before can’t be opened after a fresh start.</p>}
+      {busy ? <Loader2 className="spin mx-lock-spin" size={28} />
+        : step === 'pin'
+          ? <PinBoxes key="pin" value={pin} onChange={v => { setPin(v); setErr('') }} onDone={() => setStep('again')} bad={!!err} />
+          : <PinBoxes key="again" value={again} onChange={setAgain} onDone={v => void confirm(v)} />}
       {err && <p className="mx-err">{err}</p>}
+      <p className="mx-hint">Forget it and your old messages can’t be opened.</p>
+      {passkeysPossible() && !busy && <button className="mx-link" onClick={withPasskey}><Fingerprint size={15} /> Use fingerprint or face instead</button>}
     </div>
   </div>
 }
@@ -97,7 +103,7 @@ function KeyUnlock({ me, keys, onDone, onReset }: { me: Me; keys: NonNullable<Ke
   const entries = keys.backup.v === 2 ? keys.backup.entries : []
   const hasPasskey = entries.some(e => e.kind === 'passkey'), hasRecovery = entries.some(e => e.kind === 'recovery')
   const hasPin4 = !!keys.pin4?.exists && (keys.pin4.triesLeft ?? 0) > 0, legacy = keys.backup.v === 1
-  const [mode, setMode] = useState<'passkey' | 'pin4' | 'recovery' | 'legacy'>(hasPasskey ? 'passkey' : hasPin4 ? 'pin4' : legacy ? 'legacy' : 'recovery')
+  const [mode, setMode] = useState<'passkey' | 'pin4' | 'recovery' | 'legacy'>(hasPin4 ? 'pin4' : hasPasskey ? 'passkey' : legacy ? 'legacy' : 'recovery')
   const [value, setValue] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const open = async (getPriv: () => Promise<{ ecdh: JsonWebKey; ecdsa: JsonWebKey }>) => {
     setBusy(true); setErr('')
@@ -106,34 +112,34 @@ function KeyUnlock({ me, keys, onDone, onReset }: { me: Me; keys: NonNullable<Ke
       const identity = await importIdentity(priv)
       await saveDeviceKeys(me.id, keys.fp, identity, priv)
       onDone(new Engine(me, keys.fp, identity, keys.pub))
-    } catch (e) { setErr(errText(e, 'That didn’t work. Try again.')); setBusy(false) }
+    } catch (e) { setErr(errText(e, 'That didn’t work. Try again.')); setBusy(false); if (mode === 'pin4') setValue('') }
   }
-  const go = () => {
+  const go = (v = value) => {
     if (mode === 'passkey') return open(() => openWithPasskey(entries))
-    if (mode === 'recovery') return open(() => openWithRecovery(entries, value))
-    if (mode === 'legacy') return open(() => openBackupRaw(keys.backup as Backup, value).catch(() => { throw new Error('That Chat PIN is not right.') }))
+    if (mode === 'recovery') return open(() => openWithRecovery(entries, v))
+    if (mode === 'legacy') return open(() => openBackupRaw(keys.backup as Backup, v).catch(() => { throw new Error('That Chat PIN is not right.') }))
     return open(async () => {
-      const { auth, half } = await pin4Auth(value, keys.pin4!.salt!)
+      const { auth, half } = await pin4Auth(v, keys.pin4!.salt!)
       const r = await api<{ share: string; blob: { iv: string; ct: string } }>('/api/messages/pin4', { method: 'POST', json: { action: 'open', auth } })
       return openPin4(half, r.share, r.blob)
     })
   }
-  const tabs = [hasPasskey && ['passkey', 'Fingerprint / face'], hasPin4 && ['pin4', '4-digit key'], hasRecovery && ['recovery', 'Recovery key'], legacy && ['legacy', 'Chat PIN']].filter(Boolean) as [typeof mode, string][]
+  const others = ([hasPin4 && ['pin4', 'Use PIN'], hasPasskey && ['passkey', 'Use fingerprint or face'], hasRecovery && ['recovery', 'Use recovery key'], legacy && ['legacy', 'Use old Chat PIN']].filter(Boolean) as [typeof mode, string][]).filter(([m]) => m !== mode)
   return <div className="mx-gate">
-    <div className="mx-gate-card">
+    <div className="mx-gate-card mx-lock">
       <span className="mx-gate-icon"><Lock size={26} /></span>
-      <h1>Open your chats</h1>
-      <p>This device doesn’t have your ALPHA 12 keys yet.</p>
-      {tabs.length > 1 && <div className="mx-tabs">{tabs.map(([m, label]) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); setValue(''); setErr('') }}>{label}</button>)}</div>}
-      {mode === 'passkey' && <p className="mx-hint">Use the fingerprint, face or Windows Hello passkey you made for ALPHA 12. A passkey on your phone works too: pick “use a phone” and scan the code.</p>}
-      {mode === 'pin4' && <label>4-digit key<input className="mx-pin" type="password" inputMode="numeric" maxLength={4} autoFocus value={value} onChange={e => setValue(e.target.value.replace(/\D/g, ''))} onKeyDown={e => { if (e.key === 'Enter') void go() }} /></label>}
-      {mode === 'pin4' && keys.pin4?.triesLeft != null && keys.pin4.triesLeft < 10 && <p className="mx-hint">{keys.pin4.triesLeft} tries left.</p>}
-      {mode === 'recovery' && <label>Recovery key<input type="text" autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void go() }} /></label>}
-      {mode === 'legacy' && <label>Chat PIN<input type="password" autoComplete="current-password" value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void go() }} /></label>}
-      {!tabs.length && <p className="mx-err">No way to open your chats is set up for this account. You can start fresh.</p>}
+      <h1>{mode === 'pin4' ? 'Enter your PIN' : mode === 'passkey' ? 'Open your chats' : mode === 'recovery' ? 'Recovery key' : 'Old Chat PIN'}</h1>
+      {mode === 'pin4' && (busy ? <Loader2 className="spin mx-lock-spin" size={28} /> : <PinBoxes value={value} onChange={v => { setValue(v); setErr('') }} onDone={v => void go(v)} bad={!!err} />)}
+      {mode === 'pin4' && keys.pin4?.triesLeft != null && keys.pin4.triesLeft < 10 && <p className="mx-hint">{keys.pin4.triesLeft} tries left</p>}
+      {mode === 'recovery' && <input className="mx-wide" type="text" autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void go() }} />}
+      {mode === 'legacy' && <input className="mx-wide" type="password" autoComplete="current-password" value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void go() }} />}
+      {mode !== 'pin4' && <button className="btn primary" disabled={busy || (mode !== 'passkey' && !value)} onClick={() => void go()}>{busy ? <><Loader2 className="spin" size={16} /> Opening…</> : mode === 'passkey' ? <><Fingerprint size={18} /> Open with fingerprint or face</> : 'Open my chats'}</button>}
       {err && <p className="mx-err">{err}</p>}
-      {tabs.length > 0 && <button className="btn primary" disabled={busy || (mode === 'pin4' ? value.length !== 4 : mode !== 'passkey' && !value)} onClick={go}>{busy ? <><Loader2 className="spin" size={16} /> Opening…</> : mode === 'passkey' ? <><Fingerprint size={18} /> Open with fingerprint or face</> : 'Open my chats'}</button>}
-      <button className="mx-link" onClick={onReset}>Can’t open them? Start fresh</button>
+      {!hasPin4 && !hasPasskey && !hasRecovery && !legacy && <p className="mx-err">No way to open your chats is set up. You can start fresh.</p>}
+      <div className="mx-lock-links">
+        {others.map(([m, label]) => <button key={m} className="mx-link" onClick={() => { setMode(m); setValue(''); setErr('') }}>{label}</button>)}
+        <button className="mx-link" onClick={onReset}>Forgot? Start fresh</button>
+      </div>
     </div>
   </div>
 }
@@ -734,7 +740,7 @@ function Settings({ engine, keys, onClose, onLock }: { engine: Engine; keys: Non
   const setPin4 = () => withPriv(async priv => {
     const p = pin4Problem(pin); if (p) throw new Error(p)
     await api('/api/messages/pin4', { method: 'POST', json: { action: 'set', fp: k.fp, ...(await makePin4(priv, pin)) } }); setPin('')
-  }, 'Your 4-digit key is set.')
+  }, 'Your PIN is set.')
   const makeRecovery = () => withPriv(async priv => {
     const c = newRecoveryKey(); const e = await addRecovery(priv, c)
     await saveEntries([...entries.filter(x => x.kind !== 'recovery'), e]); setCode(c)
@@ -751,10 +757,10 @@ function Settings({ engine, keys, onClose, onLock }: { engine: Engine; keys: Non
     <h3 className="mx-h3">How your chats open on another device</h3>
     {passkeysPossible() && <button className="btn ghost" disabled={busy} onClick={addPk}><Fingerprint size={16} /> {passkeys ? 'Add fingerprint or face on this device too' : 'Use fingerprint, face or Windows Hello'}</button>}
     {passkeys > 0 && <p className="mx-hint">{passkeys} passkey{passkeys > 1 ? 's' : ''} set up.</p>}
-    <label className="mx-field">{k.pin4?.exists ? 'New 4-digit key' : '4-digit key'}<input className="mx-pin" type="password" inputMode="numeric" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
-    <button className="btn ghost" disabled={busy || pin.length !== 4} onClick={setPin4}><KeyRound size={16} /> {k.pin4?.exists ? 'Change 4-digit key' : 'Set a 4-digit key'}</button>
-    {k.pin4?.exists && <button className="mx-link" disabled={busy} onClick={() => withPriv(async () => { await api('/api/messages/pin4', { method: 'POST', json: { action: 'remove' } }) }, 'The 4-digit key is removed.')}>Remove the 4-digit key</button>}
-    <p className="mx-hint">A 4-digit key is easy, but weaker than a fingerprint or face: someone with full access to the server could try all 10,000 numbers.</p>
+    <label className="mx-field">{k.pin4?.exists ? 'New PIN' : '4-digit PIN'}<input className="mx-pin" type="password" inputMode="numeric" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label>
+    <button className="btn ghost" disabled={busy || pin.length !== 4} onClick={setPin4}><KeyRound size={16} /> {k.pin4?.exists ? 'Change PIN' : 'Set a 4-digit PIN'}</button>
+    {k.pin4?.exists && <button className="mx-link" disabled={busy} onClick={() => withPriv(async () => { await api('/api/messages/pin4', { method: 'POST', json: { action: 'remove' } }) }, 'Your PIN is removed.')}>Remove the 4-digit key</button>}
+    <p className="mx-hint">A PIN is easy, but weaker than a fingerprint or face: someone with full access to the server could try all 10,000 numbers.</p>
     <button className="btn ghost" disabled={busy} onClick={makeRecovery}><KeyRound size={16} /> {hasRecovery ? 'Make a new recovery key' : 'Make a recovery key'}</button>
     {code && <div className="mx-code"><p>Recovery key (shown only now)</p><code>{code}</code><button className="btn ghost sm" onClick={() => void navigator.clipboard?.writeText(code)}><Copy size={14} /> Copy</button></div>}
     {err && <p className="mx-err">{err}</p>}{msg && <p className="mx-ok">{msg}</p>}
