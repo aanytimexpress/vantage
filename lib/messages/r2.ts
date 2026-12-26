@@ -45,18 +45,28 @@ export async function abortUpload(key: string, uploadId: string) {
 export const downloadUrl = (key: string) => presign(objectUrl(key), 'GET', 900)
 
 // A quick check that the keys work and the bucket lets the site's pages upload (CORS). Says only ok or not.
-let checked: { at: number; result: { keys: boolean; cors: boolean; origin: string } } | null = null
+type Check = { keys: boolean; cors: boolean; origin: string; keysProblem?: string; corsProblem?: string }
+let checked: { at: number; result: Check } | null = null
 export async function checkR2(origin: string) {
   if (checked && checked.result.origin === origin && Date.now() - checked.at < 10 * 60_000) return checked.result
-  let keys = false, cors = false
-  try { keys = (await client().fetch(`${base()}?list-type=2&max-keys=1`, { method: 'GET' })).ok } catch { /* keys = false */ }
+  let keys = false, cors = false, keysProblem: string | undefined, corsProblem: string | undefined
+  // Only R2's error code (like NoSuchBucket or SignatureDoesNotMatch) is passed on, never a key or a name.
+  const codeOf = (xml: string) => xml.match(/<Code>([A-Za-z]{2,40})<\/Code>/)?.[1]
+  try {
+    const res = await client().fetch(`${base()}?list-type=2&max-keys=1`, { method: 'GET' })
+    keys = res.ok
+    if (!keys) keysProblem = `${res.status} ${codeOf(await res.text()) ?? ''}`.trim()
+  } catch (e) { keysProblem = e instanceof Error ? e.name : 'error' }
+  const idOk = /^[0-9a-f]{32}$/.test(process.env.R2_ACCOUNT_ID ?? '')
+  if (!idOk) keysProblem = `${keysProblem ?? ''} account-id-format`.trim()
   try {
     const url = await presign(objectUrl('msg/check.bin'), 'PUT', 60)
     const res = await fetch(url, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'content-type' } })
     const allow = res.headers.get('access-control-allow-origin')
-    cors = res.ok && (allow === origin || allow === '*') && /etag/i.test(res.headers.get('access-control-expose-headers') ?? 'etag')
-  } catch { /* cors = false */ }
-  const result = { keys, cors, origin }
+    cors = res.ok && (allow === origin || allow === '*')
+    if (!cors) corsProblem = `${res.status} ${allow ? 'other-origin' : 'no-allow-origin'}`
+  } catch (e) { corsProblem = e instanceof Error ? e.name : 'error' }
+  const result: Check = { keys, cors, origin, keysProblem, corsProblem }
   checked = { at: Date.now(), result }
   return result
 }
