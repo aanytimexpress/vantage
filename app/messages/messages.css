@@ -175,7 +175,7 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 @media (max-width: 380px) { .mx-boxes { gap: 9px; } .mx-boxes input { width: 48px; height: 56px; } }
 
 /* the lock popup over a blurred messenger */
-.mx-locked { position: relative; }
+.mx-lockwrap { position: relative; display: block; width: 100%; }
 .mx-ghost { filter: blur(3px); opacity: .7; pointer-events: none; user-select: none; }
 .mx-ghost .mx-side-tools i { width: 30px; height: 30px; border-radius: 50%; background: var(--bg-3); }
 .mx-ghost-search { height: 36px; margin: 0 12px 12px; border-radius: 10px; background: var(--bg-deep); }
@@ -210,7 +210,7 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 
 /* centre the card in the popup whatever the page around it does, and make it softer and cuter */
 .mx-embed-root { width: 100%; min-height: 100dvh; }
-.mx-embed-root .mx-locked { width: 100%; }
+.mx-embed-root .mx-lockwrap { width: 100%; }
 .mx-embed-root .mx-lock-overlay { position: fixed; inset: 0; padding: 14px; }
 .mx-lock, .mx-lock * { font-style: normal; }
 .mx-lock-overlay { background: radial-gradient(80% 60% at 50% 40%, rgba(255, 150, 120, .10), rgba(8, 8, 16, .55)); backdrop-filter: blur(4px); }
@@ -231,3 +231,12 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 .mx-boxes { justify-content: center; gap: 12px; }
 .mx-boxes input, .mx-embed-root .mx-boxes input, .mx-lock .mx-boxes input { box-sizing: border-box; flex: 0 0 46px; width: 46px; min-width: 46px; height: 46px; min-height: 46px; aspect-ratio: 1 / 1; padding: 0; margin: 0; border-radius: 50%; line-height: 46px; text-align: center; -webkit-appearance: none; appearance: none; }
 @media (max-width: 380px) { .mx-boxes { gap: 10px; } }
+
+/* friends: the whole name opens a chat */
+.mx-friend-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mx-friend-open:disabled { cursor: default; opacity: .7; }
+.mx-friend-open .mx-friend-name { min-width: 0; }
+.mx-friend-open .mx-friend-name strong, .mx-friend-open .mx-friend-name em { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mx-waiting { display: flex; align-items: flex-start; gap: 8px; margin: 10px 14px 0; padding: 10px 12px; border-radius: 14px; background: linear-gradient(135deg, rgba(255, 179, 107, .14), rgba(192, 132, 252, .12)); color: var(--text); font-size: 13px; line-height: 1.5; }
+.mx-waiting svg { flex: none; margin-top: 3px; color: #ffb3a7; }
+.mx-person-note { display: block; color: var(--faint); font-size: 11.5px; font-style: normal; }

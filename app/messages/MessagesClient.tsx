@@ -37,7 +37,7 @@ const errText = (e: unknown, fallback: string) => e instanceof Error && e.name !
 // The PIN / unlock card sits on top of a dimmed, blurred messenger, so it reads as a popup over ALPHA 12.
 // The messenger behind is only a picture of the layout: no chats are read until the keys are open.
 function LockLayer({ children }: { children: React.ReactNode }) {
-  return <div className="mx-locked">
+  return <div className="mx-lockwrap">
     <div className="mx mx-ghost" aria-hidden="true">
       <aside className="mx-side">
         <div className="mx-side-top"><h1>ALPHA 12</h1><div className="mx-side-tools"><i /><i /></div></div>
@@ -201,6 +201,7 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
   const [loaded, setLoaded] = useState(false)
   const [notice, setNotice] = useState('')
   const rotating = useRef(new Set<string>())
+  const filling = useRef(new Set<string>())
   const unreadRef = useRef(-1)
 
   const refresh = useCallback(async () => {
@@ -217,6 +218,12 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
       }
     }))
     setMetas(m => ({ ...m, ...nextMeta })); setPreviews(nextPrev)
+    // a friend turned ALPHA 12 on after I messaged them: share the key so my waiting messages open for them
+    for (const c of st.conversations) {
+      if (!c.missingWraps || c.left || filling.current.has(c.id)) continue
+      filling.current.add(c.id)
+      engine.fillWraps(c).catch(() => {}).finally(() => { setTimeout(() => filling.current.delete(c.id), 15000) })
+    }
     // someone joined, left or got new keys: whoever is here makes the new key (only one of us succeeds)
     for (const c of st.conversations) {
       if (!c.rotateNeeded || c.left || rotating.current.has(c.id)) continue
@@ -275,7 +282,7 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
       {notice && <p className="mx-err">{notice}</p>}
       {tab === 'friends' ? <Friends engine={engine} filter={filter} blocked={blocked} refresh={refresh} onMessage={async m => { await startDirect(m); setTab('chats') }} /> : <div className="mx-list">
         {!loaded && <div className="mx-empty"><Loader2 className="spin" size={20} /></div>}
-        {loaded && !list.length && <div className="mx-empty"><Lock size={22} /><p>No chats yet. Start one with someone who uses ALPHA 12.</p><button className="btn primary" onClick={() => setDialog('new')}>New chat</button></div>}
+        {loaded && !list.length && <div className="mx-empty"><Lock size={22} /><p>No chats yet. Tap a friend to start one.</p><button className="btn primary" onClick={() => setTab('friends')}>See friends</button></div>}
         {list.map(c => {
           const other = c.members.find(m => m.id !== me.id)
           return <button key={c.id} className={`mx-row${c.id === openId ? ' on' : ''}${c.unread ? ' unread' : ''}`} onClick={() => setOpenId(c.id)}>
@@ -316,10 +323,13 @@ function Friends({ engine, filter, blocked, refresh, onMessage }: { engine: Engi
   const friends = list.filter(f => !f.removed && match(f)), removed = list.filter(f => f.removed && match(f))
   const row = (f: Friend) => {
     const isBlocked = blocked.includes(f.id)
+    const message = () => act(f.id, () => onMessage({ ...f, role: 'member', active: true, lastReadId: 0, typing: false }))
     return <div key={f.id} className="mx-friend">
-      <Avatar name={f.name} url={f.avatarUrl} />
-      <span className="mx-friend-name"><strong>{f.name}</strong><em>{isBlocked ? 'Blocked' : f.pub ? 'Uses ALPHA 12' : 'Hasn’t turned on ALPHA 12 yet'}</em></span>
-      {!f.removed && f.pub && !isBlocked && <button className="mx-icon" title={`Message ${f.name}`} disabled={busy === f.id} onClick={() => act(f.id, () => onMessage({ ...f, role: 'member', active: true, lastReadId: 0, typing: false }))}><MessageSquarePlus size={16} /></button>}
+      <button className="mx-friend-open" disabled={isBlocked || busy === f.id} title={isBlocked ? 'Unblock to message' : `Message ${f.name}`} onClick={message}>
+        <Avatar name={f.name} url={f.avatarUrl} />
+        <span className="mx-friend-name"><strong>{f.name}</strong><em>{isBlocked ? 'Blocked' : f.pub ? 'On ALPHA 12' : 'Not on ALPHA 12 yet, you can still message'}</em></span>
+        {busy === f.id && <Loader2 className="spin" size={15} />}
+      </button>
       {f.removed
         ? <button className="mx-icon" title="Add back to friends" disabled={busy === f.id} onClick={() => act(f.id, () => api('/api/messages/friends', { method: 'POST', json: { userId: f.id, friend: true } }))}><UserCheck size={16} /></button>
         : <button className="mx-icon" title="Unfriend" disabled={busy === f.id} onClick={() => { if (confirm(`Unfriend ${f.name}? You can add them back any time.`)) void act(f.id, () => api('/api/messages/friends', { method: 'POST', json: { userId: f.id, friend: false } })) }}><UserX size={16} /></button>}
@@ -498,6 +508,7 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
       </div>
       <button className="mx-icon" onClick={openInfo} title="Chat info"><Info size={18} /></button>
     </header>
+    {conv.type === 'direct' && other && !other.fp && !conv.left && <div className="mx-waiting"><Lock size={14} /><span><strong>{other.name}</strong> hasn’t turned on ALPHA 12 yet. Your messages wait safely and open for them once they do.</span></div>}
     <div className="mx-scroll" ref={scroller} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
       {more && <button className="mx-older" onClick={loadOlder}>Load older messages</button>}
       {visible.map((m, i) => {
@@ -517,7 +528,7 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
             <div className="mx-bubble-wrap">
               <div className="mx-bubble">
                 {replied && <div className="mx-quote"><strong>{nameOf(replied.sender)}</strong><span>{replied.payload ? previewOf(replied.payload as Payload) : '🔒'}</span></div>}
-                {m.error ? <span className="mx-locked"><Lock size={13} /> This message can’t be opened on this device.</span>
+                {m.error ? <span className="mx-locked"><Lock size={13} /> {mine ? 'This message can’t be opened on this device.' : `Waiting for the key from ${nameOf(m.sender)}. It arrives when they are online.`}</span>
                   : p?.t === 'text' ? <span className="mx-text">{p.body}</span>
                     : p?.t === 'file' ? <FileBubble engine={engine} file={p.file} /> : null}
                 <span className="mx-meta">{m.verified === false && !m.error && <span title="The sender’s signature could not be checked"><ShieldAlert size={11} /></span>}{time(m.at)}{mine && m.id === myLast?.id && (seenBy.length ? <CheckCheck size={13} className="seen" /> : <Check size={13} />)}</span>
@@ -601,10 +612,15 @@ async function resizePhoto(file: File): Promise<string> {
 
 function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: { engine: Engine; title: string; group?: boolean; exclude?: number[]; onClose: () => void; onPick: (people: Member[], name?: string, photo?: string) => Promise<void> }) {
   const [q, setQ] = useState(''), [found, setFound] = useState<Member[]>([]), [picked, setPicked] = useState<Member[]>([])
+  const [all, setAll] = useState<Member[] | null>(null)
   const [name, setName] = useState(''), [photo, setPhoto] = useState<string | undefined>()
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  // everyone on the site is a friend: show them straight away; a group needs people who have turned ALPHA 12 on
   useEffect(() => {
-    if (q.trim().length < 2) { setFound([]); return }
+    api<{ friends: Friend[] }>('/api/messages/friends').then(r => setAll(r.friends.filter(f => !exclude.includes(f.id) && (!group || f.pub)).map(f => ({ ...f, role: 'member', active: true, lastReadId: 0, typing: false })))).catch(e => setErr(e instanceof Error ? e.message : 'Could not load your friends.'))
+  }, [exclude, group])
+  useEffect(() => {
+    if (!q.includes('@') || q.trim().length < 5) { setFound([]); return }
     const t = setTimeout(async () => {
       try {
         const r = await api<{ users: { id: number; name: string; avatarUrl: string | null; fp: string; pub: PublicKeys }[] }>(`/api/messages/users?q=${encodeURIComponent(q)}`)
@@ -613,6 +629,8 @@ function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: {
     }, 250)
     return () => clearTimeout(t)
   }, [q, exclude])
+  const term = q.trim().toLowerCase()
+  const shown = q.includes('@') ? found : (all ?? []).filter(m => !term || m.name.toLowerCase().includes(term)).slice(0, 60)
   const go = async (people: Member[]) => {
     setBusy(true); setErr('')
     try { await onPick(people, name.trim(), photo) } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work.'); setBusy(false) }
@@ -624,13 +642,14 @@ function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: {
       <input placeholder="Group name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
     </div>}
     <label className="mx-search"><Search size={15} /><input autoFocus placeholder="Search by name, or type a full email" value={q} onChange={e => setQ(e.target.value)} /></label>
-    <p className="mx-hint">Only people who have turned on ALPHA 12 show up.</p>
+    {group && <p className="mx-hint">Only people who have turned on ALPHA 12 can join a group.</p>}
     {group && picked.length > 0 && <div className="mx-chips">{picked.map(p => <button key={p.id} onClick={() => setPicked(x => x.filter(y => y.id !== p.id))}>{p.name} <X size={12} /></button>)}</div>}
     <div className="mx-people">
-      {found.map(u => <button key={u.id} className="mx-person" disabled={busy} onClick={() => group ? setPicked(x => x.some(y => y.id === u.id) ? x : [...x, u]) : void go([u])}>
-        <Avatar name={u.name} url={u.avatarUrl} /><span>{u.name}</span>{group && picked.some(p => p.id === u.id) && <Check size={16} />}
+      {!all && !q.includes('@') && <div className="mx-empty"><Loader2 className="spin" size={18} /></div>}
+      {shown.map(u => <button key={u.id} className="mx-person" disabled={busy} onClick={() => group ? setPicked(x => x.some(y => y.id === u.id) ? x : [...x, u]) : void go([u])}>
+        <Avatar name={u.name} url={u.avatarUrl} /><span>{u.name}{!u.fp && <em className="mx-person-note">not on ALPHA 12 yet</em>}</span>{group && picked.some(p => p.id === u.id) && <Check size={16} />}
       </button>)}
-      {q.trim().length >= 2 && !found.length && <p className="mx-hint">Nobody found.</p>}
+      {(all || q.includes('@')) && term.length >= 2 && !shown.length && <p className="mx-hint">Nobody found.</p>}
     </div>
     {err && <p className="mx-err">{err}</p>}
     {group && <button className="btn primary" disabled={busy || !picked.length || (showName && !name.trim())} onClick={() => go(picked)}>{busy ? <Loader2 className="spin" size={16} /> : exclude.length ? 'Add to group' : 'Create group'}</button>}

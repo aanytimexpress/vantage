@@ -265,12 +265,16 @@ export async function createConversation(me: User, body: Record<string, unknown>
   if (type === 'group' && (memberIds.length < 1 || memberIds.length > MAX_GROUP - 1)) throw new MsgError(400, `A group has 2 to ${MAX_GROUP} people.`)
   const everyone = [me.id, ...memberIds]
   const wraps = (Array.isArray(body.wraps) ? body.wraps : []) as { userId: number; wrap: Record<string, unknown> }[]
-  const wrapUsers = new Set(wraps.map(w => w.userId))
-  if (wraps.length !== everyone.length || !everyone.every(u => wrapUsers.has(u)) || !wraps.every(w => wrapOk(w.wrap) && w.wrap.by === me.id)) throw new MsgError(400, 'The chat keys are missing or not valid.')
   if (type === 'group' && !sealedOk(body.encMeta, MAX_META)) throw new MsgError(400, 'Give the group a name.')
   const db = sql()
-  const ready = await db`SELECT k.user_id FROM msg_keys k JOIN app_users u ON u.id = k.user_id WHERE k.user_id = ANY(${everyone}) AND u.status = 'active' AND k.user_id NOT IN (SELECT user_id FROM msg_bans)`
-  if (ready.length !== everyone.length) throw new MsgError(400, 'Someone in this chat has not set up ALPHA 12 yet.')
+  const active = await db`SELECT u.id, (k.user_id IS NOT NULL) AS keyed FROM app_users u LEFT JOIN msg_keys k ON k.user_id = u.id WHERE u.id = ANY(${everyone}) AND u.status = 'active' AND u.id NOT IN (SELECT user_id FROM msg_bans)`
+  if (active.length !== everyone.length) throw new MsgError(400, 'Someone in this chat can’t be messaged.')
+  const keyed = active.filter(r => r.keyed).map(r => num(r.id))
+  // A direct chat can start before the other person turns ALPHA 12 on: the key is wrapped for them once they do
+  // (see fillWraps). A group needs everyone set up.
+  if (!keyed.includes(me.id) || (type === 'group' && keyed.length !== everyone.length)) throw new MsgError(400, 'Someone in this chat has not set up ALPHA 12 yet.')
+  const wrapUsers = new Set(wraps.map(w => w.userId))
+  if (wraps.length !== keyed.length || !keyed.every(u => wrapUsers.has(u)) || !wraps.every(w => wrapOk(w.wrap) && w.wrap.by === me.id)) throw new MsgError(400, 'The chat keys are missing or not valid.')
   let directKey: string | null = null
   if (type === 'direct') {
     const other = memberIds[0]
@@ -336,6 +340,20 @@ export async function state(me: number) {
   const wrapsBy = new Map<string, Record<number, unknown>>()
   for (const w of wraps) { const m = wrapsBy.get(w.conv_id as string) ?? {}; m[num(w.version)] = w.wrap; wrapsBy.set(w.conv_id as string, m) }
   const blocks = await db`SELECT blocked_id FROM msg_blocks WHERE blocker_id = ${me}`
+  // Direct chats where the other person turned ALPHA 12 on after it started: the key versions I hold that they
+  // don't, so my browser can wrap them (fillWraps). Only for direct chats, so nobody gets a group's older messages.
+  const directIds = convs.filter(c => c.type === 'direct' && !c.left_at).map(c => c.id as string)
+  const missing = directIds.length ? await db`SELECT w.conv_id, w.version, w.wrap, m.user_id, k.fp
+    FROM msg_wraps w JOIN msg_members m ON m.conv_id = w.conv_id AND m.user_id <> ${me} AND m.left_at IS NULL
+    JOIN msg_keys k ON k.user_id = m.user_id
+    WHERE w.user_id = ${me} AND w.conv_id = ANY(${directIds})
+      AND NOT EXISTS (SELECT 1 FROM msg_wraps o WHERE o.conv_id = w.conv_id AND o.version = w.version AND o.user_id = m.user_id)
+    ORDER BY w.version` : []
+  const missingBy = new Map<string, { userId: number; fp: string; versions: { version: number; wrap: unknown }[] }>()
+  for (const r of missing) {
+    const e = missingBy.get(r.conv_id as string) ?? { userId: num(r.user_id), fp: r.fp as string, versions: [] }
+    e.versions.push({ version: num(r.version), wrap: r.wrap }); missingBy.set(r.conv_id as string, e)
+  }
   return {
     blocked: blocks.map(b => num(b.blocked_id)),
     conversations: convs.map(c => {
@@ -349,6 +367,7 @@ export async function state(me: number) {
         lastReadId: num(c.last_read_id), unread: num(c.unread), members: members.get(c.id as string) ?? [],
         last: l ? toMessage(l) : null,
         wraps: Object.fromEntries(Object.entries(mine).filter(([v]) => need.has(Number(v)))),
+        missingWraps: missingBy.get(c.id as string) ?? null,
       }
     }),
   }
@@ -424,7 +443,7 @@ export async function rotate(me: User, convId: string, body: Record<string, unkn
   if (from !== m.keyVersion || mv !== m.membersVersion) throw new MsgError(409, 'changed')
   const keys = await myKeys(me.id)
   const wraps = (Array.isArray(body.wraps) ? body.wraps : []) as { userId: number; wrap: Record<string, unknown> }[]
-  const members = await activeMembers(convId)
+  const members = (await sql()`SELECT m.user_id FROM msg_members m JOIN msg_keys k ON k.user_id = m.user_id WHERE m.conv_id = ${convId} AND m.left_at IS NULL`).map(r => num(r.user_id))
   const set = new Set(wraps.map(w => w.userId))
   if (!keys || wraps.length !== members.length || !members.every(u => set.has(u)) || !wraps.every(w => wrapOk(w.wrap) && w.wrap.by === me.id && w.wrap.byFp === keys.fp)) throw new MsgError(400, 'The new chat keys are missing or not valid.')
   if (m.type === 'group' && !sealedOk(body.encMeta, MAX_META)) throw new MsgError(400, 'The group name is missing.')
@@ -437,6 +456,26 @@ export async function rotate(me: User, convId: string, body: Record<string, unkn
     RETURNING version`
   if (!out.length) throw new MsgError(409, 'changed')
   return { keyVersion: num(out[0].version) }
+}
+
+// In a direct chat that started before the other person turned ALPHA 12 on, either of us who holds a key version
+// wraps it for the other once they have keys, so the messages that waited become readable. Never in groups.
+export async function fillWraps(me: User, convId: string, body: Record<string, unknown>) {
+  const m = await membership(convId, me.id)
+  if (m.type !== 'direct' || !m.active) throw new MsgError(400, 'Only for direct chats.')
+  const keys = await myKeys(me.id)
+  const target = body.userId
+  const others = (await activeMembers(convId)).filter(u => u !== me.id)
+  if (!keys || !Number.isInteger(target) || !others.includes(target as number)) throw new MsgError(400, 'That is not valid.')
+  if (!(await myKeys(target as number))) throw new MsgError(400, 'They have not set up ALPHA 12 yet.')
+  const list = (Array.isArray(body.wraps) ? body.wraps : []).slice(0, 200) as { version: number; wrap: Record<string, unknown> }[]
+  if (!list.length || !list.every(w => Number.isInteger(w.version) && w.version >= 1 && w.version <= m.keyVersion && wrapOk(w.wrap) && w.wrap.by === me.id && w.wrap.byFp === keys.fp)) throw new MsgError(400, 'The chat keys are not valid.')
+  const rows = JSON.stringify(list.map(w => ({ version: w.version, wrap: cleanWrap(w.wrap) })))
+  // only versions I hold myself, and never over a wrap that is already there
+  await sql()`INSERT INTO msg_wraps (conv_id, version, user_id, wrap)
+    SELECT ${convId}, w.version, ${target as number}, w.wrap FROM jsonb_to_recordset(${rows}::jsonb) AS w(version int, wrap jsonb)
+    WHERE EXISTS (SELECT 1 FROM msg_wraps mine WHERE mine.conv_id = ${convId} AND mine.version = w.version AND mine.user_id = ${me.id})
+    ON CONFLICT DO NOTHING`
 }
 
 // Group name and photo (encrypted with the current key). Group admins only.

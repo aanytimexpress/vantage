@@ -12,6 +12,7 @@ export type RawMessage = { id: number; sender: number; senderFp: string | null; 
 export type Conv = {
   id: string; type: 'direct' | 'group'; keyVersion: number; membersVersion: number; rotateNeeded: boolean; encMeta: Sealed | null; metaVersion: number | null
   lastMessageAt: string; lastMessageId: number; myRole: string; left: boolean; lastReadId: number; unread: number; members: Member[]; last: RawMessage | null; wraps: Record<string, Wrap>
+  missingWraps?: { userId: number; fp: string; versions: { version: number; wrap: Wrap }[] } | null
 }
 export type FileInfo = { id: string; name: string; type: string; size: number; key: string; iv: string; chunk?: number } // chunk: big file in encrypted pieces (on R2)
 export type Payload =
@@ -88,10 +89,12 @@ export class Engine {
     try { return await open<GroupMeta>(await key, conv.encMeta, `meta|${conv.id}|${conv.metaVersion}`) } catch { return null }
   }
 
-  private async wrapsFor(convId: string, version: number, raw: Uint8Array, members: Member[]) {
+  // skipNoKeys: a direct chat can start before the other person has keys; they get theirs later (fillWraps).
+  private async wrapsFor(convId: string, version: number, raw: Uint8Array, members: Member[], skipNoKeys = false) {
     await this.learn(members)
     const out: { userId: number; wrap: Wrap }[] = []
     for (const m of members) {
+      if (skipNoKeys && m.id !== this.me.id && !m.fp) continue
       const pub = m.id === this.me.id ? this.pub : m.fp ? this.pubs.get(`${m.id}:${m.fp}`) : null
       if (!pub) throw new Error(`${m.name} has not set up ALPHA 12.`)
       out.push({ userId: m.id, wrap: await wrapFor(this.identity, this.me.id, this.fp, convId, version, raw, { id: m.id, ecdh: pub.ecdh }) })
@@ -102,7 +105,7 @@ export class Engine {
   async createDirect(other: Member) {
     const id = randomId(), raw = newConversationKey()
     const me: Member = { id: this.me.id, name: this.me.name, avatarUrl: null, role: 'member', active: true, lastReadId: 0, typing: false, fp: this.fp, pub: this.pub }
-    const wraps = await this.wrapsFor(id, 1, raw, [me, other])
+    const wraps = await this.wrapsFor(id, 1, raw, [me, other], true)
     return api<{ id: string; existing: boolean }>('/api/messages/conversations', { method: 'POST', json: { id, type: 'direct', memberIds: [other.id], wraps } })
   }
   async createGroup(meta: GroupMeta, others: Member[]) {
@@ -125,10 +128,31 @@ export class Engine {
       if (!meta) throw new Error('This group’s name can’t be opened on this device yet.')
     }
     const version = c.keyVersion + 1, raw = newConversationKey()
-    const wraps = await this.wrapsFor(convId, version, raw, c.members.filter(m => m.active))
+    const wraps = await this.wrapsFor(convId, version, raw, c.members.filter(m => m.active), c.type === 'direct')
     const encMeta = c.type === 'group' && meta ? await seal(await aesKey(raw), meta, `meta|${convId}|${version}`) : undefined
     await api(`/api/messages/conversations/${convId}/keys`, { method: 'POST', json: { fromVersion: c.keyVersion, membersVersion: c.membersVersion, wraps, encMeta } })
     this.keys.set(`${convId}:${version}`, aesKey(raw))
+  }
+
+  // The other person in a direct chat turned ALPHA 12 on after it started: wrap the key versions I hold for them,
+  // so the messages that waited open on their side.
+  async fillWraps(conv: Conv) {
+    const miss = conv.missingWraps
+    if (!miss || !miss.versions.length) return
+    const other = conv.members.find(m => m.id === miss.userId)
+    if (!other || other.fp !== miss.fp) return
+    await this.learn([other])
+    const pub = this.pubs.get(`${other.id}:${other.fp}`)
+    if (!pub) return
+    const wraps: { version: number; wrap: Wrap }[] = []
+    for (const v of miss.versions) {
+      const signer = await this.pubFor(v.wrap.by, v.wrap.byFp)
+      if (!signer) continue
+      const raw = await unwrap(this.identity, this.me.id, conv.id, v.version, v.wrap, signer.ecdsa).catch(() => null)
+      if (!raw) continue
+      wraps.push({ version: v.version, wrap: await wrapFor(this.identity, this.me.id, this.fp, conv.id, v.version, raw, { id: other.id, ecdh: pub.ecdh }) })
+    }
+    if (wraps.length) await api(`/api/messages/conversations/${conv.id}/keys`, { method: 'POST', json: { action: 'fill', userId: other.id, wraps } })
   }
 
   async setMeta(conv: Conv, meta: GroupMeta) {
