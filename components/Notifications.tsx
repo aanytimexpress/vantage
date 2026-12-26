@@ -4,7 +4,21 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import './notifications.css'
-import { Bell, BookOpen, Check, CheckCheck, CheckCircle2, Layers, Loader2, Megaphone, Package, RefreshCw, Sparkles, Trash2, UserPlus, X, XCircle } from '@/components/icons'
+import { Bell } from '@/components/icons/Bell'
+import { BookOpen } from '@/components/icons/BookOpen'
+import { Check } from '@/components/icons/Check'
+import { CheckCheck } from '@/components/icons/CheckCheck'
+import { CheckCircle2 } from '@/components/icons/CheckCircle2'
+import { Layers } from '@/components/icons/Layers'
+import { Loader2 } from 'lucide-react'
+import { Megaphone } from '@/components/icons/Megaphone'
+import { Package } from '@/components/icons/Package'
+import { RefreshCw } from '@/components/icons/RefreshCw'
+import { Sparkles } from '@/components/icons/Sparkles'
+import { Trash2 } from '@/components/icons/Trash2'
+import { UserPlus } from '@/components/icons/UserPlus'
+import { X } from '@/components/icons/X'
+import { XCircle } from '@/components/icons/XCircle'
 
 export type Category = 'announcement' | 'update' | 'tool' | 'guide' | 'software' | 'account'
 export type Note = { id: number; audience: 'all' | 'users' | 'admins' | 'user'; kind: 'announcement' | 'new' | 'batch_request' | 'batch_decision'; category?: Category; title: string; body: string; link: string; createdAt: string; data: Record<string, unknown> }
@@ -78,7 +92,7 @@ function start() {
   if (started || typeof window === 'undefined') return
   started = true
   load()
-  setInterval(() => { if (document.visibilityState === 'visible') load() }, 10_000)
+  setInterval(() => { if (document.visibilityState === 'visible') load() }, 30_000)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load() })
   window.addEventListener('notes-changed', () => { load() })
 }

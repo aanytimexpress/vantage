@@ -2,7 +2,17 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, MailCheck, User } from '@/components/icons'
+import { AlertCircle } from '@/components/icons/AlertCircle'
+import { ArrowLeft } from '@/components/icons/ArrowLeft'
+import { ArrowRight } from '@/components/icons/ArrowRight'
+import { CheckCircle2 } from '@/components/icons/CheckCircle2'
+import { Eye } from '@/components/icons/Eye'
+import { EyeOff } from '@/components/icons/EyeOff'
+import { Loader2 } from 'lucide-react'
+import { Lock } from '@/components/icons/Lock'
+import { Mail } from '@/components/icons/Mail'
+import { MailCheck } from '@/components/icons/MailCheck'
+import { User } from '@/components/icons/User'
 import AuthShell from '@/components/AuthShell'
 
 type Mode = 'signin' | 'signup' | 'reset' | 'sent'

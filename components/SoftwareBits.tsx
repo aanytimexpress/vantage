@@ -1,7 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { CalendarDays, Download, ExternalLink, HardDrive, Star } from '@/components/icons'
+import { CalendarDays } from '@/components/icons/CalendarDays'
+import { Download } from '@/components/icons/Download'
+import { ExternalLink } from '@/components/icons/ExternalLink'
+import { HardDrive } from '@/components/icons/HardDrive'
+import { Star } from '@/components/icons/Star'
 
 export type Card = {
   id: number; slug: string; name: string; shortDesc: string; categoryId: number | null; type: string; version: string; license: string

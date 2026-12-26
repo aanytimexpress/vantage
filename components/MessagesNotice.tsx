@@ -1,6 +1,7 @@
 'use client'
 
-import { Check, X } from '@/components/icons'
+import { Check } from '@/components/icons/Check'
+import { X } from '@/components/icons/X'
 import { ANNOUNCE } from '@/lib/messages/notice'
 
 // The ALPHA 12 launch popup (card C): small card in the middle of the page, orange "2 GB" strip on the left,
@@ -9,7 +10,7 @@ export default function MessagesNotice({ onClose }: { onClose: () => void }) {
   return <div className="mn-back" onClick={onClose} role="presentation">
     <div className="mn-card" role="dialog" aria-modal="true" aria-labelledby="mn-title" lang="bn" onClick={e => e.stopPropagation()}>
       <div className="mn-side" aria-hidden="true">
-        <img src="/logo.png" alt="" width={56} height={56} />
+        <img src="/logo-112.webp" alt="" width={56} height={56} />
         <b>{ANNOUNCE.gb}</b><strong>{ANNOUNCE.gbUnit}</strong><span>{ANNOUNCE.gbText}</span>
       </div>
       <div className="mn-body">

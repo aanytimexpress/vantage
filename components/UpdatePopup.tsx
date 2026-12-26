@@ -58,7 +58,7 @@ export default function UpdatePopup() {
   return <div className="upd-back" onClick={close} role="presentation">
     <div className="upd-card" role="dialog" aria-modal="true" aria-labelledby="upd-title" lang="bn" onClick={e => e.stopPropagation()}>
       <button className="upd-x" onClick={close} aria-label="বন্ধ করুন">×</button>
-      <div className="upd-badge"><img src="/logo.png" alt="" width={56} height={56} /><span>✨</span></div>
+      <div className="upd-badge"><img src="/logo-112.webp" alt="" width={56} height={56} /><span>✨</span></div>
       <h2 id="upd-title">{UPDATE.title}</h2>
       <p className="upd-intro">{UPDATE.intro}</p>
       <ul>{UPDATE.points.map(p => <li key={p}><i aria-hidden="true">✓</i><span>{p}</span></li>)}</ul>

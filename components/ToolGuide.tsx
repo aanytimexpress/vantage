@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { ChevronDown, CircleHelp } from '@/components/icons'
+import { ChevronDown } from '@/components/icons/ChevronDown'
+import { CircleHelp } from '@/components/icons/CircleHelp'
 import { TOOL_GUIDES } from '@/lib/tool-guides'
 import { guidesForTool } from '@/lib/guides'
 import { TOOLS } from '@/lib/tools'

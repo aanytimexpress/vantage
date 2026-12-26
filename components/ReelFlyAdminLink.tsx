@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
-import { Crown } from '@/components/icons'
+import { Crown } from '@/components/icons/Crown'
 
 // A "ReelFly Premium" shortcut on every admin page, with the number of payments waiting. Only the super admin sees it.
 export default function ReelFlyAdminLink() {

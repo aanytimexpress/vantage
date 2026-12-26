@@ -2,7 +2,12 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, CalendarX2, ChevronDown, Clock3, ExternalLink } from '@/components/icons'
+import { AlertTriangle } from '@/components/icons/AlertTriangle'
+import { ArrowLeft } from '@/components/icons/ArrowLeft'
+import { CalendarX2 } from '@/components/icons/CalendarX2'
+import { ChevronDown } from '@/components/icons/ChevronDown'
+import { Clock3 } from '@/components/icons/Clock3'
+import { ExternalLink } from '@/components/icons/ExternalLink'
 import AccountButton from '@/components/AccountButton'
 import TeamFace from '@/components/TeamFace'
 import { MIN_MONTH_HOURS, meetsTarget } from '@/lib/employees'

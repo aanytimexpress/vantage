@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PartyPopper, X } from '@/components/icons'
+import { PartyPopper } from '@/components/icons/PartyPopper'
+import { X } from '@/components/icons/X'
 import './newyear.css'
 
 // New Year 2027 greeting on the home page. Plays on every visit and refresh of the home page while

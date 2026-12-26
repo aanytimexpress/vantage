@@ -2,7 +2,11 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronDown, Download, FileBarChart, Loader2, Printer } from '@/components/icons'
+import { ChevronDown } from '@/components/icons/ChevronDown'
+import { Download } from '@/components/icons/Download'
+import { FileBarChart } from '@/components/icons/FileBarChart'
+import { Loader2 } from 'lucide-react'
+import { Printer } from '@/components/icons/Printer'
 import TeamFace from '@/components/TeamFace'
 import { track } from '@/lib/track'
 import '../../tools/tools.css'

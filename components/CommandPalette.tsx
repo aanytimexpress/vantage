@@ -2,7 +2,11 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CornerDownLeft, Home, Search, Shield, UserRound } from '@/components/icons'
+import { CornerDownLeft } from '@/components/icons/CornerDownLeft'
+import { Home } from '@/components/icons/Home'
+import { Search } from '@/components/icons/Search'
+import { Shield } from '@/components/icons/Shield'
+import { UserRound } from '@/components/icons/UserRound'
 import ToolIcon from './ToolIcon'
 import { useTools } from './useTools'
 

@@ -2,7 +2,11 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Clock3, Lock, LogIn, Send, X } from '@/components/icons'
+import { Clock3 } from '@/components/icons/Clock3'
+import { Lock } from '@/components/icons/Lock'
+import { LogIn } from '@/components/icons/LogIn'
+import { Send } from '@/components/icons/Send'
+import { X } from '@/components/icons/X'
 import BatchGate, { type GateState } from './BatchGate'
 import TemplateCsvTool from './TemplateCsvTool'
 

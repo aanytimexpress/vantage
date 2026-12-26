@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Loader2, Save } from '@/components/icons'
+import { Loader2 } from 'lucide-react'
+import { Save } from '@/components/icons/Save'
 import ToolIcon from '@/components/ToolIcon'
 import type { Category, Tool, ToolStatus } from '@/lib/tools'
 

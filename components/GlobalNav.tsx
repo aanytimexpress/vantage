@@ -3,7 +3,17 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Contrast, Clock3, FileCode2, FileSearch, Layers, LayoutGrid, Menu, MessageCircle, Puzzle, Tags, X } from '@/components/icons'
+import { Contrast } from '@/components/icons/Contrast'
+import { Clock3 } from '@/components/icons/Clock3'
+import { FileCode2 } from '@/components/icons/FileCode2'
+import { FileSearch } from '@/components/icons/FileSearch'
+import { Layers } from '@/components/icons/Layers'
+import { LayoutGrid } from '@/components/icons/LayoutGrid'
+import { Menu } from '@/components/icons/Menu'
+import { MessageCircle } from '@/components/icons/MessageCircle'
+import { Puzzle } from '@/components/icons/Puzzle'
+import { Tags } from '@/components/icons/Tags'
+import { X } from '@/components/icons/X'
 import AccountButton from './AccountButton'
 import NotificationBell from './Notifications'
 import MessagesLink from './MessagesLink'
@@ -48,7 +58,7 @@ export default function GlobalNav() {
   return <header className="gnav">
     <div className="gnav-in">
       <button className="gnav-burger" onClick={() => setDrawer(d => !d)} aria-label={drawer ? 'Close menu' : 'Open menu'} aria-expanded={drawer}>{drawer ? <X size={20} /> : <Menu size={20} />}</button>
-      <Link href="/" className="gnav-brand"><img src="/logo.png" alt="" width={34} height={34} /><span><strong>BAPPI</strong></span></Link>
+      <Link href="/" className="gnav-brand"><img src="/logo-112.webp" alt="" width={34} height={34} /><span><strong>BAPPI</strong></span></Link>
       {/* Black & White (the image converter; every other tool is on the All tools page, linked in the footer), Metadata (the Adobe Stock generator), Batch (Template CSV, approved accounts only), Scripts and Extensions (two lists of the same library), and Team hours (signed-in members only). */}
       <nav className="gnav-links" aria-label="Main">
         {/* ALPHA 12, the encrypted messenger, for everyone (a visitor who isn't signed in is sent to sign in first).

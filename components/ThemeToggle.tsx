@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Moon, Sun } from '@/components/icons'
+import { Moon } from '@/components/icons/Moon'
+import { Sun } from '@/components/icons/Sun'
 
 // Light or dark look, remembered on this device. The layout applies it before the page paints.
 export default function ThemeToggle() {

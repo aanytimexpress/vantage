@@ -2,7 +2,11 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { KeyRound, LifeBuoy, Loader2, Save, Sparkles } from '@/components/icons'
+import { KeyRound } from '@/components/icons/KeyRound'
+import { LifeBuoy } from '@/components/icons/LifeBuoy'
+import { Loader2 } from 'lucide-react'
+import { Save } from '@/components/icons/Save'
+import { Sparkles } from '@/components/icons/Sparkles'
 import '../../tools/tools.css'
 
 type KeyState = { saved: boolean; masked: string; ready: boolean }

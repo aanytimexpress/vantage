@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { Maximize2, MessageCircle, Minimize2, Minus, X } from '@/components/icons'
+import { Maximize2 } from '@/components/icons/Maximize2'
+import { MessageCircle } from '@/components/icons/MessageCircle'
+import { Minimize2 } from '@/components/icons/Minimize2'
+import { Minus } from '@/components/icons/Minus'
+import { X } from '@/components/icons/X'
 
 // ALPHA 12 as a chat popup at the bottom right of every page, like Messenger on Facebook. It opens again each
 // time someone comes to the site (closing it only hides it until the next visit), can be made full screen,
@@ -28,6 +32,7 @@ export default function MessagesDock() {
     const load = (first: boolean) => fetch('/api/messages/unread', { cache: 'no-store' }).then(r => r.json()).then(d => {
       if (stop) return
       setSignedIn(!!d.signedIn); setUnread(Number(d.unread) || 0); setLeft(d.side === 'left')
+      window.dispatchEvent(new CustomEvent('alpha12:unread', { detail: Number(d.unread) || 0 }))
       if (first) {
         let saved: string | null = null
         try { saved = sessionStorage.getItem(KEY) } catch { /* private mode */ }
@@ -40,7 +45,16 @@ export default function MessagesDock() {
     return () => { stop = true; clearInterval(t) }
   }, [hidden])
 
-  useEffect(() => { if (view === 'open' || view === 'full') setLoaded(true) }, [view])
+  // the chat loads after the page itself has finished loading, so the page shows first
+  useEffect(() => {
+    if (view !== 'open' && view !== 'full') return
+    if (view === 'full' || document.readyState === 'complete' && performance.now() > 4000) { setLoaded(true); return }
+    let done = false
+    const go = () => { if (!done) { done = true; setLoaded(true) } }
+    const later = () => { const w = window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }; if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 2500 }); else setTimeout(go, 1200) }
+    if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true })
+    return () => { done = true; window.removeEventListener('load', later) }
+  }, [view])
   // the header's ALPHA 12 link opens this popup full screen instead of loading another page
   useEffect(() => {
     const w = window as unknown as { __alpha12Dock?: boolean }
@@ -70,7 +84,7 @@ export default function MessagesDock() {
     </div>}
     {(showPanel || loaded) && <section className={`md-panel${view === 'full' ? ' full' : ''}${left ? ' left' : ''}`} hidden={!showPanel} aria-label="ALPHA 12">
       <header className="md-head">
-        <img src="/logo.png" alt="" width={26} height={26} />
+        <img src="/logo-112.webp" alt="" width={26} height={26} />
         <strong>ALPHA 12</strong>
         <span className="md-lock">encrypted</span>
         <button onClick={() => go(view === 'full' ? 'open' : 'full')} aria-label={view === 'full' ? 'Exit full screen' : 'Full screen'} title={view === 'full' ? 'Exit full screen' : 'Full screen'}>{view === 'full' ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
@@ -78,7 +92,7 @@ export default function MessagesDock() {
         <button onClick={() => go('closed')} aria-label="Close" title="Close"><X size={17} /></button>
       </header>
       {signedIn
-        ? <iframe className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="publickey-credentials-get; publickey-credentials-create; clipboard-write" />
+        ? !loaded ? <div className="md-guest"><span className="md-loading" /></div> : <iframe className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="publickey-credentials-get; publickey-credentials-create; clipboard-write" />
         : <div className="md-guest" lang="bn">
             <MessageCircle size={40} />
             <h3>ALPHA 12</h3>

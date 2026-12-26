@@ -1,5 +1,11 @@
 import Link from 'next/link'
-import { ArrowLeft, Clock3, ImageIcon, Lock, MailCheck, ShieldCheck, Tags } from '@/components/icons'
+import { ArrowLeft } from '@/components/icons/ArrowLeft'
+import { Clock3 } from '@/components/icons/Clock3'
+import { ImageIcon } from '@/components/icons/ImageIcon'
+import { Lock } from '@/components/icons/Lock'
+import { MailCheck } from '@/components/icons/MailCheck'
+import { ShieldCheck } from '@/components/icons/ShieldCheck'
+import { Tags } from '@/components/icons/Tags'
 import '@/app/login/auth.css'
 
 // The frame around every account page (sign in, create account, email links): a brand panel that says what
@@ -8,7 +14,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
   return <main className="a2">
     <aside className="a2-brand">
       <div className="a2-brand-in">
-        <Link href="/" className="a2-logo"><img src="/logo.png" alt="" width={34} height={34} /><span>BAPPI</span></Link>
+        <Link href="/" className="a2-logo"><img src="/logo-112.webp" alt="" width={34} height={34} /><span>BAPPI</span></Link>
         <div className="a2-pitch">
           <h2>Design tools that just work, in one place.</h2>
           <p>Free tools for designers and stock contributors, plus a simple way for our team to track work.</p>

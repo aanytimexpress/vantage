@@ -2,7 +2,10 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { Bell, CheckCheck, Loader2, Megaphone } from '@/components/icons'
+import { Bell } from '@/components/icons/Bell'
+import { CheckCheck } from '@/components/icons/CheckCheck'
+import { Loader2 } from 'lucide-react'
+import { Megaphone } from '@/components/icons/Megaphone'
 import { FilterTabs, NoteList, PendingRequests, inFilter, isAdminRole, useNotifications, type Filter, type Note } from '@/components/Notifications'
 
 // Every notification this visitor can see, with filters. Opening one marks it read; "Mark all read" clears

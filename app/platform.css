@@ -206,3 +206,5 @@ html, body { overflow-x: hidden; }
 .md-bubble-wrap:hover .md-bubble-label { opacity: 1; }
 .md-bubble-wrap.left .md-bubble-label { right: auto; left: calc(100% + 10px); }
 @media (prefers-reduced-motion: reduce) { .md-bubble, .md-bubble-wrap.has-unread .md-bubble::before, .gnav-new { animation: none; } }
+.md-loading { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255, 154, 138, .25); border-top-color: #ff9a8a; animation: md-spin .8s linear infinite; }
+@keyframes md-spin { to { transform: rotate(360deg); } }

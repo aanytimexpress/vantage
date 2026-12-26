@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { ArrowLeft } from '@/components/icons'
+import { ArrowLeft } from '@/components/icons/ArrowLeft'
 import AccountButton from '@/components/AccountButton'
 import ReelFlyManager from '@/components/ReelFlyManager'
 

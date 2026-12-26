@@ -2,7 +2,11 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, LayoutGrid, LogOut, Shield, UserRound } from '@/components/icons'
+import { Bell } from '@/components/icons/Bell'
+import { LayoutGrid } from '@/components/icons/LayoutGrid'
+import { LogOut } from '@/components/icons/LogOut'
+import { Shield } from '@/components/icons/Shield'
+import { UserRound } from '@/components/icons/UserRound'
 import LiveUsers, { Face } from './LiveUsers'
 import ThemeToggle from './ThemeToggle'
 

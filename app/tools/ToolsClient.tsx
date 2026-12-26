@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Search } from '@/components/icons'
+import { Search } from '@/components/icons/Search'
 import ToolIcon from '@/components/ToolIcon'
 import { useTools, type ToolsData } from '@/components/useTools'
 

@@ -12,7 +12,6 @@
   "dependencies": {
     "@base-ui/react": "^1.5.0",
     "@neondatabase/serverless": "1.1.0",
-    "@phosphor-icons/react": "2.1.10",
     "@vercel/analytics": "1.6.1",
     "@vercel/blob": "2.9.0",
     "ag-psd": "34.2.8",

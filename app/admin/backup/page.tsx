@@ -2,7 +2,15 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ChevronDown, Cloud, Download, FolderOpen, HardDriveDownload, Loader2, MonitorCheck, XCircle } from '@/components/icons'
+import { CheckCircle2 } from '@/components/icons/CheckCircle2'
+import { ChevronDown } from '@/components/icons/ChevronDown'
+import { Cloud } from '@/components/icons/Cloud'
+import { Download } from '@/components/icons/Download'
+import { FolderOpen } from '@/components/icons/FolderOpen'
+import { HardDriveDownload } from '@/components/icons/HardDriveDownload'
+import { Loader2 } from 'lucide-react'
+import { MonitorCheck } from '@/components/icons/MonitorCheck'
+import { XCircle } from '@/components/icons/XCircle'
 import './backup.css'
 
 // Admin → Backup (super admin). One click saves all data and the live code into a folder on this PC, replacing the

@@ -1,7 +1,22 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Database, History, Loader2, Pencil, Play, Plus, RefreshCw, Search, Table2, Trash2, Undo2, X } from '@/components/icons'
+import { ArrowDown } from '@/components/icons/ArrowDown'
+import { ArrowUp } from '@/components/icons/ArrowUp'
+import { ChevronLeft } from '@/components/icons/ChevronLeft'
+import { ChevronRight } from '@/components/icons/ChevronRight'
+import { Database } from '@/components/icons/Database'
+import { History } from '@/components/icons/History'
+import { Loader2 } from 'lucide-react'
+import { Pencil } from '@/components/icons/Pencil'
+import { Play } from '@/components/icons/Play'
+import { Plus } from '@/components/icons/Plus'
+import { RefreshCw } from '@/components/icons/RefreshCw'
+import { Search } from '@/components/icons/Search'
+import { Table2 } from '@/components/icons/Table2'
+import { Trash2 } from '@/components/icons/Trash2'
+import { Undo2 } from '@/components/icons/Undo2'
+import { X } from '@/components/icons/X'
 import './database-admin.css'
 
 type Column = { name: string; type: string; udt: string; nullable: boolean; hasDefault: boolean }

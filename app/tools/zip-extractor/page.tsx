@@ -1,7 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Download, File, Folder, Search, X } from '@/components/icons'
+import { Download } from '@/components/icons/Download'
+import { File } from '@/components/icons/File'
+import { Folder } from '@/components/icons/Folder'
+import { Search } from '@/components/icons/Search'
+import { X } from '@/components/icons/X'
 import DropBox, { ToolHead } from '@/components/DropBox'
 import { track } from '@/lib/track'
 import { size } from '@/components/BatchImageTool'

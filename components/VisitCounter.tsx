@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { Eye } from '@/components/icons'
+import { Eye } from '@/components/icons/Eye'
 import { visitorId } from '@/lib/track'
 
 type Stats = { total: number | null; online: number }
@@ -30,7 +30,7 @@ export default function VisitCounter() {
     const poll = () => { if (document.visibilityState !== 'hidden') fetch('/api/visits').then(r => r.json()).then(take).catch(() => {}) }
     window.addEventListener(EVENT, onEvent)
     poll()
-    const timer = window.setInterval(poll, 10000)
+    const timer = window.setInterval(poll, 30000)
     return () => { window.removeEventListener(EVENT, onEvent); window.clearInterval(timer) }
   }, [])
   useEffect(() => {

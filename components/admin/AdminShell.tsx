@@ -3,7 +3,32 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, FileSearch, Globe, HardDriveDownload, Hash, LayoutDashboard, LayoutTemplate, Layers, Menu, MessageCircle, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from '@/components/icons'
+import { Activity } from '@/components/icons/Activity'
+import { Bell } from '@/components/icons/Bell'
+import { Bot } from '@/components/icons/Bot'
+import { CalendarClock } from '@/components/icons/CalendarClock'
+import { ChevronRight } from '@/components/icons/ChevronRight'
+import { Clock3 } from '@/components/icons/Clock3'
+import { Crown } from '@/components/icons/Crown'
+import { Database } from '@/components/icons/Database'
+import { ExternalLink } from '@/components/icons/ExternalLink'
+import { FileBarChart } from '@/components/icons/FileBarChart'
+import { FileSearch } from '@/components/icons/FileSearch'
+import { Globe } from '@/components/icons/Globe'
+import { HardDriveDownload } from '@/components/icons/HardDriveDownload'
+import { Hash } from '@/components/icons/Hash'
+import { LayoutDashboard } from '@/components/icons/LayoutDashboard'
+import { LayoutTemplate } from '@/components/icons/LayoutTemplate'
+import { Layers } from '@/components/icons/Layers'
+import { Menu } from '@/components/icons/Menu'
+import { MessageCircle } from '@/components/icons/MessageCircle'
+import { Package } from '@/components/icons/Package'
+import { PanelLeftClose } from '@/components/icons/PanelLeftClose'
+import { ShieldCheck } from '@/components/icons/ShieldCheck'
+import { Users } from '@/components/icons/Users'
+import { UsersRound } from '@/components/icons/UsersRound'
+import { Wrench } from '@/components/icons/Wrench'
+import { X } from '@/components/icons/X'
 import './admin-shell.css'
 
 type Me = { id: number; name: string; role: 'super_admin' | 'admin' | 'user'; avatarUrl?: string | null }
@@ -76,7 +101,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   return <div className={`ash${slim ? ' slim' : ''}${open ? ' open' : ''}`}>
     <aside className="ash-side" aria-label="Admin sections">
       <div className="ash-brand">
-        <span className="ash-logo"><img src="/logo.png" alt="" width={34} height={34} /></span>
+        <span className="ash-logo"><img src="/logo-112.webp" alt="" width={34} height={34} /></span>
         <div><strong>{isSuper ? 'Super admin' : 'Admin'}</strong><span>bappi.online control panel</span></div>
         <button className="ash-icon ash-close" onClick={() => setOpen(false)} aria-label="Close menu"><X size={18} /></button>
       </div>

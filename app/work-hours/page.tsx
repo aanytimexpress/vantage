@@ -1,7 +1,21 @@
 'use client'
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowDownUp, Megaphone, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, Hash, Loader2, RefreshCw, Search, Settings2, X } from '@/components/icons'
+import { AlertTriangle } from '@/components/icons/AlertTriangle'
+import { ArrowDownUp } from '@/components/icons/ArrowDownUp'
+import { Megaphone } from '@/components/icons/Megaphone'
+import { Check } from '@/components/icons/Check'
+import { ChevronDown } from '@/components/icons/ChevronDown'
+import { ChevronRight } from '@/components/icons/ChevronRight'
+import { Download } from '@/components/icons/Download'
+import { ExternalLink } from '@/components/icons/ExternalLink'
+import { Eye } from '@/components/icons/Eye'
+import { Hash } from '@/components/icons/Hash'
+import { Loader2 } from 'lucide-react'
+import { RefreshCw } from '@/components/icons/RefreshCw'
+import { Search } from '@/components/icons/Search'
+import { Settings2 } from '@/components/icons/Settings2'
+import { X } from '@/components/icons/X'
 import { HeadFace, RankBadge, TargetBadge } from '@/components/HourBadges'
 import { EMPLOYEES, MIN_MONTH_HOURS, meetsTarget, mulaCounts, taglineOf } from '@/lib/employees'
 import AccountButton from '@/components/AccountButton'
@@ -316,7 +330,7 @@ export default function Page() {
   return <main className="app">
     <header className="top">
       <div className="brand">
-        <img src="/logo.png" alt="" className="brand-logo" />
+        <img src="/logo-112.webp" alt="" className="brand-logo" />
         <div><strong>{site?.siteName ?? 'JUST BAPPI'}</strong><span>{site?.tagline ?? ''}</span></div>
       </div>
       <div className="top-right">

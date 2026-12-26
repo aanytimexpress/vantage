@@ -1,7 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Ban, Flag, HardDrive, Loader2, Lock, MessageCircle, Users } from '@/components/icons'
+import { Ban } from '@/components/icons/Ban'
+import { Flag } from '@/components/icons/Flag'
+import { HardDrive } from '@/components/icons/HardDrive'
+import { Loader2 } from 'lucide-react'
+import { Lock } from '@/components/icons/Lock'
+import { MessageCircle } from '@/components/icons/MessageCircle'
+import { Users } from '@/components/icons/Users'
 import '@/app/messages/messages.css'
 
 type Report = { id: number; reporter: { id: number; name: string }; reported: { id: number; name: string } | null; reason: string; shared: { id: number; sender: string; at: string; text: string }[]; status: string; at: string }

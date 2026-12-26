@@ -2,7 +2,15 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { CheckCircle2, Clock3, FolderOpen, Layers, Loader2, Lock, Send, ShieldCheck, XCircle } from '@/components/icons'
+import { CheckCircle2 } from '@/components/icons/CheckCircle2'
+import { Clock3 } from '@/components/icons/Clock3'
+import { FolderOpen } from '@/components/icons/FolderOpen'
+import { Layers } from '@/components/icons/Layers'
+import { Loader2 } from 'lucide-react'
+import { Lock } from '@/components/icons/Lock'
+import { Send } from '@/components/icons/Send'
+import { ShieldCheck } from '@/components/icons/ShieldCheck'
+import { XCircle } from '@/components/icons/XCircle'
 
 export type Access = 'admin' | 'approved' | 'pending' | 'rejected' | 'none'
 export type GateState = { signedIn: boolean; access: Access; user?: { name: string; email: string } }

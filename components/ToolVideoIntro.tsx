@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { PlayCircle, X } from '@/components/icons'
+import { PlayCircle } from '@/components/icons/PlayCircle'
+import { X } from '@/components/icons/X'
 
 // Opens the tool's walkthrough video as soon as the page opens. Skip (or Esc, or a click outside)
 // closes it. After it was skipped or watched once, it no longer opens by itself for that tool,

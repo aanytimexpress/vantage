@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, X } from '@/components/icons'
+import { Loader2 } from 'lucide-react'
+import { X } from '@/components/icons/X'
 import { Face } from '@/components/LiveUsers'
 import { AreaChart, Bars } from './Charts'
 import { ago } from './live'

@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Copy } from '@/components/icons'
+import { Check } from '@/components/icons/Check'
+import { Copy } from '@/components/icons/Copy'
 import { ToolHead } from '@/components/DropBox'
 import { track } from '@/lib/track'
 import '../tools.css'

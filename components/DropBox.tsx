@@ -1,7 +1,9 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { FolderOpen, Loader2, UploadCloud } from '@/components/icons'
+import { FolderOpen } from '@/components/icons/FolderOpen'
+import { Loader2 } from 'lucide-react'
+import { UploadCloud } from '@/components/icons/UploadCloud'
 
 // The start screen every file tool shares: a centered name, one big drop box, and a row of settings under it.
 export function ToolHead({ title, children }: { title: string; children?: React.ReactNode }) {

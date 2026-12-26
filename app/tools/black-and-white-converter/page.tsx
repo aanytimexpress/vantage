@@ -1,7 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Contrast, Download, Loader2, RotateCcw, Trash2, X, XCircle } from '@/components/icons'
+import { CheckCircle2 } from '@/components/icons/CheckCircle2'
+import { Contrast } from '@/components/icons/Contrast'
+import { Download } from '@/components/icons/Download'
+import { Loader2 } from 'lucide-react'
+import { RotateCcw } from '@/components/icons/RotateCcw'
+import { Trash2 } from '@/components/icons/Trash2'
+import { X } from '@/components/icons/X'
+import { XCircle } from '@/components/icons/XCircle'
 import DropBox, { ToolHead } from '@/components/DropBox'
 import { track } from '@/lib/track'
 

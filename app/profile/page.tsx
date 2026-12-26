@@ -2,7 +2,13 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Loader2, LogOut, Save, Shield, Trash2, UserRound } from '@/components/icons'
+import { ArrowLeft } from '@/components/icons/ArrowLeft'
+import { Loader2 } from 'lucide-react'
+import { LogOut } from '@/components/icons/LogOut'
+import { Save } from '@/components/icons/Save'
+import { Shield } from '@/components/icons/Shield'
+import { Trash2 } from '@/components/icons/Trash2'
+import { UserRound } from '@/components/icons/UserRound'
 import AccountButton, { roleLabel } from '@/components/AccountButton'
 
 type User = { id: number; email: string; name: string; role: 'super_admin' | 'admin' | 'user'; status: string; createdAt: string; lastLoginAt: string | null }
