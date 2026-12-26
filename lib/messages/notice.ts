@@ -2,8 +2,10 @@
 // (components/MessagesNotice.tsx, shown by UpdatePopup) and the email to every account (lib/messages/announce.ts).
 export const ANNOUNCE = {
   id: '2026-12-messages-launch',
-  // Off until going live: then the popup shows on the site and the email can be sent from Admin → Messages.
-  live: false as boolean,
+  // The popup shows on the site (owner said go live, Dec 26).
+  live: true as boolean,
+  // The email stays off until the owner has checked everything and says to send it.
+  mail: false as boolean,
   badge: 'নতুন ফিচার',
   title: 'ALPHA 12 এসে গেছে',
   intro: 'আমাদের নতুন মেসেঞ্জার। সাইটের যেকোনো ইউজারের সাথে সরাসরি চ্যাট, Messenger বা WhatsApp-এর মতো।',

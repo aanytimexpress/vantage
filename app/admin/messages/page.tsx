@@ -75,7 +75,7 @@ function Announce() {
   if (!st) return err ? <p className="mx-err">{err}</p> : null
   return <div className="mx-code">
     <p><strong style={{ color: 'var(--head)' }}>Announcement email</strong> · sent {st.sent}{st.failed ? `, failed ${st.failed}` : ''} · waiting {st.remaining} · opted out {st.optedOut}</p>
-    {!st.live && <p className="mx-hint">Waiting for approval of the notice design. Sending turns on once it is approved.</p>}
+    {!st.live && <p className="mx-hint">Sending is off until the owner has checked everything and says to send.</p>}
     {st.preview && <iframe title="Email preview" sandbox="" srcDoc={st.preview} style={{ width: '100%', height: 520, border: 0, borderRadius: 10, background: '#fff' }} />}
     <button className="btn primary" disabled={!st.live || sending || st.remaining === 0} onClick={send}>{sending ? <><Loader2 className="spin" size={16} /> Sending… {st.sent} sent</> : `Send to ${st.remaining} people`}</button>
     {err && <p className="mx-err">{err}</p>}

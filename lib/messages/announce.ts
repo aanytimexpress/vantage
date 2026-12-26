@@ -83,11 +83,11 @@ export async function announceStatus() {
       (SELECT count(*) FROM mail_announce_sent WHERE announce_id = ${ANNOUNCE.id} AND NOT ok) AS failed,
       (SELECT count(*) FROM mail_optouts) AS optedOut`
   const r = rows[0]
-  return { id: ANNOUNCE.id, live: ANNOUNCE.live, remaining: Number(r.remaining), sent: Number(r.sent), failed: Number(r.failed), optedOut: Number(r.optedout ?? r.optedOut ?? 0) }
+  return { id: ANNOUNCE.id, live: ANNOUNCE.mail, remaining: Number(r.remaining), sent: Number(r.sent), failed: Number(r.failed), optedOut: Number(r.optedout ?? r.optedOut ?? 0) }
 }
 
 export async function announceBatch() {
-  if (!ANNOUNCE.live) throw new Error('The announcement is not approved yet.')
+  if (!ANNOUNCE.mail) throw new Error('The announcement email is not turned on yet.')
   await ensure()
   const users = await sql()`SELECT id, name, email FROM app_users u WHERE u.status = 'active' AND u.id NOT IN (SELECT user_id FROM mail_optouts)
     AND u.id NOT IN (SELECT user_id FROM mail_announce_sent WHERE announce_id = ${ANNOUNCE.id}) ORDER BY id LIMIT ${BATCH}`

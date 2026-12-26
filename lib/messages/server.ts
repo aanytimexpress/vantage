@@ -467,8 +467,8 @@ export async function fileFor(me: number, fileId: string) {
 // ---------- big files on Cloudflare R2 ----------
 // The browser asks for signed upload addresses (one per encrypted piece), uploads straight to R2, then finishes here.
 export async function r2Start(me: number, body: Record<string, unknown>) {
-  const { r2Ready, startUpload, R2_MAX, CHUNK } = await import('./r2')
-  if (!r2Ready()) throw new MsgError(503, 'Large files are not set up yet.')
+  const { r2Ready, startUpload, checkR2, R2_MAX, CHUNK } = await import('./r2')
+  if (!r2Ready() || !(await checkR2('https://bappi.online')).keys) throw new MsgError(503, 'Large files are not set up yet.')
   const convId = body.convId as string, size = body.size
   await canUpload(me, convId)
   if (!Number.isInteger(size) || (size as number) <= 0 || (size as number) > R2_MAX) throw new MsgError(400, 'Files can be up to 2 GB.')
