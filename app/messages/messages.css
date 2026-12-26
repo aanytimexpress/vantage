@@ -226,3 +226,8 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 .mx-boxes input { width: 48px; height: 48px; }
 .mx-lock .mx-link { color: #ffb3a7; text-decoration: none; padding: 6px 12px; border-radius: 99px; background: rgba(255, 255, 255, .05); }
 .mx-lock .mx-link:hover { background: rgba(255, 255, 255, .10); }
+
+/* PIN boxes: true circles everywhere (the popup rule above used to make them 44 x 48 ovals) */
+.mx-boxes { justify-content: center; gap: 12px; }
+.mx-boxes input, .mx-embed-root .mx-boxes input, .mx-lock .mx-boxes input { box-sizing: border-box; flex: 0 0 46px; width: 46px; min-width: 46px; height: 46px; min-height: 46px; aspect-ratio: 1 / 1; padding: 0; margin: 0; border-radius: 50%; line-height: 46px; text-align: center; -webkit-appearance: none; appearance: none; }
+@media (max-width: 380px) { .mx-boxes { gap: 10px; } }
