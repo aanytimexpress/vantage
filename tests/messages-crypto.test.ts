@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aesKey, decryptFile, encryptFile, importIdentity, makeBackup, messageText, newConversationKey, newIdentity, open, openBackup, safetyCode, seal, sign, unwrap, verify, wrapFor } from '../lib/messages/crypto'
+import { aesKey, decryptPiece, encryptPiece, newFileKey, decryptFile, encryptFile, importIdentity, makeBackup, messageText, newConversationKey, newIdentity, open, openBackup, safetyCode, seal, sign, unwrap, verify, wrapFor } from '../lib/messages/crypto'
 
 const person = async (id: number) => {
   const { pub, priv } = await newIdentity()
@@ -69,5 +69,16 @@ describe('messages crypto', () => {
     const one = await safetyCode({ id: 1, pub: a.pub }, { id: 2, pub: b.pub })
     expect(one).toBe(await safetyCode({ id: 2, pub: b.pub }, { id: 1, pub: a.pub }))
     expect(one).toMatch(/^(\d{5} ){11}\d{5}$/)
+  })
+
+  it('big-file pieces open only in their place', async () => {
+    const fk = newFileKey()
+    const data = new TextEncoder().encode('piece data').buffer as ArrayBuffer
+    const p0 = await encryptPiece(fk.key, fk.iv, 0, false, data)
+    const p1 = await encryptPiece(fk.key, fk.iv, 1, true, data)
+    expect(new TextDecoder().decode(await decryptPiece(fk.key, fk.iv, 0, false, p0))).toBe('piece data')
+    expect(new TextDecoder().decode(await decryptPiece(fk.key, fk.iv, 1, true, p1))).toBe('piece data')
+    await expect(decryptPiece(fk.key, fk.iv, 1, true, p0)).rejects.toThrow() // swapped
+    await expect(decryptPiece(fk.key, fk.iv, 0, true, p0)).rejects.toThrow() // cut short (marked last)
   })
 })

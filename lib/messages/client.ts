@@ -3,7 +3,7 @@
 // is sent and decrypts what comes back. Nothing readable is ever sent to the server.
 import { upload } from '@vercel/blob/client'
 import {
-  aesKey, decryptFile, encryptFile, fingerprintOf, messageText, newConversationKey, open, randomId, seal, sign, unwrap, verify, wrapFor,
+  aesKey, decryptFile, decryptPiece, encryptFile, encryptPiece, newFileKey, fingerprintOf, messageText, newConversationKey, open, randomId, seal, sign, unwrap, verify, wrapFor,
   type Identity, type PublicKeys, type Sealed, type Wrap,
 } from './crypto'
 
@@ -13,7 +13,7 @@ export type Conv = {
   id: string; type: 'direct' | 'group'; keyVersion: number; membersVersion: number; rotateNeeded: boolean; encMeta: Sealed | null; metaVersion: number | null
   lastMessageAt: string; lastMessageId: number; myRole: string; left: boolean; lastReadId: number; unread: number; members: Member[]; last: RawMessage | null; wraps: Record<string, Wrap>
 }
-export type FileInfo = { id: string; name: string; type: string; size: number; key: string; iv: string }
+export type FileInfo = { id: string; name: string; type: string; size: number; key: string; iv: string; chunk?: number } // chunk: big file in encrypted pieces (on R2)
 export type Payload =
   | { t: 'text'; body: string; reply?: number; n?: string }
   | { t: 'file'; file: FileInfo; body?: string; reply?: number; n?: string }
@@ -146,8 +146,14 @@ export class Engine {
     return api<{ id: number; at: string }>(`/api/messages/conversations/${conv.id}/messages`, { method: 'POST', json: { keyVersion: conv.keyVersion, kind, iv: sealed.iv, ct: sealed.ct, sig, senderFp: this.fp } })
   }
 
+  private config: Promise<{ r2: boolean; maxFile: number }> | null = null
+  limits() { this.config ??= api<{ r2: boolean; maxFile: number }>('/api/messages/config').catch(() => ({ r2: false, maxFile: 25 * 1024 * 1024 })); return this.config }
+
   // Encrypts the file here, uploads only the ciphertext, and returns what goes inside the (encrypted) message.
   async uploadFile(convId: string, file: File, onProgress?: (pct: number) => void): Promise<FileInfo> {
+    const { r2, maxFile } = await this.limits()
+    if (file.size > maxFile) throw new Error(`Files can be up to ${maxFile >= 1073741824 ? `${maxFile / 1073741824} GB` : `${Math.round(maxFile / 1048576)} MB`}.`)
+    if (r2) return this.uploadBig(convId, file, onProgress)
     const data = await file.arrayBuffer()
     const enc = await encryptFile(data)
     const blob = await upload(`msg/${convId}/${randomId()}.bin`, new Blob([enc.blob as BlobPart], { type: 'application/octet-stream' }), {
@@ -157,12 +163,86 @@ export class Engine {
     const { id } = await api<{ id: string }>('/api/messages/upload?register', { method: 'POST', json: { convId, pathname: blob.pathname, size: enc.blob.byteLength } })
     return { id, name: safeName(file.name), type: file.type || 'application/octet-stream', size: file.size, key: enc.key, iv: enc.iv }
   }
-  async downloadFile(info: FileInfo): Promise<Blob> {
+  // Big files: encrypted piece by piece and sent straight to R2 (never through the site), 4 pieces at a time.
+  // A piece that fails is tried again, and if the connection drops the upload waits for it to come back.
+  private async uploadBig(convId: string, file: File, onProgress?: (pct: number) => void): Promise<FileInfo> {
+    const start = await api<{ uploadId: string; urls: string[]; chunk: number; parts: number }>('/api/messages/r2', { method: 'POST', json: { start: true, convId, size: file.size } })
+    const fk = newFileKey()
+    const done = new Array<number>(start.parts).fill(0)
+    const etags: string[] = []
+    const report = () => onProgress?.(done.reduce((a, b) => a + b, 0) / file.size * 100)
+    const putPiece = async (i: number) => {
+      const last = i === start.parts - 1
+      const plain = await file.slice(i * start.chunk, Math.min(file.size, (i + 1) * start.chunk)).arrayBuffer()
+      const body = await encryptPiece(fk.key, fk.iv, i, last, plain)
+      for (let attempt = 0; ; attempt++) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) await new Promise(r => window.addEventListener('online', r, { once: true }))
+        try {
+          etags[i] = await putWithProgress(start.urls[i], body, loaded => { done[i] = Math.min(plain.byteLength, loaded); report() })
+          done[i] = plain.byteLength; report(); return
+        } catch (e) {
+          if (attempt >= 6) throw e
+          await new Promise(r => setTimeout(r, Math.min(30_000, 1000 * 2 ** attempt)))
+        }
+      }
+    }
+    try {
+      let next = 0
+      await Promise.all(Array.from({ length: Math.min(4, start.parts) }, async () => { while (next < start.parts) await putPiece(next++) }))
+      const { id } = await api<{ id: string }>('/api/messages/r2', { method: 'POST', json: { uploadId: start.uploadId, parts: etags.map((etag, i) => ({ n: i + 1, etag })) } })
+      return { id, name: safeName(file.name), type: file.type || 'application/octet-stream', size: file.size, key: fk.key, iv: fk.iv, chunk: start.chunk }
+    } catch (e) {
+      void api('/api/messages/r2', { method: 'POST', json: { uploadId: start.uploadId, abort: true } }).catch(() => {})
+      throw e instanceof Error ? e : new Error('The file was not sent.')
+    }
+  }
+
+  async downloadFile(info: FileInfo, onProgress?: (pct: number) => void): Promise<Blob> {
+    if (info.chunk) return this.downloadBig(info, onProgress)
     const res = await fetch(`/api/messages/files/${info.id}`, { cache: 'no-store' })
     if (!res.ok) throw new Error('The file could not be downloaded.')
     const plain = await decryptFile(await res.arrayBuffer(), info.key, info.iv)
     return new Blob([plain], { type: safeType(info.type) })
   }
+  private downloadBig(info: FileInfo, onProgress?: (pct: number) => void) { return downloadBigImpl(info, onProgress) }
+}
+
+// Big files come back 4 pieces at a time straight from R2 (ranged downloads), each piece decrypted as it lands.
+async function downloadBigImpl(info: FileInfo, onProgress?: (pct: number) => void): Promise<Blob> {
+  const { url } = await api<{ url: string }>(`/api/messages/files/${info.id}`)
+  const chunk = info.chunk!, piece = chunk + 16
+  const total = Math.max(1, Math.ceil(info.size / chunk))
+  const out: Blob[] = new Array(total)
+  let next = 0, done = 0
+  const getPiece = async (i: number) => {
+    const from = i * piece, to = i === total - 1 ? info.size + 16 * total - 1 : from + piece - 1
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await fetch(url, { headers: { Range: `bytes=${from}-${to}` }, cache: 'no-store' })
+        if (res.status !== 206 && !(res.status === 200 && total === 1)) throw new Error(`Download failed (${res.status}).`)
+        const plain = await decryptPiece(info.key, info.iv, i, i === total - 1, new Uint8Array(await res.arrayBuffer()))
+        out[i] = new Blob([plain]); done++; onProgress?.(done / total * 100); return
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'OperationError') throw new Error('The file could not be decrypted.')
+        if (attempt >= 5) throw e
+        if (typeof navigator !== 'undefined' && !navigator.onLine) await new Promise(r => window.addEventListener('online', r, { once: true }))
+        await new Promise(r => setTimeout(r, Math.min(20_000, 800 * 2 ** attempt)))
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, total) }, async () => { while (next < total) await getPiece(next++) }))
+  return new Blob(out, { type: safeType(info.type) })
+}
+
+function putWithProgress(url: string, body: Uint8Array, onLoaded: (n: number) => void): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest()
+    x.open('PUT', url)
+    x.upload.onprogress = e => onLoaded(e.loaded)
+    x.onload = () => { const etag = x.getResponseHeader('ETag'); if (x.status >= 200 && x.status < 300 && etag) resolve(etag); else reject(new Error(x.status ? `Upload failed (${x.status}).` : 'Upload failed.')) }
+    x.onerror = () => reject(new Error('Upload failed.'))
+    x.send(new Blob([body as BlobPart]))
+  })
 }
 
 // File names and types come from other people: keep them plain.

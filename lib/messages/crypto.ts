@@ -163,6 +163,19 @@ export async function decryptFile(data: ArrayBuffer, keyB64: string, ivB64: stri
   return subtle().decrypt({ name: 'AES-GCM', iv: fromB64(ivB64) as BufferSource }, key, data)
 }
 
+// Big files go in pieces: each piece is AES-GCM with the file's key, its own IV (base IV + piece number) and the
+// piece number and "last piece" mark as extra data, so pieces can't be swapped, dropped or cut off unnoticed.
+export const newFileKey = () => ({ key: toB64(random(32)), iv: toB64(random(12)) })
+const pieceIv = (ivB64: string, i: number) => { const iv = fromB64(ivB64); const v = new DataView(iv.buffer); v.setUint32(8, v.getUint32(8) ^ i); return iv }
+export async function encryptPiece(keyB64: string, ivB64: string, i: number, last: boolean, data: ArrayBuffer) {
+  const key = await aesKey(fromB64(keyB64))
+  return new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv: pieceIv(ivB64, i) as BufferSource, additionalData: enc.encode(`piece|${i}|${last ? 1 : 0}`) }, key, data))
+}
+export async function decryptPiece(keyB64: string, ivB64: string, i: number, last: boolean, data: Uint8Array) {
+  const key = await aesKey(fromB64(keyB64))
+  return subtle().decrypt({ name: 'AES-GCM', iv: pieceIv(ivB64, i) as BufferSource, additionalData: enc.encode(`piece|${i}|${last ? 1 : 0}`) }, key, data as BufferSource)
+}
+
 // ---------- safety code ----------
 // The same 60 digits on both phones means nobody swapped a key in between (like Signal's safety numbers).
 export async function safetyCode(a: { id: number; pub: PublicKeys }, b: { id: number; pub: PublicKeys }) {

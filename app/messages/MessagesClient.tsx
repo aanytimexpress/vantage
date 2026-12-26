@@ -368,7 +368,6 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
     setBusy(false)
   }
   const sendFile = async (file: File) => {
-    if (file.size > 25 * 1024 * 1024) return setErr('Files can be up to 25 MB.')
     setErr(''); setUpload({ name: file.name, pct: 0 })
     try {
       const info = await engine.uploadFile(conv.id, file, pct => setUpload({ name: file.name, pct }))
@@ -467,7 +466,7 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
           {emoji && <div className="mx-emoji">{EMOJI.map(e => <button key={e} onClick={() => setText(t => t + e)}>{e}</button>)}</div>}
           <div className="mx-compose-row">
             <button className="mx-icon" title="Emoji" onClick={() => setEmoji(v => !v)}><Smile size={20} /></button>
-            <button className="mx-icon" title="Send a file (up to 25 MB)" disabled={!!upload} onClick={() => fileInput.current?.click()}><Paperclip size={20} /></button>
+            <button className="mx-icon" title="Send a file" disabled={!!upload} onClick={() => fileInput.current?.click()}><Paperclip size={20} /></button>
             <input ref={fileInput} type="file" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void sendFile(f) }} />
             <textarea rows={1} placeholder="Write a message" value={text} maxLength={20000} onChange={e => { setText(e.target.value); typing() }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit() } }} onPaste={e => { const f = e.clipboardData.files?.[0]; if (f) { e.preventDefault(); void sendFile(f) } }} />
             <button className="mx-send" disabled={busy || !text.trim()} onClick={submit} aria-label="Send">{busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}</button>
@@ -480,6 +479,7 @@ function FileBubble({ engine, file }: { engine: Engine; file: FileInfo }) {
   const [url, setUrl] = useState<string | null>(null)
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const image = isPreviewImage(file.type) && file.size <= 12 * 1024 * 1024
+  const [pct, setPct] = useState<number | null>(null)
   useEffect(() => {
     if (!image) return
     let made: string | null = null, stop = false
@@ -489,7 +489,8 @@ function FileBubble({ engine, file }: { engine: Engine; file: FileInfo }) {
   const save = async () => {
     setBusy(true); setErr('')
     try {
-      const blob = await engine.downloadFile(file)
+      const blob = await engine.downloadFile(file, p => setPct(p))
+      setPct(null)
       const href = URL.createObjectURL(blob)
       const a = document.createElement('a'); a.href = href; a.download = file.name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(href), 30_000)
@@ -503,6 +504,7 @@ function FileBubble({ engine, file }: { engine: Engine; file: FileInfo }) {
       <span><strong>{file.name}</strong><em>{size(file.size)}</em></span>
       <button className="mx-icon" onClick={save} disabled={busy} title="Download">{busy ? <Loader2 className="spin" size={16} /> : <Download size={16} />}</button>
     </div>
+    {pct != null && busy && <em className="mx-hint">Downloading and decrypting… {Math.round(pct)}%</em>}
     {err && <em className="mx-err">{err}</em>}
   </div>
 }

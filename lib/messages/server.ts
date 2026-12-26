@@ -49,6 +49,8 @@ export async function ensureMessages() {
     await db`CREATE INDEX IF NOT EXISTS msg_messages_conv_idx ON msg_messages (conv_id, id)`
     await db`CREATE INDEX IF NOT EXISTS msg_messages_sender_idx ON msg_messages (sender_id, created_at)`
     await db`CREATE TABLE IF NOT EXISTS msg_files (id text PRIMARY KEY, conv_id text NOT NULL, uploader_id int NOT NULL, pathname text NOT NULL, size int NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`
+    await db`ALTER TABLE msg_files ADD COLUMN IF NOT EXISTS storage text NOT NULL DEFAULT 'blob'`
+    await db`CREATE TABLE IF NOT EXISTS msg_uploads (id text PRIMARY KEY, conv_id text NOT NULL, uploader_id int NOT NULL, key text NOT NULL, upload_id text NOT NULL, size bigint NOT NULL, parts int NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_blocks (blocker_id int NOT NULL, blocked_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (blocker_id, blocked_id))`
     await db`CREATE TABLE IF NOT EXISTS msg_reports (id serial PRIMARY KEY, reporter_id int NOT NULL, reported_id int, conv_id text, reason text NOT NULL, shared jsonb NOT NULL DEFAULT '[]', status text NOT NULL DEFAULT 'open', created_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_unfriends (user_id int NOT NULL, other_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, other_id))`
@@ -184,7 +186,7 @@ const activeMembers = async (convId: string) => (await sql()`SELECT user_id FROM
 async function rateCheck(what: 'send' | 'file' | 'chat', userId: number) {
   const db = sql()
   const n = what === 'send' ? num((await db`SELECT count(*) AS n FROM msg_messages WHERE sender_id = ${userId} AND created_at > now() - interval '1 minute'`)[0].n)
-    : what === 'file' ? num((await db`SELECT count(*) AS n FROM msg_files WHERE uploader_id = ${userId} AND created_at > now() - interval '1 hour'`)[0].n)
+    : what === 'file' ? num((await db`SELECT (SELECT count(*) FROM msg_files WHERE uploader_id = ${userId} AND created_at > now() - interval '1 hour') + (SELECT count(*) FROM msg_uploads WHERE uploader_id = ${userId} AND created_at > now() - interval '1 hour') AS n`)[0].n)
       : num((await db`SELECT count(*) AS n FROM msg_conversations WHERE created_by = ${userId} AND created_at > now() - interval '1 hour'`)[0].n)
   const limit = what === 'send' ? SEND_PER_MINUTE : what === 'file' ? FILES_PER_HOUR : CHATS_PER_HOUR
   if (n >= limit) throw new MsgError(429, what === 'send' ? 'Slow down a little, then send again.' : 'Too many in a short time. Try again later.')
@@ -457,9 +459,41 @@ export async function registerFile(me: number, body: Record<string, unknown>) {
 }
 export async function fileFor(me: number, fileId: string) {
   if (!validId(fileId)) throw new MsgError(404, 'That file was not found.')
-  const rows = await sql()`SELECT f.pathname, f.size FROM msg_files f JOIN msg_members m ON m.conv_id = f.conv_id AND m.user_id = ${me} WHERE f.id = ${fileId}`
+  const rows = await sql()`SELECT f.pathname, f.size, f.storage FROM msg_files f JOIN msg_members m ON m.conv_id = f.conv_id AND m.user_id = ${me} WHERE f.id = ${fileId}`
   if (!rows.length) throw new MsgError(404, 'That file was not found.')
-  return { pathname: rows[0].pathname as string, size: num(rows[0].size) }
+  return { pathname: rows[0].pathname as string, size: num(rows[0].size), storage: rows[0].storage as string }
+}
+
+// ---------- big files on Cloudflare R2 ----------
+// The browser asks for signed upload addresses (one per encrypted piece), uploads straight to R2, then finishes here.
+export async function r2Start(me: number, body: Record<string, unknown>) {
+  const { r2Ready, startUpload, R2_MAX, CHUNK } = await import('./r2')
+  if (!r2Ready()) throw new MsgError(503, 'Large files are not set up yet.')
+  const convId = body.convId as string, size = body.size
+  await canUpload(me, convId)
+  if (!Number.isInteger(size) || (size as number) <= 0 || (size as number) > R2_MAX) throw new MsgError(400, 'Files can be up to 2 GB.')
+  const parts = Math.max(1, Math.ceil((size as number) / CHUNK))
+  const id = globalThis.crypto.randomUUID()
+  const key = `msg/${convId}/${id}.bin`
+  const { uploadId, urls } = await startUpload(key, parts)
+  await sql()`INSERT INTO msg_uploads (id, conv_id, uploader_id, key, upload_id, size, parts) VALUES (${id}, ${convId}, ${me}, ${key}, ${uploadId}, ${size as number}, ${parts})`
+  return { uploadId: id, urls, chunk: CHUNK, parts }
+}
+export async function r2Finish(me: number, body: Record<string, unknown>) {
+  const { finishUpload, abortUpload } = await import('./r2')
+  const id = body.uploadId
+  if (!validId(id)) throw new MsgError(400, 'That upload is not valid.')
+  const rows = await sql()`SELECT * FROM msg_uploads WHERE id = ${id} AND uploader_id = ${me}`
+  if (!rows.length) throw new MsgError(404, 'That upload was not found.')
+  const u = rows[0]
+  if (body.abort) { await abortUpload(u.key as string, u.upload_id as string); await sql()`DELETE FROM msg_uploads WHERE id = ${id}`; return { ok: true } }
+  const parts = (Array.isArray(body.parts) ? body.parts : []) as { n: number; etag: string }[]
+  if (parts.length !== num(u.parts) || !parts.every((p, i) => p.n === i + 1 && typeof p.etag === 'string' && p.etag.length < 100)) throw new MsgError(400, 'Some parts of the file are missing.')
+  const stored = await finishUpload(u.key as string, u.upload_id as string, parts)
+  if (stored !== num(u.size) + 16 * num(u.parts)) throw new MsgError(400, 'The upload did not finish. Try again.')
+  await sql()`INSERT INTO msg_files (id, conv_id, uploader_id, pathname, size, storage) VALUES (${id}, ${u.conv_id as string}, ${me}, ${u.key as string}, ${stored}, 'r2')`
+  await sql()`DELETE FROM msg_uploads WHERE id = ${id}`
+  return { id }
 }
 
 // ---------- reports and admin ----------

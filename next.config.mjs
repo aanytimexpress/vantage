@@ -31,7 +31,7 @@ const nextConfig = {
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' blob: data: https:",
       "font-src 'self' data:",
-      "connect-src 'self' https://vercel.com https://*.blob.vercel-storage.com",
+      "connect-src 'self' https://vercel.com https://*.blob.vercel-storage.com https://*.r2.cloudflarestorage.com",
       "worker-src 'self' blob:",
       "object-src 'none'",
       "frame-src 'none'",

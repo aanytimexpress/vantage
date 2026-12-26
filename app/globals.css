@@ -390,3 +390,7 @@ a.upd-ok { display: block; text-decoration: none; box-sizing: border-box; }
 .upd-later { width: 100%; margin-top: 8px; padding: 10px 16px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; color: #b9bdd8; background: transparent; cursor: pointer; }
 .upd-later:hover { color: #fff; background: rgba(255, 255, 255, .06); }
 :root[data-theme="light"] .upd-later { color: #555a80; } :root[data-theme="light"] .upd-later:hover { color: #14163a; background: #f0f0fa; }
+/* the point that stands out in an update popup (the Messages notice: 2 GB files) */
+.upd-card li.upd-hi { background: linear-gradient(135deg, rgba(255, 200, 70, .16), rgba(255, 140, 60, .1)); border-color: rgba(255, 200, 70, .45); color: #fff3cf; font-weight: 600; }
+.upd-card li.upd-hi i { background: linear-gradient(135deg, #ffd66b, #ff9f43); color: #3b2200; }
+:root[data-theme="light"] .upd-card li.upd-hi { background: #fff6d6; border-color: #f5d36b; color: #3b2a00; }

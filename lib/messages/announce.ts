@@ -32,7 +32,9 @@ export async function optOut(userId: number, token: string) {
 }
 
 export function announceMail(name: string, userId: number) {
-  const list = `<ul style="margin:0 0 22px;padding:0;list-style:none">${ANNOUNCE.points.map(p => `<li style="margin:0 0 10px;padding-left:26px;position:relative;font-size:15px;line-height:1.65;color:#333333"><span style="position:absolute;left:0;top:0;color:#5b4cf0;font-weight:800">✓</span>${esc(p)}</li>`).join('')}</ul>`
+  const list = `<ul style="margin:0 0 22px;padding:0;list-style:none">${ANNOUNCE.points.map((p, i) => i === ANNOUNCE.highlight
+    ? `<li style="margin:0 0 12px;padding:12px 14px 12px 40px;position:relative;font-size:15px;line-height:1.65;color:#3b2a00;font-weight:700;background:#fff6d6;border:1px solid #f5d36b;border-radius:12px"><span style="position:absolute;left:14px;top:12px">⚡</span>${esc(p)}</li>`
+    : `<li style="margin:0 0 10px;padding-left:26px;position:relative;font-size:15px;line-height:1.65;color:#333333"><span style="position:absolute;left:0;top:0;color:#5b4cf0;font-weight:800">✓</span>${esc(p)}</li>`).join('')}</ul>`
   const html = mailLayout({
     subject: ANNOUNCE.title, preheader: ANNOUNCE.intro, title: ANNOUNCE.title, tagline: 'BAPPI Messages', greeting: `প্রিয় ${esc(name)},`, body: esc(ANNOUNCE.intro),
     codeBlock: list, button: { text: ANNOUNCE.linkText, link: `${SITE}/messages` },
