@@ -390,7 +390,29 @@ a.upd-ok { display: block; text-decoration: none; box-sizing: border-box; }
 .upd-later { width: 100%; margin-top: 8px; padding: 10px 16px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; color: #b9bdd8; background: transparent; cursor: pointer; }
 .upd-later:hover { color: #fff; background: rgba(255, 255, 255, .06); }
 :root[data-theme="light"] .upd-later { color: #555a80; } :root[data-theme="light"] .upd-later:hover { color: #14163a; background: #f0f0fa; }
-/* the point that stands out in an update popup (the Messages notice: 2 GB files) */
-.upd-card li.upd-hi { background: linear-gradient(135deg, rgba(255, 200, 70, .16), rgba(255, 140, 60, .1)); border-color: rgba(255, 200, 70, .45); color: #fff3cf; font-weight: 600; }
-.upd-card li.upd-hi i { background: linear-gradient(135deg, #ffd66b, #ff9f43); color: #3b2200; }
-:root[data-theme="light"] .upd-card li.upd-hi { background: #fff6d6; border-color: #f5d36b; color: #3b2a00; }
+/* Messages launch popup (components/MessagesNotice.tsx, design 1) */
+.mn-back { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(20, 16, 8, .55); backdrop-filter: blur(6px); animation: upd-fade .25s ease both; }
+.mn-card { position: relative; width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 32px 30px 22px; border-radius: 26px; color: #181a28; font-family: 'Hind Siliguri', 'Noto Sans Bengali', 'Nirmala UI', system-ui, sans-serif;
+  background: radial-gradient(60% 40% at 15% 0%, rgba(255, 196, 120, .55), transparent 70%), radial-gradient(55% 40% at 95% 0%, rgba(120, 210, 170, .5), transparent 70%), #fffbf4; box-shadow: 0 30px 80px -20px rgba(60, 40, 10, .45); animation: upd-pop .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.mn-x { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .06); color: #555a6e; cursor: pointer; }
+.mn-x:hover { background: rgba(0, 0, 0, .1); }
+.mn-top { display: flex; align-items: center; gap: 12px; }
+.mn-top img { border-radius: 14px; }
+.mn-top span { padding: 4px 12px; border-radius: 999px; background: #16a36a; color: #fff; font-size: 13px; font-weight: 700; }
+.mn-card h2 { margin: 22px 0 4px; color: #181a28; font-size: 30px; line-height: 1.25; font-weight: 800; }
+.mn-intro { margin: 0 0 18px; color: #5a5c6e; font-size: 16px; line-height: 1.55; }
+.mn-hero { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 20px; background: linear-gradient(135deg, #ffaa3c, #ff7043); color: #fff; box-shadow: 0 14px 30px -14px rgba(255, 112, 67, .8); }
+.mn-hero i { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #fff; color: #ff7832; }
+.mn-hero strong { display: block; font-size: 22px; line-height: 1.3; font-weight: 800; }
+.mn-hero span { display: block; color: #fff0e1; font-size: 14px; }
+.mn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.mn-tile { display: grid; gap: 2px; justify-items: start; padding: 16px; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px #eee8de; }
+.mn-tile:last-child { grid-column: 1 / -1; }
+.mn-tile i { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 8px; border-radius: 11px; }
+.mn-tile strong { color: #1e2030; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.mn-tile span { color: #787a8a; font-size: 13px; }
+.mn-pin { margin: 14px 2px; color: #8c785a; font-size: 13px; line-height: 1.6; }
+.mn-ok { display: block; padding: 13px 16px; border-radius: 14px; background: #181a28; color: #fff; font-size: 17px; font-weight: 700; text-align: center; text-decoration: none; }
+.mn-ok:hover { background: #2a2d42; }
+.mn-later { width: 100%; margin-top: 6px; padding: 10px; border: 0; background: none; color: #828496; font: inherit; font-size: 14px; cursor: pointer; }
+@media (max-width: 480px) { .mn-card { padding: 26px 18px 18px; } .mn-card h2 { font-size: 25px; } .mn-grid { grid-template-columns: 1fr; } .mn-hero strong { font-size: 19px; } }

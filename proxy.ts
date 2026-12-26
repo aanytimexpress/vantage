@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 // The AI metadata tool asks for sign-in only when you generate (its API checks the session).
 // Your own hours, your profile and the admin panel need a signed-in account. Pages send people to /login
 // (and back afterwards); APIs answer 401.
-const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/api/visits', '/api/events', '/api/stats', '/software-library', '/api/software', '/about', '/batch', '/metadata', '/notifications', '/privacy', '/terms', '/contact', '/api/contact', '/guides', '/opengraph-image', '/robots.txt', '/sitemap.xml', '/file-review', '/api/file-review/settings', '/api/messages/unsubscribe', '/api/messages/unread']
+const OPEN_EXACT = ['/', '/tools', '/api/tools', '/api/site', '/api/presence', '/api/visits', '/api/events', '/api/stats', '/software-library', '/api/software', '/about', '/batch', '/metadata', '/notifications', '/privacy', '/terms', '/contact', '/api/contact', '/guides', '/opengraph-image', '/robots.txt', '/sitemap.xml', '/file-review', '/api/file-review/settings', '/api/messages/unsubscribe', '/api/messages/unread', '/api/messages/config']
 // The Software Library can be browsed without an account. /api/downloads checks sign-in itself,
 // so a signed-out visitor is sent to the login page (and back) instead of getting a JSON error.
 // Team hours (the page and its saved data) are for signed-in team members only.

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { ANNOUNCE } from '@/lib/messages/notice'
+import MessagesNotice from './MessagesNotice'
 
 // "What's new" popup, shown once to each signed-in user after an update. Change UPDATE.id for the next
 // announcement and everyone sees it again. Closing it is remembered in this browser, per account.
@@ -21,9 +22,7 @@ const OLD_UPDATE = {
 }
 
 // The Messages launch notice replaces it once approved, and shows to every visitor (signed in or not).
-const UPDATE = ANNOUNCE.live
-  ? { id: ANNOUNCE.id, title: ANNOUNCE.title, intro: ANNOUNCE.intro, points: ANNOUNCE.points, highlight: ANNOUNCE.highlight, link: { href: '/messages', text: ANNOUNCE.linkText }, button: 'পরে দেখব' }
-  : OLD_UPDATE
+const UPDATE = ANNOUNCE.live ? { ...OLD_UPDATE, id: ANNOUNCE.id } : OLD_UPDATE
 
 export default function UpdatePopup() {
   const [key, setKey] = useState<string | null>(null)
@@ -55,13 +54,14 @@ export default function UpdatePopup() {
     setKey(null)
   }
 
+  if (ANNOUNCE.live) return <MessagesNotice onClose={close} />
   return <div className="upd-back" onClick={close} role="presentation">
     <div className="upd-card" role="dialog" aria-modal="true" aria-labelledby="upd-title" lang="bn" onClick={e => e.stopPropagation()}>
       <button className="upd-x" onClick={close} aria-label="বন্ধ করুন">×</button>
       <div className="upd-badge"><img src="/logo.png" alt="" width={56} height={56} /><span>✨</span></div>
       <h2 id="upd-title">{UPDATE.title}</h2>
       <p className="upd-intro">{UPDATE.intro}</p>
-      <ul>{UPDATE.points.map((p, i) => <li key={p} className={'highlight' in UPDATE && UPDATE.highlight === i ? 'upd-hi' : undefined}><i aria-hidden="true">{'highlight' in UPDATE && UPDATE.highlight === i ? '⚡' : '✓'}</i><span>{p}</span></li>)}</ul>
+      <ul>{UPDATE.points.map(p => <li key={p}><i aria-hidden="true">✓</i><span>{p}</span></li>)}</ul>
       {UPDATE.link && <a className="upd-ok" href={UPDATE.link.href} onClick={close} autoFocus>{UPDATE.link.text}</a>}
       <button className={UPDATE.link ? 'upd-later' : 'upd-ok'} onClick={close} autoFocus={!UPDATE.link}>{UPDATE.button}</button>
     </div>

@@ -1,19 +1,21 @@
-// The Messages announcement, in Bangla: the popup on the site (components/UpdatePopup.tsx) and the email to every
-// account (lib/messages/announce.ts) both use this text.
+// The Messages launch notice, in Bangla (design 1, chosen by the owner on Dec 26): the popup on the site
+// (components/MessagesNotice.tsx, shown by UpdatePopup) and the email to every account (lib/messages/announce.ts).
 export const ANNOUNCE = {
   id: '2026-12-messages-launch',
-  // Off until the owner approves the design: then the popup shows on the site and the email can be sent.
+  // Off until going live: then the popup shows on the site and the email can be sent from Admin → Messages.
   live: false as boolean,
-  title: 'নতুন: BAPPI Messages, পুরোপুরি এনক্রিপ্টেড চ্যাট',
-  intro: 'এখন BAPPI-তেই সাইটের যেকোনো ইউজারের সাথে সরাসরি চ্যাট করতে পারবেন, ঠিক Messenger বা WhatsApp-এর মতো।',
-  points: [
-    'একবারে ২ GB পর্যন্ত ফাইল পাঠাতে পারবেন, দ্রুত আপলোড আর ডাউনলোডে। ফাইলও পুরোপুরি এনক্রিপ্টেড।',
-    'এক-এক চ্যাট আর গ্রুপ চ্যাট, সাথে ইমোজি আর রিঅ্যাকশন।',
-    'সাইটের সব ইউজার শুরু থেকেই আপনার ফ্রেন্ড লিস্টে আছেন। চাইলে যে কাউকে আনফ্রেন্ড বা ব্লক করতে পারবেন।',
-    'প্রতিটি মেসেজ আর ফাইল আপনার ব্রাউজারেই এনক্রিপ্ট হয়। শুধু চ্যাটে যারা আছেন, তারাই পড়তে পারবেন।',
-    'এমনভাবেই বানানো হয়েছে যে অ্যাডমিনও কারো চ্যাট হিস্টোরি দেখতে পারবেন না। কোনো মেসেজ মুছে যায় না।',
-    'শুরুতে একটা Chat PIN সেট করবেন। এটা ভুলে গেলে আর সব ডিভাইস হারালে পুরনো মেসেজ কেউ ফেরত আনতে পারবে না।',
+  badge: 'নতুন ফিচার',
+  title: 'BAPPI Messages এসে গেছে',
+  intro: 'সাইটের যেকোনো ইউজারের সাথে সরাসরি চ্যাট, Messenger বা WhatsApp-এর মতো।',
+  hero: { title: 'একবারে ২ GB পর্যন্ত ফাইল', text: 'দ্রুত আপলোড আর ডাউনলোড, পুরোপুরি এনক্রিপ্টেড' },
+  tiles: [
+    { icon: 'shield', color: '#16a36a', title: 'অ্যাডমিনও চ্যাট দেখতে পারবেন না', text: 'এমনভাবেই বানানো হয়েছে' },
+    { icon: 'lock', color: '#6366f1', title: 'পুরোপুরি এনক্রিপ্টেড', text: 'মেসেজ আর ফাইল, দুটোই' },
+    { icon: 'users', color: '#ec4899', title: 'সবাই আগে থেকেই ফ্রেন্ড', text: 'চাইলে আনফ্রেন্ড বা ব্লক' },
+    { icon: 'chat', color: '#0ea5e9', title: 'এক-এক আর গ্রুপ চ্যাট', text: 'যত খুশি গ্রুপ খুলুন' },
+    { icon: 'smile', color: '#f59e0b', title: 'ইমোজি আর রিঅ্যাকশন', text: 'মেসেজ কখনো মুছে যায় না' },
   ],
-  highlight: 0, // this point stands out (the 2 GB files)
+  pin: 'শুরুতে একটা Chat PIN সেট করবেন। ভুলে গেলে আর সব ডিভাইস হারালে পুরনো মেসেজ কেউ ফেরত আনতে পারবে না।',
   linkText: 'Messages খুলুন',
+  later: 'পরে দেখব',
 }

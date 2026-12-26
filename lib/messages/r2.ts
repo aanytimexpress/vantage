@@ -43,3 +43,20 @@ export async function abortUpload(key: string, uploadId: string) {
 }
 
 export const downloadUrl = (key: string) => presign(objectUrl(key), 'GET', 900)
+
+// A quick check that the keys work and the bucket lets the site's pages upload (CORS). Says only ok or not.
+let checked: { at: number; result: { keys: boolean; cors: boolean; origin: string } } | null = null
+export async function checkR2(origin: string) {
+  if (checked && checked.result.origin === origin && Date.now() - checked.at < 10 * 60_000) return checked.result
+  let keys = false, cors = false
+  try { keys = (await client().fetch(`${base()}?list-type=2&max-keys=1`, { method: 'GET' })).ok } catch { /* keys = false */ }
+  try {
+    const url = await presign(objectUrl('msg/check.bin'), 'PUT', 60)
+    const res = await fetch(url, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'content-type' } })
+    const allow = res.headers.get('access-control-allow-origin')
+    cors = res.ok && (allow === origin || allow === '*') && /etag/i.test(res.headers.get('access-control-expose-headers') ?? 'etag')
+  } catch { /* cors = false */ }
+  const result = { keys, cors, origin }
+  checked = { at: Date.now(), result }
+  return result
+}
