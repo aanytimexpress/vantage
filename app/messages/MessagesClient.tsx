@@ -255,12 +255,12 @@ export default function MessagesClient({ embed = false }: { embed?: boolean }) {
   if (boot.phase === 'error') return <div className="mx-gate"><div className="mx-gate-card"><h1>ALPHA 12</h1><p className="mx-err">{boot.message}</p></div></div>
   if (boot.phase === 'setup') return <KeySetup me={boot.me} reset={boot.reset} waiting={boot.waiting} onDone={(keys, engine) => setBoot({ phase: 'ready', keys, engine })} />
   if (boot.phase === 'unlock') return <KeyUnlock me={boot.me} keys={boot.keys} onDone={engine => setBoot({ phase: 'ready', keys: boot.keys, engine })} onReset={() => setBoot({ phase: 'setup', me: boot.me, reset: true })} />
-  return <Chats engine={boot.engine} keys={boot.keys} onLock={async () => { await forgetDeviceKeys(boot.engine.me.id); window.location.reload() }} />
+  return <Chats embed={embed} engine={boot.engine} keys={boot.keys} onLock={async () => { await forgetDeviceKeys(boot.engine.me.id); window.location.reload() }} />
 }
 
 type Dialog = null | 'new' | 'group' | 'info' | 'settings' | 'report'
 
-function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Keys>; onLock: () => void }) {
+function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: NonNullable<Keys>; onLock: () => void; embed?: boolean }) {
   const me = engine.me
   const [convs, setConvs] = useState<Conv[]>([])
   const [blocked, setBlocked] = useState<number[]>([])
@@ -365,7 +365,16 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
 
   return <div className={`mx${current ? ' has-open' : ''} mx-font-${pf.prefs.font ?? 'm'}`} style={colorVars(pf.prefs.color)}>
     <aside className="mx-side">
-      <div className="mx-side-top">
+      {embed
+        // in the popup the name and the gear are already in its top bar: one compact row with the tabs and two buttons
+        ? <div className="mx-side-top mx-compact">
+          <div className="mx-tabs"><button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>Chats</button><button className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>Friends</button></div>
+          <div className="mx-side-tools">
+            <button className="mx-icon" title="New chat" onClick={() => setDialog('new')}><MessageSquarePlus size={18} /></button>
+            <button className="mx-icon" title="New group" onClick={() => setDialog('group')}><Users size={18} /></button>
+          </div>
+        </div>
+        : <><div className="mx-side-top">
         <h1>ALPHA 12</h1>
         <div className="mx-side-tools">
           <button className="mx-icon" title="New chat" onClick={() => setDialog('new')}><MessageSquarePlus size={18} /></button>
@@ -374,6 +383,7 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
         </div>
       </div>
       <div className="mx-tabs"><button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>Chats</button><button className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>Friends</button></div>
+        </>}
       <label className="mx-search"><Search size={15} /><input placeholder={tab === 'chats' ? 'Search chats' : 'Search friends'} value={filter} onChange={e => setFilter(e.target.value)} /></label>
       {notice && <p className="mx-err">{notice}</p>}
       {tab === 'friends' ? <Friends engine={engine} filter={filter} blocked={blocked} refresh={refresh} onMessage={async m => { await startDirect(m); setTab('chats') }} /> : <div className="mx-list">

@@ -312,3 +312,7 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 :root[data-theme="light"] .mx-modal-card { background: #ffffff; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(0, 0, 0, .06); }
 :root[data-theme="light"] .mx-modal-card .mx-sec { background: #f4f2f8; }
 :root[data-theme="light"] .mx-modal-card .mx-sec-body input, :root[data-theme="light"] .mx-modal-card .mx-inline input, :root[data-theme="light"] .mx-modal-card .mx-seg, :root[data-theme="light"] .mx-modal-card .mx-stats div, :root[data-theme="light"] .mx-modal-card .mx-emoji-pick button { background: #ffffff; }
+
+/* popup: tabs and the two buttons on one row, no second ALPHA 12 heading */
+.mx-side-top.mx-compact { gap: 8px; padding: 10px 10px 8px 12px; }
+.mx-compact .mx-tabs { flex: 1; margin: 0; }
