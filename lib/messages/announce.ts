@@ -30,51 +30,42 @@ export async function optOut(userId: number, token: string) {
   return true
 }
 
-// Design 1 as an email: table layout with inline styles (Gmail, Outlook, phone mail apps), emoji for the icons.
+// Card C as an email: table layout with inline styles (Gmail, Outlook, phone mail apps). Orange "2 GB" strip on the
+// left (solid colour where a mail app drops gradients), three ticked lines and a dark button on the right.
 const FONT = "'Hind Siliguri','Noto Sans Bengali','Nirmala UI','Segoe UI',Roboto,Arial,sans-serif"
-const EMOJI: Record<string, string> = { shield: '🛡️', lock: '🔒', users: '👥', chat: '💬', smile: '😊' }
-const tile = (t: typeof ANNOUNCE.tiles[number], span = false) => `<td ${span ? 'colspan="2"' : 'width="50%"'} valign="top" style="padding:6px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="background:#ffffff;border:1px solid #eee8de;border-radius:16px"><tr><td style="padding:16px;font-family:${FONT}">
-    <div style="display:inline-block;width:38px;height:38px;line-height:38px;text-align:center;border-radius:11px;background:${t.color}22;font-size:20px">${EMOJI[t.icon] ?? '✓'}</div>
-    <div style="margin-top:8px;font-size:15px;line-height:1.4;font-weight:700;color:#1e2030">${esc(t.title)}</div>
-    <div style="font-size:13px;line-height:1.5;color:#787a8a">${esc(t.text)}</div>
-  </td></tr></table></td>`
 
 export function announceMail(name: string, userId: number) {
-  const t = ANNOUNCE.tiles
-  const grid = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px -6px 0"><tr>${tile(t[0])}${tile(t[1])}</tr><tr>${tile(t[2])}${tile(t[3])}</tr><tr>${tile(t[4], true)}</tr></table>`
+  const a = ANNOUNCE
   const year = new Date().getFullYear()
-  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(ANNOUNCE.title)}</title></head>
+  const points = a.points.map(p => `<tr><td width="24" valign="top" style="padding:3px 0;font-family:${FONT};font-size:15px;line-height:1.5;color:#16a36a;font-weight:700">&#10003;</td><td style="padding:3px 0;font-family:${FONT};font-size:15px;line-height:1.5;color:#282a3a">${esc(p)}</td></tr>`).join('')
+  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(a.title)}</title></head>
 <body style="margin:0;padding:0;background:#ece6dc" bgcolor="#ece6dc">
-<span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(ANNOUNCE.intro)}</span>
+<span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(a.sub)}: ${esc(a.gb)} ${esc(a.gbUnit)} ${esc(a.gbText)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ece6dc" style="background:#ece6dc;padding:28px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#fffbf4" style="max-width:560px;background:#fffbf4;background-image:radial-gradient(60% 30% at 15% 0%,#ffe2bd 0%,rgba(255,251,244,0) 70%),radial-gradient(55% 30% at 95% 0%,#cdeedd 0%,rgba(255,251,244,0) 70%);border-radius:24px;overflow:hidden">
-<tr><td style="padding:32px 30px 10px;font-family:${FONT}">
-  <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-    <td><img src="${SITE}/logo.png" width="48" height="48" alt="BAPPI" style="display:block;border-radius:14px;border:0"></td>
-    <td style="padding-left:12px"><span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#16a36a;color:#ffffff;font-size:13px;font-weight:700">${esc(ANNOUNCE.badge)}</span></td>
-  </tr></table>
-  <p style="margin:18px 0 0;font-size:15px;color:#5a5c6e">প্রিয় ${esc(name)},</p>
-  <h1 style="margin:6px 0 4px;font-size:28px;line-height:1.3;font-weight:800;color:#181a28">${esc(ANNOUNCE.title)}</h1>
-  <p style="margin:0 0 18px;font-size:16px;line-height:1.6;color:#5a5c6e">${esc(ANNOUNCE.intro)}</p>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ff8a4c" style="background:#ff8a4c;background-image:linear-gradient(135deg,#ffaa3c,#ff7043);border-radius:20px"><tr>
-    <td width="76" style="padding:18px 0 18px 20px"><div style="width:56px;height:56px;line-height:56px;text-align:center;border-radius:50%;background:#ffffff;font-size:28px">⚡</div></td>
-    <td style="padding:18px 20px 18px 14px;font-family:${FONT}"><div style="font-size:22px;line-height:1.3;font-weight:800;color:#ffffff">${esc(ANNOUNCE.hero.title)}</div><div style="font-size:14px;color:#fff0e1">${esc(ANNOUNCE.hero.text)}</div></td>
-  </tr></table>
-  ${grid}
-  <p style="margin:14px 0;font-size:13px;line-height:1.6;color:#8c785a">${esc(ANNOUNCE.pin)}</p>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#181a28" align="center" style="background:#181a28;border-radius:14px">
-    <a href="${SITE}/messages" target="_blank" style="display:block;padding:14px 16px;font-family:${FONT};font-size:17px;font-weight:700;color:#ffffff;text-decoration:none">${esc(ANNOUNCE.linkText)}</a>
-  </td></tr></table>
-  <p style="margin:18px 0 8px;font-size:12px;line-height:1.6;color:#9a9cab;text-align:center">সাইটের খবর ইমেইলে আর না চাইলে <a href="${optOutLink(userId)}" style="color:#9a9cab">এখানে ক্লিক করুন</a>।</p>
-</td></tr>
-<tr><td align="center" bgcolor="#f6f0e6" style="background:#f6f0e6;padding:14px;font:12px/1.7 ${FONT};color:#9a9cab">&copy; ${year} BAPPI &middot; <a href="${SITE}" style="color:#5a5c6e;text-decoration:none">bappi.online</a></td></tr>
-</table></td></tr></table></body></html>`
-  const text = `প্রিয় ${name},\n\n${ANNOUNCE.title}\n${ANNOUNCE.intro}\n\n⚡ ${ANNOUNCE.hero.title}: ${ANNOUNCE.hero.text}\n${t.map(x => `• ${x.title}: ${x.text}`).join('\n')}\n\n${ANNOUNCE.pin}\n\n${ANNOUNCE.linkText}: ${SITE}/messages\n\nসাইটের খবর ইমেইলে আর না চাইলে: ${optOutLink(userId)}\n\n– BAPPI`
-  return { subject: ANNOUNCE.title, html, text }
+<p style="max-width:520px;margin:0 0 10px;font-family:${FONT};font-size:14px;color:#5a5c6e;text-align:left">প্রিয় ${esc(name)},</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#fffbf4" style="max-width:520px;background:#fffbf4;border-radius:24px;overflow:hidden">
+<tr>
+  <td width="130" valign="middle" align="center" bgcolor="#ff7a45" style="width:130px;background:#ff7a45;background-image:linear-gradient(180deg,#ffaa3c 0%,#ff7043 60%,#ec4899 100%);padding:28px 8px;font-family:${FONT};color:#ffffff">
+    <img src="${SITE}/logo.png" width="56" height="56" alt="BAPPI" style="display:block;margin:0 auto 22px;border-radius:16px;border:0">
+    <div style="font-size:52px;line-height:1;font-weight:700;color:#ffffff">${esc(a.gb)}</div>
+    <div style="margin-top:6px;font-size:26px;line-height:1.1;font-weight:800;color:#ffffff">${esc(a.gbUnit)}</div>
+    <div style="margin-top:6px;font-size:13px;font-weight:600;color:#fff0e1">${esc(a.gbText)}</div>
+  </td>
+  <td valign="top" style="padding:26px 22px 18px;font-family:${FONT}">
+    <h1 style="margin:0 0 2px;font-size:22px;line-height:1.3;font-weight:800;color:#181a28">${esc(a.title)}</h1>
+    <p style="margin:0 0 12px;font-size:13px;color:#646676">${esc(a.sub)}</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px">${points}</table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#181a28" align="center" style="background:#181a28;border-radius:12px">
+      <a href="${SITE}/messages" target="_blank" style="display:block;padding:12px 14px;font-family:${FONT};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">${esc(a.linkText)}</a>
+    </td></tr></table>
+  </td>
+</tr></table>
+<p style="max-width:520px;margin:16px 0 0;font-family:${FONT};font-size:12px;line-height:1.7;color:#9a9cab;text-align:center">সাইটের খবর ইমেইলে আর না চাইলে <a href="${optOutLink(userId)}" style="color:#9a9cab">এখানে ক্লিক করুন</a>।<br>&copy; ${year} BAPPI &middot; <a href="${SITE}" style="color:#5a5c6e;text-decoration:none">bappi.online</a></p>
+</td></tr></table></body></html>`
+  const text = `প্রিয় ${name},\n\n${a.title}\n${a.sub}\n\n${a.gb} ${a.gbUnit} ${a.gbText}\n${a.points.map(p => `✓ ${p}`).join('\n')}\n\n${a.linkText}: ${SITE}/messages\n\nসাইটের খবর ইমেইলে আর না চাইলে: ${optOutLink(userId)}\n\n– BAPPI`
+  return { subject: a.title, html, text }
 }
 
-// Who would get it now: active accounts that haven't opted out and haven't been sent this announcement yet.
 export async function announceStatus() {
   await ensure()
   const rows = await sql()`SELECT

@@ -1,4 +1,4 @@
-// The Messages launch notice, in Bangla (design 1, chosen by the owner on Dec 26): the popup on the site
+// The Messages launch notice, in Bangla (card C, the small centred card the owner picked on Dec 26): the popup on the site
 // (components/MessagesNotice.tsx, shown by UpdatePopup) and the email to every account (lib/messages/announce.ts).
 export const ANNOUNCE = {
   id: '2026-12-messages-launch',
@@ -6,18 +6,11 @@ export const ANNOUNCE = {
   live: true as boolean,
   // The email stays off until the owner has checked everything and says to send it.
   mail: false as boolean,
-  badge: 'নতুন ফিচার',
   title: 'ALPHA 12 এসে গেছে',
-  intro: 'আমাদের নতুন মেসেঞ্জার। সাইটের যেকোনো ইউজারের সাথে সরাসরি চ্যাট, Messenger বা WhatsApp-এর মতো।',
-  hero: { title: 'একবারে ২ GB পর্যন্ত ফাইল', text: 'দ্রুত আপলোড আর ডাউনলোড, পুরোপুরি এনক্রিপ্টেড' },
-  tiles: [
-    { icon: 'shield', color: '#16a36a', title: 'অ্যাডমিনও চ্যাট দেখতে পারবেন না', text: 'এমনভাবেই বানানো হয়েছে' },
-    { icon: 'lock', color: '#6366f1', title: 'পুরোপুরি এনক্রিপ্টেড', text: 'মেসেজ আর ফাইল, দুটোই' },
-    { icon: 'users', color: '#ec4899', title: 'সবাই আগে থেকেই ফ্রেন্ড', text: 'চাইলে আনফ্রেন্ড বা ব্লক' },
-    { icon: 'chat', color: '#0ea5e9', title: 'এক-এক আর গ্রুপ চ্যাট', text: 'যত খুশি গ্রুপ খুলুন' },
-    { icon: 'smile', color: '#f59e0b', title: 'ইমোজি আর রিঅ্যাকশন', text: 'মেসেজ কখনো মুছে যায় না' },
-  ],
-  pin: 'শুরুতে একটা Chat PIN সেট করবেন। ভুলে গেলে আর সব ডিভাইস হারালে পুরনো মেসেজ কেউ ফেরত আনতে পারবে না।',
+  sub: 'নতুন এনক্রিপ্টেড মেসেঞ্জার',
+  // the coloured side strip: "২ GB পর্যন্ত ফাইল"
+  gb: '২', gbUnit: 'GB', gbText: 'পর্যন্ত ফাইল',
+  points: ['অ্যাডমিনও চ্যাট দেখতে পারবেন না', 'সবাই আগে থেকেই ফ্রেন্ড', 'এক-এক আর গ্রুপ চ্যাট, ইমোজি'],
   linkText: 'ALPHA 12 খুলুন',
   later: 'পরে দেখব',
 }
