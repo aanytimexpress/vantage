@@ -268,11 +268,14 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   const [previews, setPreviews] = useState<Record<string, string>>({})
   const [openId, setOpenId] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
-  const [tab, setTab] = useState<'chats' | 'friends'>('chats')
   const [dialog, setDialog] = useState<Dialog>(null)
   const [loaded, setLoaded] = useState(false)
   const [notice, setNotice] = useState('')
   const [showArchived, setShowArchived] = useState(false)
+  const [people, setPeople] = useState<Friend[] | null>(null)
+  const [showRemoved, setShowRemoved] = useState(false)
+  const loadPeople = useCallback(() => api<{ friends: Friend[] }>('/api/messages/friends').then(r => setPeople(r.friends)).catch(() => setPeople(p => p ?? [])), [])
+  useEffect(() => { void loadPeople() }, [loadPeople])
   const [pf, setPf] = useState<PrefsState>({ prefs: {}, chats: {}, storage: { files: 0, bytes: 0 } })
   const pfRef = useRef(pf); pfRef.current = pf
   const loadPrefs = useCallback(() => api<PrefsState>('/api/messages/prefs').then(setPf).catch(() => {}), [])
@@ -347,6 +350,16 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   const archivedCount = matching.filter(c => pf.chats[c.id]?.archived).length
   const list = matching.filter(c => !!pf.chats[c.id]?.archived === showArchived).sort((a, b) => Number(!!pf.chats[b.id]?.pinned) - Number(!!pf.chats[a.id]?.pinned))
   const current = convs.find(c => c.id === openId) ?? null
+  const chattedWith = new Set(convs.filter(c => c.type === 'direct').map(c => c.members.find(m => m.id !== me.id)?.id))
+  const term = filter.trim().toLowerCase()
+  const newPeople = (people ?? []).filter(f => !f.removed && !blocked.includes(f.id) && !chattedWith.has(f.id) && (!term || f.name.toLowerCase().includes(term)))
+  const removedPeople = (people ?? []).filter(f => f.removed && (!term || f.name.toLowerCase().includes(term)))
+  const [starting, setStarting] = useState<number | null>(null)
+  const startWith = async (f: Friend) => {
+    setStarting(f.id); setNotice('')
+    try { await startDirect({ ...f, role: 'member', active: true, lastReadId: 0, typing: false }) } catch (e) { setNotice(e instanceof Error ? e.message : 'Could not start the chat.') }
+    setStarting(null)
+  }
 
   // the gear in the chat popup's top bar (outside this frame) opens Settings here; only this site may ask
   useEffect(() => {
@@ -368,7 +381,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
       {embed
         // in the popup the name and the gear are already in its top bar: one compact row with the tabs and two buttons
         ? <div className="mx-side-top mx-compact">
-          <div className="mx-tabs"><button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>Chats</button><button className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>Friends</button></div>
+          <label className="mx-search"><Search size={15} /><input placeholder="Search people and chats" value={filter} onChange={e => setFilter(e.target.value)} /></label>
           <div className="mx-side-tools">
             <button className="mx-icon" title="New chat" onClick={() => setDialog('new')}><MessageSquarePlus size={18} /></button>
             <button className="mx-icon" title="New group" onClick={() => setDialog('group')}><Users size={18} /></button>
@@ -382,13 +395,11 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
           <button className="mx-icon" title="Settings" onClick={() => setDialog('settings')}><Settings2 size={18} /></button>
         </div>
       </div>
-      <div className="mx-tabs"><button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>Chats</button><button className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>Friends</button></div>
+      <label className="mx-search"><Search size={15} /><input placeholder="Search people and chats" value={filter} onChange={e => setFilter(e.target.value)} /></label>
         </>}
-      <label className="mx-search"><Search size={15} /><input placeholder={tab === 'chats' ? 'Search chats' : 'Search friends'} value={filter} onChange={e => setFilter(e.target.value)} /></label>
       {notice && <p className="mx-err">{notice}</p>}
-      {tab === 'friends' ? <Friends engine={engine} filter={filter} blocked={blocked} refresh={refresh} onMessage={async m => { await startDirect(m); setTab('chats') }} /> : <div className="mx-list">
-        {!loaded && <div className="mx-empty"><Loader2 className="spin" size={20} /></div>}
-        {loaded && !list.length && !showArchived && <div className="mx-empty"><Lock size={22} /><p>No chats yet. Tap a friend to start one.</p><button className="btn primary" onClick={() => setTab('friends')}>See friends</button></div>}
+      <div className="mx-list">
+        {(!loaded || !people) && <div className="mx-empty"><Loader2 className="spin" size={20} /></div>}
         {list.map(c => {
           const other = c.members.find(m => m.id !== me.id)
           return <button key={c.id} className={`mx-row${c.id === openId ? ' on' : ''}${c.unread ? ' unread' : ''}`} onClick={() => setOpenId(c.id)}>
@@ -399,8 +410,27 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
             </span>
           </button>
         })}
+        {/* everyone else on the site, straight under the chats: tap a name to start */}
+        {!showArchived && loaded && people && newPeople.length > 0 && <>
+          {list.length > 0 && <p className="mx-label mx-pad">Friends</p>}
+          {newPeople.map(f => <button key={f.id} className="mx-row mx-row-friend" disabled={starting === f.id} onClick={() => void startWith(f)}>
+            <Avatar name={f.name} url={f.avatarUrl} />
+            <span className="mx-row-main">
+              <span className="mx-row-top"><strong>{f.name}</strong>{starting === f.id && <Loader2 className="spin" size={13} />}</span>
+              <span className="mx-row-sub"><span>{f.status || (f.pub ? 'Say hi 👋' : 'Not on ALPHA 12 yet, you can still message')}</span></span>
+            </span>
+          </button>)}
+        </>}
+        {loaded && people && !list.length && !newPeople.length && <div className="mx-empty"><p>Nobody found.</p></div>}
         {(archivedCount > 0 || showArchived) && <button className="mx-archived-toggle" onClick={() => setShowArchived(v => !v)}><Archive size={14} /> {showArchived ? 'Back to chats' : `Archived chats (${archivedCount})`}</button>}
-      </div>}
+        {!showArchived && removedPeople.length > 0 && <>
+          <button className="mx-archived-toggle" onClick={() => setShowRemoved(v => !v)}><UserX size={14} /> {showRemoved ? 'Hide unfriended' : `Unfriended (${removedPeople.length})`}</button>
+          {showRemoved && removedPeople.map(f => <div key={f.id} className="mx-friend">
+            <Avatar name={f.name} url={f.avatarUrl} /><span className="mx-friend-name"><strong>{f.name}</strong></span>
+            <button className="btn ghost sm" onClick={async () => { await api('/api/messages/friends', { method: 'POST', json: { userId: f.id, friend: true } }); await loadPeople() }}>Add back</button>
+          </div>)}
+        </>}
+      </div>
       <p className="mx-foot"><Lock size={12} /> End-to-end encrypted</p>
     </aside>
     <main className="mx-main">
@@ -410,7 +440,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
     </main>
     {dialog === 'new' && <PeoplePicker engine={engine} title="New chat" onClose={() => setDialog(null)} onPick={async p => { await startDirect(p[0]) }} />}
     {dialog === 'group' && <PeoplePicker engine={engine} title="New group" group onClose={() => setDialog(null)} onPick={async (p, name, photo) => { await startGroup(name ?? '', photo, p) }} />}
-    {dialog === 'info' && current && <InfoPanel engine={engine} conv={current} meta={metas[current.id] ?? null} blocked={blocked} keys={keys} refresh={refresh} onClose={() => setDialog(null)} onReport={() => setDialog('report')} onLeft={() => { setDialog(null); setOpenId(null) }} chat={pf.chats[current.id] ?? {}} saveChat={c => saveChat(current.id, c)} />}
+    {dialog === 'info' && current && <InfoPanel engine={engine} conv={current} meta={metas[current.id] ?? null} blocked={blocked} keys={keys} refresh={refresh} onClose={() => setDialog(null)} onReport={() => setDialog('report')} onLeft={() => { setDialog(null); setOpenId(null) }} chat={pf.chats[current.id] ?? {}} saveChat={c => saveChat(current.id, c)} onPeople={loadPeople} />}
     {dialog === 'report' && current && <ReportDialog engine={engine} conv={current} onClose={() => setDialog(null)} />}
     {dialog === 'settings' && <Settings engine={engine} keys={keys} onClose={() => setDialog(null)} onLock={onLock} pf={pf} savePref={savePref} blocked={blocked} refresh={refresh} />}
   </div>
@@ -780,7 +810,7 @@ function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: {
   </Modal>
 }
 
-function InfoPanel({ engine, conv, meta, blocked, keys, refresh, onClose, onReport, onLeft, chat, saveChat }: { engine: Engine; conv: Conv; meta: GroupMeta | null; blocked: number[]; keys: NonNullable<Keys>; refresh: () => Promise<void>; onClose: () => void; onReport: () => void; onLeft: () => void; chat: ChatPrefs; saveChat: (c: ChatPrefs) => Promise<unknown> }) {
+function InfoPanel({ engine, conv, meta, blocked, keys, refresh, onClose, onReport, onLeft, chat, saveChat, onPeople }: { engine: Engine; conv: Conv; meta: GroupMeta | null; blocked: number[]; keys: NonNullable<Keys>; refresh: () => Promise<void>; onClose: () => void; onReport: () => void; onLeft: () => void; chat: ChatPrefs; saveChat: (c: ChatPrefs) => Promise<unknown>; onPeople: () => Promise<void> }) {
   const me = engine.me
   const [nick, setNick] = useState(chat.nickname ?? '')
   const [files, setFiles] = useState<{ id: number; file: FileInfo; at: string; sender: number }[] | null>(null)
@@ -872,7 +902,8 @@ function InfoPanel({ engine, conv, meta, blocked, keys, refresh, onClose, onRepo
     </>}
     {other && <>
       {codes[other.id] && <div className="mx-code"><p>Safety code</p><code>{codes[other.id]}</code><p className="mx-hint">Compare it with {other.name} in person or on a call. The same digits mean nobody swapped your keys. It changes if one of you starts fresh with a new Chat PIN.</p></div>}
-      <button className="btn ghost" disabled={busy} onClick={() => act(() => api('/api/messages/blocks', { method: 'POST', json: { userId: other.id, block: !isBlocked } }))}>{isBlocked ? 'Unblock' : 'Block'} {other.name}</button>
+      <button className="btn ghost" disabled={busy} onClick={() => act(async () => { await api('/api/messages/blocks', { method: 'POST', json: { userId: other.id, block: !isBlocked } }); await onPeople() })}>{isBlocked ? 'Unblock' : 'Block'} {other.name}</button>
+      <button className="btn ghost" disabled={busy} onClick={() => { if (confirm(`Unfriend ${other.name}? You can add them back any time from the bottom of your list.`)) void act(async () => { await api('/api/messages/friends', { method: 'POST', json: { userId: other.id, friend: false } }); await onPeople() }) }}><UserX size={16} /> Unfriend</button>
     </>}
     <button className="btn ghost mx-danger" onClick={onReport}><Flag size={16} /> Report</button>
     {err && <p className="mx-err">{err}</p>}

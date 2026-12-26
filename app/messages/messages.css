@@ -316,3 +316,6 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 /* popup: tabs and the two buttons on one row, no second ALPHA 12 heading */
 .mx-side-top.mx-compact { gap: 8px; padding: 10px 10px 8px 12px; }
 .mx-compact .mx-tabs { flex: 1; margin: 0; }
+.mx-compact .mx-search { flex: 1; margin: 0; }
+.mx-row-friend .mx-row-sub span { color: var(--faint); }
+.mx-pad { padding: 8px 14px 2px; }
