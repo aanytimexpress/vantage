@@ -12,7 +12,7 @@ export type RawMessage = { id: number; sender: number; senderFp: string | null; 
 export type Conv = {
   id: string; type: 'direct' | 'group'; keyVersion: number; membersVersion: number; rotateNeeded: boolean; encMeta: Sealed | null; metaVersion: number | null
   lastMessageAt: string; lastMessageId: number; myRole: string; left: boolean; lastReadId: number; unread: number; members: Member[]; last: RawMessage | null; wraps: Record<string, Wrap>
-  missingWraps?: { userId: number; fp: string; versions: { version: number; wrap: Wrap }[] } | null
+  missingWraps?: { userId: number; fp: string; versions: { version: number; wrap: Wrap }[] }[] | null
 }
 export type FileInfo = { id: string; name: string; type: string; size: number; key: string; iv: string; chunk?: number } // chunk: big file in encrypted pieces (on R2)
 export type Payload =
@@ -111,7 +111,7 @@ export class Engine {
   async createGroup(meta: GroupMeta, others: Member[]) {
     const id = randomId(), raw = newConversationKey()
     const me: Member = { id: this.me.id, name: this.me.name, avatarUrl: null, role: 'admin', active: true, lastReadId: 0, typing: false, fp: this.fp, pub: this.pub }
-    const wraps = await this.wrapsFor(id, 1, raw, [me, ...others])
+    const wraps = await this.wrapsFor(id, 1, raw, [me, ...others], true)
     const encMeta = await seal(await aesKey(raw), meta, `meta|${id}|1`)
     return api<{ id: string; existing: boolean }>('/api/messages/conversations', { method: 'POST', json: { id, type: 'group', memberIds: others.map(o => o.id), wraps, encMeta } })
   }
@@ -128,7 +128,7 @@ export class Engine {
       if (!meta) throw new Error('This group’s name can’t be opened on this device yet.')
     }
     const version = c.keyVersion + 1, raw = newConversationKey()
-    const wraps = await this.wrapsFor(convId, version, raw, c.members.filter(m => m.active), c.type === 'direct')
+    const wraps = await this.wrapsFor(convId, version, raw, c.members.filter(m => m.active), true)
     const encMeta = c.type === 'group' && meta ? await seal(await aesKey(raw), meta, `meta|${convId}|${version}`) : undefined
     await api(`/api/messages/conversations/${convId}/keys`, { method: 'POST', json: { fromVersion: c.keyVersion, membersVersion: c.membersVersion, wraps, encMeta } })
     this.keys.set(`${convId}:${version}`, aesKey(raw))
@@ -137,8 +137,10 @@ export class Engine {
   // The other person in a direct chat turned ALPHA 12 on after it started: wrap the key versions I hold for them,
   // so the messages that waited open on their side.
   async fillWraps(conv: Conv) {
-    const miss = conv.missingWraps
-    if (!miss || !miss.versions.length) return
+    for (const miss of conv.missingWraps ?? []) await this.fillFor(conv, miss).catch(() => {})
+  }
+  private async fillFor(conv: Conv, miss: NonNullable<Conv['missingWraps']>[number]) {
+    if (!miss.versions.length) return
     const other = conv.members.find(m => m.id === miss.userId)
     if (!other || other.fp !== miss.fp) return
     await this.learn([other])

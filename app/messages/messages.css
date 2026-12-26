@@ -110,7 +110,7 @@
 .mx-people { display: grid; gap: 2px; max-height: 300px; overflow-y: auto; }
 .mx-person { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; }
 button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(--hover); }
-.mx-person span { flex: 1; min-width: 0; }
+.mx-person > span:not(.mx-av) { flex: 1; min-width: 0; }
 .mx-person i { margin-left: 6px; color: #aab3ff; font-size: 12px; font-style: normal; }
 .mx-person .mx-av { width: 34px; height: 34px; font-size: 12px; }
 .mx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -319,3 +319,11 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 .mx-compact .mx-search { flex: 1; margin: 0; }
 .mx-row-friend .mx-row-sub span { color: var(--faint); }
 .mx-pad { padding: 8px 14px 2px; }
+/* avatars are always fixed circles, whatever row they sit in */
+span.mx-av { flex: 0 0 auto; aspect-ratio: 1; min-width: 0; }
+span.mx-av img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.mx-select-all { align-self: flex-start; margin: 0 0 4px; padding: 4px 10px; border: 1px solid var(--line, rgba(127,127,160,.3)); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.mx-select-all:hover { background: var(--hover); }
+.mx-photo-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.mx-photo, .mx-photo img { border-radius: 50%; }
+.mx-photo img { width: 100%; height: 100%; object-fit: cover; }

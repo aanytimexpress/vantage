@@ -50,6 +50,10 @@ export async function ensureMessages() {
     await db`CREATE INDEX IF NOT EXISTS msg_messages_sender_idx ON msg_messages (sender_id, created_at)`
     await db`CREATE TABLE IF NOT EXISTS msg_files (id text PRIMARY KEY, conv_id text NOT NULL, uploader_id int NOT NULL, pathname text NOT NULL, size int NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`
     await db`ALTER TABLE msg_files ADD COLUMN IF NOT EXISTS storage text NOT NULL DEFAULT 'blob'`
+    // the key version a member joined at: they only ever get key versions after it (people added to a group later)
+    await db`ALTER TABLE msg_members ADD COLUMN IF NOT EXISTS join_key_version int NOT NULL DEFAULT 0`
+    await db`UPDATE msg_members m SET join_key_version = GREATEST(0, (SELECT min(w.version) FROM msg_wraps w WHERE w.conv_id = m.conv_id AND w.user_id = m.user_id) - 1)
+      WHERE m.join_key_version = 0 AND m.join_message_id > 0 AND EXISTS (SELECT 1 FROM msg_wraps w WHERE w.conv_id = m.conv_id AND w.user_id = m.user_id)`
     await db`CREATE TABLE IF NOT EXISTS msg_uploads (id text PRIMARY KEY, conv_id text NOT NULL, uploader_id int NOT NULL, key text NOT NULL, upload_id text NOT NULL, size bigint NOT NULL, parts int NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_blocks (blocker_id int NOT NULL, blocked_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (blocker_id, blocked_id))`
     await db`CREATE TABLE IF NOT EXISTS msg_reports (id serial PRIMARY KEY, reporter_id int NOT NULL, reported_id int, conv_id text, reason text NOT NULL, shared jsonb NOT NULL DEFAULT '[]', status text NOT NULL DEFAULT 'open', created_at timestamptz NOT NULL DEFAULT now())`
@@ -272,9 +276,9 @@ export async function createConversation(me: User, body: Record<string, unknown>
   const active = await db`SELECT u.id, (k.user_id IS NOT NULL) AS keyed FROM app_users u LEFT JOIN msg_keys k ON k.user_id = u.id WHERE u.id = ANY(${everyone}) AND u.status = 'active' AND u.id NOT IN (SELECT user_id FROM msg_bans)`
   if (active.length !== everyone.length) throw new MsgError(400, 'Someone in this chat can’t be messaged.')
   const keyed = active.filter(r => r.keyed).map(r => num(r.id))
-  // A direct chat can start before the other person turns ALPHA 12 on: the key is wrapped for them once they do
-  // (see fillWraps). A group needs everyone set up.
-  if (!keyed.includes(me.id) || (type === 'group' && keyed.length !== everyone.length)) throw new MsgError(400, 'Someone in this chat has not set up ALPHA 12 yet.')
+  // A chat (direct or group) can include people who haven't turned ALPHA 12 on yet: the key is wrapped for them
+  // once they do (see fillWraps), so they read everything from when they were added.
+  if (!keyed.includes(me.id)) throw new MsgError(400, 'Someone in this chat has not set up ALPHA 12 yet.')
   const wrapUsers = new Set(wraps.map(w => w.userId))
   if (wraps.length !== keyed.length || !keyed.every(u => wrapUsers.has(u)) || !wraps.every(w => wrapOk(w.wrap) && w.wrap.by === me.id)) throw new MsgError(400, 'The chat keys are missing or not valid.')
   let directKey: string | null = null
@@ -348,17 +352,20 @@ export async function state(me: number) {
   const blocks = await db`SELECT blocked_id FROM msg_blocks WHERE blocker_id = ${me}`
   // Direct chats where the other person turned ALPHA 12 on after it started: the key versions I hold that they
   // don't, so my browser can wrap them (fillWraps). Only for direct chats, so nobody gets a group's older messages.
-  const directIds = convs.filter(c => c.type === 'direct' && !c.left_at).map(c => c.id as string)
-  const missing = directIds.length ? await db`SELECT w.conv_id, w.version, w.wrap, m.user_id, k.fp
-    FROM msg_wraps w JOIN msg_members m ON m.conv_id = w.conv_id AND m.user_id <> ${me} AND m.left_at IS NULL
+  // In a group, only versions after the one they joined at, so nobody gets messages from before they were added.
+  const openIds = convs.filter(c => !c.left_at).map(c => c.id as string)
+  const missing = openIds.length ? await db`SELECT w.conv_id, w.version, w.wrap, m.user_id, k.fp
+    FROM msg_wraps w JOIN msg_members m ON m.conv_id = w.conv_id AND m.user_id <> ${me} AND m.left_at IS NULL AND w.version > m.join_key_version
     JOIN msg_keys k ON k.user_id = m.user_id
-    WHERE w.user_id = ${me} AND w.conv_id = ANY(${directIds})
+    WHERE w.user_id = ${me} AND w.conv_id = ANY(${openIds})
       AND NOT EXISTS (SELECT 1 FROM msg_wraps o WHERE o.conv_id = w.conv_id AND o.version = w.version AND o.user_id = m.user_id)
-    ORDER BY w.version` : []
-  const missingBy = new Map<string, { userId: number; fp: string; versions: { version: number; wrap: unknown }[] }>()
+    ORDER BY m.user_id, w.version LIMIT 400` : []
+  const missingBy = new Map<string, { userId: number; fp: string; versions: { version: number; wrap: unknown }[] }[]>()
   for (const r of missing) {
-    const e = missingBy.get(r.conv_id as string) ?? { userId: num(r.user_id), fp: r.fp as string, versions: [] }
-    e.versions.push({ version: num(r.version), wrap: r.wrap }); missingBy.set(r.conv_id as string, e)
+    const list = missingBy.get(r.conv_id as string) ?? []
+    let e = list.find(x => x.userId === num(r.user_id))
+    if (!e) { e = { userId: num(r.user_id), fp: r.fp as string, versions: [] }; list.push(e) }
+    e.versions.push({ version: num(r.version), wrap: r.wrap }); missingBy.set(r.conv_id as string, list)
   }
   return {
     blocked: blocks.map(b => num(b.blocked_id)),
@@ -464,11 +471,12 @@ export async function rotate(me: User, convId: string, body: Record<string, unkn
   return { keyVersion: num(out[0].version) }
 }
 
-// In a direct chat that started before the other person turned ALPHA 12 on, either of us who holds a key version
-// wraps it for the other once they have keys, so the messages that waited become readable. Never in groups.
+// Someone was added to a chat before they turned ALPHA 12 on: anyone in the chat who holds a key version wraps it
+// for them once they have keys, so the messages that waited become readable. In a group only versions after the one
+// they joined at.
 export async function fillWraps(me: User, convId: string, body: Record<string, unknown>) {
   const m = await membership(convId, me.id)
-  if (m.type !== 'direct' || !m.active) throw new MsgError(400, 'Only for direct chats.')
+  if (!m.active) throw new MsgError(403, 'You are no longer in this chat.')
   const keys = await myKeys(me.id)
   const target = body.userId
   const others = (await activeMembers(convId)).filter(u => u !== me.id)
@@ -477,10 +485,11 @@ export async function fillWraps(me: User, convId: string, body: Record<string, u
   const list = (Array.isArray(body.wraps) ? body.wraps : []).slice(0, 200) as { version: number; wrap: Record<string, unknown> }[]
   if (!list.length || !list.every(w => Number.isInteger(w.version) && w.version >= 1 && w.version <= m.keyVersion && wrapOk(w.wrap) && w.wrap.by === me.id && w.wrap.byFp === keys.fp)) throw new MsgError(400, 'The chat keys are not valid.')
   const rows = JSON.stringify(list.map(w => ({ version: w.version, wrap: cleanWrap(w.wrap) })))
-  // only versions I hold myself, and never over a wrap that is already there
+  const since = num((await sql()`SELECT join_key_version FROM msg_members WHERE conv_id = ${convId} AND user_id = ${target as number}`)[0]?.join_key_version)
+  // only versions I hold myself, from after they joined, and never over a wrap that is already there
   await sql()`INSERT INTO msg_wraps (conv_id, version, user_id, wrap)
     SELECT ${convId}, w.version, ${target as number}, w.wrap FROM jsonb_to_recordset(${rows}::jsonb) AS w(version int, wrap jsonb)
-    WHERE EXISTS (SELECT 1 FROM msg_wraps mine WHERE mine.conv_id = ${convId} AND mine.version = w.version AND mine.user_id = ${me.id})
+    WHERE w.version > ${since} AND EXISTS (SELECT 1 FROM msg_wraps mine WHERE mine.conv_id = ${convId} AND mine.version = w.version AND mine.user_id = ${me.id})
     ON CONFLICT DO NOTHING`
 }
 
@@ -506,12 +515,13 @@ export async function addMembers(me: User, convId: string, ids: unknown) {
   const add = Array.from(new Set((Array.isArray(ids) ? ids : []).filter(n => Number.isInteger(n) && !current.includes(n as number)) as number[]))
   if (!add.length) throw new MsgError(400, 'Pick someone to add.')
   if (current.length + add.length > MAX_GROUP) throw new MsgError(400, `A group has up to ${MAX_GROUP} people.`)
-  const ok = await db`SELECT k.user_id FROM msg_keys k JOIN app_users u ON u.id = k.user_id WHERE k.user_id = ANY(${add}) AND u.status = 'active' AND k.user_id NOT IN (SELECT user_id FROM msg_bans)`
-  if (ok.length !== add.length) throw new MsgError(400, 'Someone you picked has not set up ALPHA 12 yet.')
+  // people who haven't turned ALPHA 12 on can be added too; they get the key once they do (fillWraps)
+  const ok = await db`SELECT u.id FROM app_users u WHERE u.id = ANY(${add}) AND u.status = 'active' AND u.id NOT IN (SELECT user_id FROM msg_bans)`
+  if (ok.length !== add.length) throw new MsgError(400, 'Someone you picked can’t be added.')
   const last = num((await db`SELECT COALESCE(max(id), 0) AS n FROM msg_messages WHERE conv_id = ${convId}`)[0].n)
   await db.transaction([
-    db`INSERT INTO msg_members (conv_id, user_id, role, join_message_id) SELECT ${convId}, u, 'member', ${last} FROM unnest(${add}::int[]) AS u
-       ON CONFLICT (conv_id, user_id) DO UPDATE SET left_at = NULL, left_message_id = NULL, join_message_id = ${last}, joined_at = now(), role = 'member', last_read_id = ${last}`,
+    db`INSERT INTO msg_members (conv_id, user_id, role, join_message_id, join_key_version) SELECT ${convId}, u, 'member', ${last}, ${m.keyVersion} FROM unnest(${add}::int[]) AS u
+       ON CONFLICT (conv_id, user_id) DO UPDATE SET left_at = NULL, left_message_id = NULL, join_message_id = ${last}, join_key_version = ${m.keyVersion}, joined_at = now(), role = 'member', last_read_id = ${last}`,
     db`UPDATE msg_conversations SET members_version = members_version + 1, rotate_needed = true WHERE id = ${convId}`,
     db`INSERT INTO msg_messages (conv_id, sender_id, kind, system) VALUES (${convId}, ${me.id}, 'system', ${JSON.stringify({ e: 'added', users: add })}::jsonb)`,
   ])

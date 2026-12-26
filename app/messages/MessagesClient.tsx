@@ -37,6 +37,7 @@ import { Smile } from '@/components/icons/Smile'
 import { UserMinus } from '@/components/icons/UserMinus'
 import { UserPlus } from '@/components/icons/UserPlus'
 import { Users } from '@/components/icons/Users'
+import { Camera } from '@/components/icons/Camera'
 import { X } from '@/components/icons/X'
 import { importIdentity, newIdentity, openBackupRaw, safetyCode, fingerprintOf, type Backup, type PublicKeys } from '@/lib/messages/crypto'
 import { NoPrf, addPasskey, addRecovery, makePin4, newRecoveryKey, openPin4, openWithPasskey, openWithRecovery, passkeysPossible, pin4Auth, pin4Problem, type BackupV2, type Entry } from '@/lib/messages/unlock'
@@ -308,7 +309,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
     setMetas(m => ({ ...m, ...nextMeta })); setPreviews(nextPrev)
     // a friend turned ALPHA 12 on after I messaged them: share the key so my waiting messages open for them
     for (const c of st.conversations) {
-      if (!c.missingWraps || c.left || filling.current.has(c.id)) continue
+      if (!c.missingWraps?.length || c.left || filling.current.has(c.id)) continue
       filling.current.add(c.id)
       engine.fillWraps(c).catch(() => {}).finally(() => { setTimeout(() => filling.current.delete(c.id), 15000) })
     }
@@ -752,12 +753,14 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   return <div className="mx-modal" onClick={onClose}><div className="mx-modal-card" onClick={e => e.stopPropagation()}><header><h2>{title}</h2><button className="mx-icon" onClick={onClose}><X size={18} /></button></header>{children}</div></div>
 }
 
+// Group photos: cropped to a centred square (shown as a circle), 320px, WebP so a logo keeps its transparent parts.
 async function resizePhoto(file: File): Promise<string> {
   const img = await createImageBitmap(file)
-  const s = Math.min(1, 256 / Math.max(img.width, img.height))
-  const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s)
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-  return c.toDataURL('image/jpeg', 0.82)
+  const side = Math.min(img.width, img.height), out = Math.min(320, side)
+  const c = document.createElement('canvas'); c.width = out; c.height = out
+  c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out)
+  const webp = c.toDataURL('image/webp', 0.88)
+  return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png')
 }
 
 function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: { engine: Engine; title: string; group?: boolean; exclude?: number[]; onClose: () => void; onPick: (people: Member[], name?: string, photo?: string) => Promise<void> }) {
@@ -770,7 +773,7 @@ function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: {
   useEffect(() => {
     // once per dialog: `exclude` is a new array on every render, so it must not be a dependency (that looped)
     const skip = new Set(excludeKey ? excludeKey.split(',').map(Number) : [])
-    api<{ friends: Friend[] }>('/api/messages/friends').then(r => setAll(r.friends.filter(f => !skip.has(f.id) && (!group || f.pub)).map(f => ({ ...f, role: 'member', active: true, lastReadId: 0, typing: false })))).catch(e => setErr(e instanceof Error ? e.message : 'Could not load your friends.'))
+    api<{ friends: Friend[] }>('/api/messages/friends').then(r => setAll(r.friends.filter(f => !skip.has(f.id) && !f.removed).map(f => ({ ...f, role: 'member', active: true, lastReadId: 0, typing: false })))).catch(e => setErr(e instanceof Error ? e.message : 'Could not load your friends.'))
   }, [excludeKey, group])
   useEffect(() => {
     if (!q.includes('@') || q.trim().length < 5) { setFound([]); return }
@@ -784,7 +787,7 @@ function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: {
     return () => clearTimeout(t)
   }, [q, excludeKey])
   const term = q.trim().toLowerCase()
-  const shown = q.includes('@') ? found : (all ?? []).filter(m => !term || m.name.toLowerCase().includes(term)).slice(0, 60)
+  const shown = q.includes('@') ? found : (all ?? []).filter(m => !term || m.name.toLowerCase().includes(term))
   const go = async (people: Member[]) => {
     setBusy(true); setErr('')
     try { await onPick(people, name.trim(), photo) } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work.'); setBusy(false) }
@@ -796,11 +799,12 @@ function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: {
       <input placeholder="Group name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
     </div>}
     <label className="mx-search"><Search size={15} /><input autoFocus placeholder="Search by name, or type a full email" value={q} onChange={e => setQ(e.target.value)} /></label>
-    {group && <p className="mx-hint">Only people who have turned on ALPHA 12 can join a group.</p>}
+    {group && <p className="mx-hint">Pick as many as you like. People who haven't turned on ALPHA 12 yet read the group once they set their PIN.</p>}
     {group && picked.length > 0 && <div className="mx-chips">{picked.map(p => <button key={p.id} onClick={() => setPicked(x => x.filter(y => y.id !== p.id))}>{p.name} <X size={12} /></button>)}</div>}
+    {group && !q.includes('@') && shown.length > 1 && <button className="mx-select-all" onClick={() => setPicked(x => shown.every(u => x.some(y => y.id === u.id)) ? x.filter(y => !shown.some(u => u.id === y.id)) : [...x, ...shown.filter(u => !x.some(y => y.id === u.id))])}>{shown.every(u => picked.some(y => y.id === u.id)) ? 'Clear all' : `Select all (${shown.length})`}</button>}
     <div className="mx-people">
       {!all && !q.includes('@') && <div className="mx-empty"><Loader2 className="spin" size={18} /></div>}
-      {shown.map(u => <button key={u.id} className="mx-person" disabled={busy} onClick={() => group ? setPicked(x => x.some(y => y.id === u.id) ? x : [...x, u]) : void go([u])}>
+      {shown.map(u => <button key={u.id} className="mx-person" disabled={busy} onClick={() => group ? setPicked(x => x.some(y => y.id === u.id) ? x.filter(y => y.id !== u.id) : [...x, u]) : void go([u])}>
         <Avatar name={u.name} url={u.avatarUrl} /><span>{u.name}{!u.fp && <em className="mx-person-note">not on ALPHA 12 yet</em>}</span>{group && picked.some(p => p.id === u.id) && <Check size={16} />}
       </button>)}
       {(all || q.includes('@')) && term.length >= 2 && !shown.length && <p className="mx-hint">Nobody found.</p>}
@@ -882,10 +886,11 @@ function InfoPanel({ engine, conv, meta, blocked, keys, refresh, onClose, onRepo
           : <div className="mx-files">{files.map(f => <div key={f.id} className="mx-file-row"><FileBubble engine={engine} file={f.file} /><em>{conv.members.find(m => m.id === f.sender)?.name ?? ''} · {day(f.at)}</em></div>)}</div>}
     </Section>
     {admin && <div className="mx-group-head">
-      <label className="mx-photo" title="Change photo">{meta?.photo ? <img src={meta.photo} alt="" /> : <Users size={20} />}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) { const photo = await resizePhoto(f); await act(() => engine.setMeta(conv, { name: meta?.name ?? name, photo })) } }} /></label>
+      <label className="mx-photo" title="Change group photo">{meta?.photo ? <img src={meta.photo} alt="" /> : <Users size={20} />}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { const photo = await resizePhoto(f); await act(() => engine.setMeta(conv, { name: meta?.name ?? name, photo })) } }} /></label>
       <input value={name} maxLength={80} onChange={e => setName(e.target.value)} />
       <button className="btn ghost" disabled={busy || !name.trim() || name === meta?.name} onClick={() => act(() => engine.setMeta(conv, { name: name.trim(), photo: meta?.photo }))}>Save</button>
     </div>}
+    {admin && <label className="btn ghost mx-photo-btn"><Camera size={16} /> {meta?.photo ? 'Change group photo' : 'Add group photo'}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { const photo = await resizePhoto(f); await act(() => engine.setMeta(conv, { name: meta?.name ?? name, photo })) } }} /></label>}
     {conv.type === 'group' && <>
       <h3 className="mx-h3">People</h3>
       <div className="mx-people">
