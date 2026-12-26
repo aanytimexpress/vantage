@@ -64,7 +64,7 @@ type AnnounceStatus = { live: boolean; remaining: number; sent: number; failed: 
 // The Messages announcement email (same Bangla notice as the site popup). Sends in small batches until everyone has it.
 function Announce() {
   const [st, setSt] = useState<AnnounceStatus | null>(null)
-  const [sending, setSending] = useState(false), [err, setErr] = useState('')
+  const [sending, setSending] = useState(false), [err, setErr] = useState(''), [test, setTest] = useState('')
   const call = async (action: string) => {
     const r = await fetch('/api/admin/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) })
     const d = await r.json().catch(() => ({}))
@@ -83,6 +83,8 @@ function Announce() {
     <p><strong style={{ color: 'var(--head)' }}>Announcement email</strong> · sent {st.sent}{st.failed ? `, failed ${st.failed}` : ''} · waiting {st.remaining} · opted out {st.optedOut}</p>
     {!st.live && <p className="mx-hint">Sending is off until the owner has checked everything and says to send.</p>}
     {st.preview && <iframe title="Email preview" sandbox="" srcDoc={st.preview} style={{ width: '100%', height: 520, border: 0, borderRadius: 10, background: '#fff' }} />}
+    <button className="btn ghost" disabled={sending} onClick={async () => { setErr(''); setTest('Sending…'); try { const r = await call('announce-test') as unknown as { to: string }; setTest(`Test sent to ${r.to}`) } catch (e) { setTest(''); setErr(e instanceof Error ? e.message : 'Not sent.') } }}>Send a test to me</button>
+    {test && <p className="mx-hint">{test}</p>}
     <button className="btn primary" disabled={!st.live || sending || st.remaining === 0} onClick={send}>{sending ? <><Loader2 className="spin" size={16} /> Sending… {st.sent} sent</> : `Send to ${st.remaining} people`}</button>
     {err && <p className="mx-err">{err}</p>}
   </div>

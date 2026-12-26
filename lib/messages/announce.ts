@@ -93,3 +93,10 @@ export async function announceBatch() {
   }
   return announceStatus()
 }
+
+// One copy to the admin who asks (their own account address only), to see it in a real inbox. Not counted as sent.
+export async function announceTest(admin: { id: number; name: string; email: string }) {
+  const m = announceMail(admin.name, admin.id)
+  await sendMail({ fromName: 'BAPPI', to: admin.email, subject: `[Test] ${m.subject}`, text: m.text, html: m.html })
+  return { to: admin.email }
+}
