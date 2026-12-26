@@ -1,0 +1,507 @@
+import { NextResponse } from 'next/server'
+import { sql } from '../db'
+import { ensureExtras } from '../extras'
+import { currentUser, isAdmin } from '../session'
+import type { User } from '../users'
+
+// Messages: what the server keeps. Everything a person writes (text, emoji, reactions, file names, files, group names
+// and photos) arrives already encrypted in their browser (lib/messages/crypto.ts) and is stored as ciphertext. The
+// server only knows who is in which chat, who sent something when, and file sizes. Nothing here logs message content,
+// and there is no way to delete a message.
+
+export const MAX_FILE = 25 * 1024 * 1024
+export const MAX_CT = 120_000 // one encrypted message (text up to ~80k characters)
+export const MAX_META = 400_000 // encrypted group name + photo
+export const MAX_GROUP = 100
+const SEND_PER_MINUTE = 40
+const FILES_PER_HOUR = 60
+const CHATS_PER_HOUR = 30
+
+export class MsgError extends Error { constructor(public status: number, message: string) { super(message) } }
+export const fail = (error: unknown) => {
+  if (error instanceof MsgError) return NextResponse.json({ error: error.message }, { status: error.status })
+  // Only the error's kind and message go to the log, never a request body.
+  console.error('messages failed', error instanceof Error ? `${error.name}: ${error.message.slice(0, 200)}` : 'unknown')
+  return NextResponse.json({ error: 'Something went wrong. Try again in a minute.' }, { status: 500 })
+}
+export const noStore = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
+
+let ready: Promise<unknown> | null = null
+export async function ensureMessages() {
+  ready ??= (async () => {
+    await ensureExtras() // app_users.avatar_url
+    const db = sql()
+    await db`CREATE TABLE IF NOT EXISTS msg_pubkeys (user_id int NOT NULL, fp text NOT NULL, ecdh jsonb NOT NULL, ecdsa jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, fp))`
+    await db`CREATE TABLE IF NOT EXISTS msg_keys (user_id int PRIMARY KEY, fp text NOT NULL, backup jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`
+    await db`CREATE TABLE IF NOT EXISTS msg_conversations (
+      id text PRIMARY KEY, type text NOT NULL, created_by int NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+      direct_key text UNIQUE, key_version int NOT NULL DEFAULT 1, members_version int NOT NULL DEFAULT 1, rotate_needed boolean NOT NULL DEFAULT false,
+      enc_meta jsonb, meta_version int, last_message_id bigint NOT NULL DEFAULT 0, last_message_at timestamptz)`
+    await db`CREATE TABLE IF NOT EXISTS msg_members (
+      conv_id text NOT NULL, user_id int NOT NULL, role text NOT NULL DEFAULT 'member', joined_at timestamptz NOT NULL DEFAULT now(),
+      join_message_id bigint NOT NULL DEFAULT 0, left_at timestamptz, left_message_id bigint, last_read_id bigint NOT NULL DEFAULT 0, typing_at timestamptz,
+      PRIMARY KEY (conv_id, user_id))`
+    await db`CREATE INDEX IF NOT EXISTS msg_members_user_idx ON msg_members (user_id)`
+    await db`CREATE TABLE IF NOT EXISTS msg_wraps (conv_id text NOT NULL, version int NOT NULL, user_id int NOT NULL, wrap jsonb NOT NULL, PRIMARY KEY (conv_id, version, user_id))`
+    await db`CREATE TABLE IF NOT EXISTS msg_messages (
+      id bigserial PRIMARY KEY, conv_id text NOT NULL, sender_id int NOT NULL, sender_fp text, key_version int, kind text NOT NULL,
+      iv text, ct text, sig text, system jsonb, created_at timestamptz NOT NULL DEFAULT now())`
+    await db`CREATE INDEX IF NOT EXISTS msg_messages_conv_idx ON msg_messages (conv_id, id)`
+    await db`CREATE INDEX IF NOT EXISTS msg_messages_sender_idx ON msg_messages (sender_id, created_at)`
+    await db`CREATE TABLE IF NOT EXISTS msg_files (id text PRIMARY KEY, conv_id text NOT NULL, uploader_id int NOT NULL, pathname text NOT NULL, size int NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`
+    await db`CREATE TABLE IF NOT EXISTS msg_blocks (blocker_id int NOT NULL, blocked_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (blocker_id, blocked_id))`
+    await db`CREATE TABLE IF NOT EXISTS msg_reports (id serial PRIMARY KEY, reporter_id int NOT NULL, reported_id int, conv_id text, reason text NOT NULL, shared jsonb NOT NULL DEFAULT '[]', status text NOT NULL DEFAULT 'open', created_at timestamptz NOT NULL DEFAULT now())`
+    await db`CREATE TABLE IF NOT EXISTS msg_unfriends (user_id int NOT NULL, other_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, other_id))`
+    await db`CREATE TABLE IF NOT EXISTS msg_bans (user_id int PRIMARY KEY, by_id int, reason text, at timestamptz NOT NULL DEFAULT now())`
+  })().catch(error => { ready = null; throw error })
+  await ready
+}
+
+const num = (v: unknown) => Number(v ?? 0)
+const iso = (v: unknown) => v ? new Date(v as string).toISOString() : null
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const validId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id)
+const isFp = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{24}$/.test(v)
+const b64 = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && /^[A-Za-z0-9+/=]+$/.test(v)
+const pubOk = (k: unknown) => {
+  const j = k as Record<string, unknown>
+  return !!j && j.kty === 'EC' && j.crv === 'P-256' && typeof j.x === 'string' && typeof j.y === 'string' && (j.x as string).length < 60 && (j.y as string).length < 60
+}
+const cleanPub = (k: Record<string, string>) => ({ kty: 'EC', crv: 'P-256', x: k.x, y: k.y })
+const wrapOk = (w: unknown) => {
+  const x = w as Record<string, unknown>
+  return !!x && Number.isInteger(x.by) && isFp(x.byFp) && pubOk(x.epk) && b64(x.iv, 40) && b64(x.ct, 200) && b64(x.sig, 200)
+}
+const cleanWrap = (x: Record<string, unknown>) => ({ by: x.by, byFp: x.byFp, epk: cleanPub(x.epk as Record<string, string>), iv: x.iv, ct: x.ct, sig: x.sig })
+const sealedOk = (s: unknown, max: number) => { const x = s as Record<string, unknown>; return !!x && b64(x.iv, 40) && b64(x.ct, max) }
+
+// The signed-in person, if they may use Messages.
+export async function msgUser(): Promise<User> {
+  const me = await currentUser().catch(() => null)
+  if (!me) throw new MsgError(401, 'Sign in first.')
+  await ensureMessages()
+  const ban = await sql()`SELECT 1 FROM msg_bans WHERE user_id = ${me.id}`
+  if (ban.length) throw new MsgError(403, 'Messages is turned off for your account.')
+  return me
+}
+export async function adminUser() {
+  const me = await currentUser().catch(() => null)
+  if (!me || !isAdmin(me.role)) throw new MsgError(403, 'Admins only.')
+  await ensureMessages()
+  return me
+}
+
+// ---------- keys ----------
+export async function myKeys(userId: number) {
+  const rows = await sql()`SELECT k.fp, k.backup, p.ecdh, p.ecdsa FROM msg_keys k JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp WHERE k.user_id = ${userId}`
+  const r = rows[0]
+  return r ? { fp: r.fp as string, backup: r.backup, pub: { ecdh: r.ecdh, ecdsa: r.ecdsa } } : null
+}
+
+// Saves my public keys and the PIN-encrypted backup. With reset, a new identity replaces the old one: chats I'm in
+// get a new key from the other members the next time they open them (until then I can't read new messages there).
+export async function saveKeys(userId: number, body: Record<string, unknown>) {
+  const pub = body.pub as Record<string, unknown> | undefined
+  const backup = body.backup as Record<string, unknown> | undefined
+  if (!pub || !pubOk(pub.ecdh) || !pubOk(pub.ecdsa) || !isFp(body.fp)) throw new MsgError(400, 'Those keys are not valid.')
+  if (!backup || backup.v !== 1 || !b64(backup.salt, 40) || !b64(backup.iv, 40) || !b64(backup.ct, 4000) || !Number.isInteger(backup.rounds) || (backup.rounds as number) < 100_000) throw new MsgError(400, 'That key backup is not valid.')
+  const existing = await myKeys(userId)
+  if (existing && body.changePin) {
+    // A new Chat PIN for the same keys: only the backup changes.
+    if (existing.fp !== body.fp) throw new MsgError(409, 'Your keys changed on another device. Reload and try again.')
+    await sql()`UPDATE msg_keys SET backup = ${JSON.stringify({ v: 1, salt: backup.salt, rounds: backup.rounds, iv: backup.iv, ct: backup.ct })}::jsonb, updated_at = now() WHERE user_id = ${userId}`
+    return
+  }
+  if (existing && !body.reset) throw new MsgError(409, 'Your chat keys are already set up.')
+  const db = sql()
+  const ecdh = JSON.stringify(cleanPub(pub.ecdh as Record<string, string>)), ecdsa = JSON.stringify(cleanPub(pub.ecdsa as Record<string, string>))
+  const bk = JSON.stringify({ v: 1, salt: backup.salt, rounds: backup.rounds, iv: backup.iv, ct: backup.ct })
+  await db.transaction([
+    db`INSERT INTO msg_pubkeys (user_id, fp, ecdh, ecdsa) VALUES (${userId}, ${body.fp as string}, ${ecdh}::jsonb, ${ecdsa}::jsonb) ON CONFLICT DO NOTHING`,
+    db`INSERT INTO msg_keys (user_id, fp, backup) VALUES (${userId}, ${body.fp as string}, ${bk}::jsonb)
+       ON CONFLICT (user_id) DO UPDATE SET fp = EXCLUDED.fp, backup = EXCLUDED.backup, updated_at = now()`,
+    ...(existing ? [db`UPDATE msg_conversations SET rotate_needed = true WHERE id IN (SELECT conv_id FROM msg_members WHERE user_id = ${userId} AND left_at IS NULL)`] : []),
+  ])
+}
+
+// Public keys by (user, fp) pairs, for checking signatures on older messages and key wraps.
+export async function pubkeys(pairs: { user: number; fp: string }[]) {
+  const list = pairs.filter(p => Number.isInteger(p.user) && isFp(p.fp)).slice(0, 200)
+  if (!list.length) return []
+  const rows = await sql()`SELECT p.user_id, p.fp, p.ecdh, p.ecdsa FROM msg_pubkeys p JOIN jsonb_to_recordset(${JSON.stringify(list.map(p => ({ uid: p.user, fp: p.fp })))}::jsonb) AS q(uid int, fp text) ON q.uid = p.user_id AND q.fp = p.fp`
+  return rows.map(r => ({ user: num(r.user_id), fp: r.fp as string, pub: { ecdh: r.ecdh, ecdsa: r.ecdsa } }))
+}
+
+// People to start a chat with: by name (or an exact email), only accounts that have set up Messages. No emails shown.
+export async function searchUsers(me: number, q: string) {
+  const term = q.trim().slice(0, 60)
+  if (term.length < 2) return []
+  const like = `%${term.replace(/[%_\\]/g, m => `\\${m}`)}%`
+  const rows = await sql()`SELECT u.id, u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa FROM app_users u
+    JOIN msg_keys k ON k.user_id = u.id JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp
+    WHERE u.status = 'active' AND u.id <> ${me} AND u.id NOT IN (SELECT user_id FROM msg_bans)
+      AND (u.name ILIKE ${like} OR lower(u.email) = ${term.toLowerCase()})
+    ORDER BY u.name LIMIT 20`
+  return rows.map(r => ({ id: num(r.id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, fp: r.fp as string, pub: { ecdh: r.ecdh, ecdsa: r.ecdsa } }))
+}
+
+// Friends: every active account on the site is in everyone's list by default. Unfriending takes someone off your
+// own list (you can add them back any time); blocking stops direct messages both ways.
+export async function friends(me: number) {
+  const rows = await sql()`SELECT u.id, u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa,
+      EXISTS (SELECT 1 FROM msg_unfriends f WHERE f.user_id = ${me} AND f.other_id = u.id) AS removed
+    FROM app_users u LEFT JOIN msg_keys k ON k.user_id = u.id LEFT JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp
+    WHERE u.status = 'active' AND u.id <> ${me} AND u.id NOT IN (SELECT user_id FROM msg_bans)
+    ORDER BY lower(u.name) LIMIT 1000`
+  return rows.map(r => ({ id: num(r.id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, removed: !!r.removed, fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null }))
+}
+export async function setFriend(me: number, other: number, friend: boolean) {
+  if (!Number.isInteger(other) || other === me) throw new MsgError(400, 'Pick someone else.')
+  if (friend) await sql()`DELETE FROM msg_unfriends WHERE user_id = ${me} AND other_id = ${other}`
+  else await sql()`INSERT INTO msg_unfriends (user_id, other_id) VALUES (${me}, ${other}) ON CONFLICT DO NOTHING`
+}
+
+async function blockedBetween(a: number, b: number) {
+  const rows = await sql()`SELECT blocker_id FROM msg_blocks WHERE (blocker_id = ${a} AND blocked_id = ${b}) OR (blocker_id = ${b} AND blocked_id = ${a})`
+  return rows.map(r => num(r.blocker_id))
+}
+export async function setBlock(me: number, other: number, block: boolean) {
+  if (!Number.isInteger(other) || other === me) throw new MsgError(400, 'Pick someone else.')
+  if (block) await sql()`INSERT INTO msg_blocks (blocker_id, blocked_id) VALUES (${me}, ${other}) ON CONFLICT DO NOTHING`
+  else await sql()`DELETE FROM msg_blocks WHERE blocker_id = ${me} AND blocked_id = ${other}`
+}
+
+// ---------- conversations ----------
+async function membership(convId: string, userId: number) {
+  if (!validId(convId)) throw new MsgError(404, 'That chat was not found.')
+  const rows = await sql()`SELECT m.*, c.type, c.key_version, c.members_version, c.rotate_needed, c.last_message_id FROM msg_members m JOIN msg_conversations c ON c.id = m.conv_id WHERE m.conv_id = ${convId} AND m.user_id = ${userId}`
+  if (!rows.length) throw new MsgError(404, 'That chat was not found.')
+  const r = rows[0]
+  return { role: r.role as string, active: !r.left_at, joinId: num(r.join_message_id), leftId: r.left_message_id == null ? null : num(r.left_message_id), type: r.type as string, keyVersion: num(r.key_version), membersVersion: num(r.members_version), rotateNeeded: !!r.rotate_needed }
+}
+const activeMembers = async (convId: string) => (await sql()`SELECT user_id FROM msg_members WHERE conv_id = ${convId} AND left_at IS NULL`).map(r => num(r.user_id))
+
+async function rateCheck(what: 'send' | 'file' | 'chat', userId: number) {
+  const db = sql()
+  const n = what === 'send' ? num((await db`SELECT count(*) AS n FROM msg_messages WHERE sender_id = ${userId} AND created_at > now() - interval '1 minute'`)[0].n)
+    : what === 'file' ? num((await db`SELECT count(*) AS n FROM msg_files WHERE uploader_id = ${userId} AND created_at > now() - interval '1 hour'`)[0].n)
+      : num((await db`SELECT count(*) AS n FROM msg_conversations WHERE created_by = ${userId} AND created_at > now() - interval '1 hour'`)[0].n)
+  const limit = what === 'send' ? SEND_PER_MINUTE : what === 'file' ? FILES_PER_HOUR : CHATS_PER_HOUR
+  if (n >= limit) throw new MsgError(429, what === 'send' ? 'Slow down a little, then send again.' : 'Too many in a short time. Try again later.')
+}
+
+// Starts a chat. The browser made the id, the first key and its wraps (one per member, made by me).
+export async function createConversation(me: User, body: Record<string, unknown>) {
+  const id = body.id, type = body.type
+  if (!validId(id) || (type !== 'direct' && type !== 'group')) throw new MsgError(400, 'That chat is not valid.')
+  const memberIds = Array.from(new Set((Array.isArray(body.memberIds) ? body.memberIds : []).filter(n => Number.isInteger(n) && n !== me.id) as number[]))
+  if (type === 'direct' && memberIds.length !== 1) throw new MsgError(400, 'A direct chat is between two people.')
+  if (type === 'group' && (memberIds.length < 1 || memberIds.length > MAX_GROUP - 1)) throw new MsgError(400, `A group has 2 to ${MAX_GROUP} people.`)
+  const everyone = [me.id, ...memberIds]
+  const wraps = (Array.isArray(body.wraps) ? body.wraps : []) as { userId: number; wrap: Record<string, unknown> }[]
+  const wrapUsers = new Set(wraps.map(w => w.userId))
+  if (wraps.length !== everyone.length || !everyone.every(u => wrapUsers.has(u)) || !wraps.every(w => wrapOk(w.wrap) && w.wrap.by === me.id)) throw new MsgError(400, 'The chat keys are missing or not valid.')
+  if (type === 'group' && !sealedOk(body.encMeta, MAX_META)) throw new MsgError(400, 'Give the group a name.')
+  const db = sql()
+  const ready = await db`SELECT k.user_id FROM msg_keys k JOIN app_users u ON u.id = k.user_id WHERE k.user_id = ANY(${everyone}) AND u.status = 'active' AND k.user_id NOT IN (SELECT user_id FROM msg_bans)`
+  if (ready.length !== everyone.length) throw new MsgError(400, 'Someone in this chat has not set up Messages yet.')
+  let directKey: string | null = null
+  if (type === 'direct') {
+    const other = memberIds[0]
+    if ((await blockedBetween(me.id, other)).length) throw new MsgError(403, 'You can’t message this person.')
+    directKey = `${Math.min(me.id, other)}:${Math.max(me.id, other)}`
+    const found = await db`SELECT id FROM msg_conversations WHERE direct_key = ${directKey}`
+    if (found.length) return { id: found[0].id as string, existing: true }
+  }
+  await rateCheck('chat', me.id)
+  const meta = type === 'group' ? JSON.stringify({ iv: (body.encMeta as Record<string, string>).iv, ct: (body.encMeta as Record<string, string>).ct }) : null
+  const rows = JSON.stringify(wraps.map(w => ({ user_id: w.userId, wrap: cleanWrap(w.wrap) })))
+  const members = JSON.stringify(everyone.map(u => ({ user_id: u, role: type === 'group' && u === me.id ? 'admin' : 'member' })))
+  try {
+    await db.transaction([
+      db`INSERT INTO msg_conversations (id, type, created_by, direct_key, enc_meta, meta_version) VALUES (${id}, ${type}, ${me.id}, ${directKey}, ${meta}::jsonb, ${meta ? 1 : null})`,
+      db`INSERT INTO msg_members (conv_id, user_id, role) SELECT ${id}, m.user_id, m.role FROM jsonb_to_recordset(${members}::jsonb) AS m(user_id int, role text)`,
+      db`INSERT INTO msg_wraps (conv_id, version, user_id, wrap) SELECT ${id}, 1, w.user_id, w.wrap FROM jsonb_to_recordset(${rows}::jsonb) AS w(user_id int, wrap jsonb)`,
+      db`INSERT INTO msg_messages (conv_id, sender_id, kind, system) VALUES (${id}, ${me.id}, 'system', ${JSON.stringify({ e: 'created' })}::jsonb)`,
+    ])
+  } catch (error) {
+    if (directKey) { const found = await db`SELECT id FROM msg_conversations WHERE direct_key = ${directKey}`; if (found.length) return { id: found[0].id as string, existing: true } }
+    throw error
+  }
+  await touch(id)
+  return { id, existing: false }
+}
+
+async function touch(convId: string) {
+  await sql()`UPDATE msg_conversations SET last_message_id = COALESCE((SELECT max(id) FROM msg_messages WHERE conv_id = ${convId}), 0), last_message_at = now() WHERE id = ${convId}`
+}
+
+type MemberRow = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: unknown }
+async function membersOf(convIds: string[]) {
+  if (!convIds.length) return new Map<string, MemberRow[]>()
+  const rows = await sql()`SELECT m.conv_id, m.user_id, m.role, m.left_at, m.last_read_id, (m.typing_at > now() - interval '6 seconds') AS typing,
+      u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa
+    FROM msg_members m JOIN app_users u ON u.id = m.user_id LEFT JOIN msg_keys k ON k.user_id = m.user_id LEFT JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp
+    WHERE m.conv_id = ANY(${convIds}) ORDER BY m.joined_at`
+  const map = new Map<string, MemberRow[]>()
+  for (const r of rows) {
+    const list = map.get(r.conv_id as string) ?? []
+    list.push({ id: num(r.user_id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, role: r.role as string, active: !r.left_at, lastReadId: num(r.last_read_id), typing: !!r.typing && !r.left_at, fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null })
+    map.set(r.conv_id as string, list)
+  }
+  return map
+}
+
+// Everything the chat list needs, polled every few seconds: chats, members, unread counts, read marks, typing,
+// the last message (still encrypted) and my key wraps for the versions needed to show it.
+export async function state(me: number) {
+  const db = sql()
+  const convs = await db`SELECT c.*, m.role AS my_role, m.left_at, m.left_message_id, m.join_message_id, m.last_read_id,
+      (SELECT count(*) FROM msg_messages x WHERE x.conv_id = c.id AND x.kind = 'msg' AND x.sender_id <> ${me} AND x.id > m.last_read_id AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)) AS unread
+    FROM msg_members m JOIN msg_conversations c ON c.id = m.conv_id WHERE m.user_id = ${me} ORDER BY c.last_message_at DESC NULLS LAST LIMIT 300`
+  const ids = convs.map(c => c.id as string)
+  const members = await membersOf(ids)
+  const last = ids.length ? await db`SELECT DISTINCT ON (x.conv_id) x.id, x.conv_id, x.sender_id, x.sender_fp, x.key_version, x.kind, x.iv, x.ct, x.sig, x.system, x.created_at
+    FROM msg_messages x JOIN msg_members m ON m.conv_id = x.conv_id AND m.user_id = ${me}
+    WHERE x.conv_id = ANY(${ids}) AND x.kind IN ('msg', 'system') AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)
+    ORDER BY x.conv_id, x.id DESC` : []
+  const lastBy = new Map(last.map(l => [l.conv_id as string, l]))
+  const wraps = ids.length ? await db`SELECT conv_id, version, wrap FROM msg_wraps WHERE user_id = ${me} AND conv_id = ANY(${ids})` : []
+  const wrapsBy = new Map<string, Record<number, unknown>>()
+  for (const w of wraps) { const m = wrapsBy.get(w.conv_id as string) ?? {}; m[num(w.version)] = w.wrap; wrapsBy.set(w.conv_id as string, m) }
+  const blocks = await db`SELECT blocked_id FROM msg_blocks WHERE blocker_id = ${me}`
+  return {
+    blocked: blocks.map(b => num(b.blocked_id)),
+    conversations: convs.map(c => {
+      const l = lastBy.get(c.id as string)
+      const mine = wrapsBy.get(c.id as string) ?? {}
+      const need = new Set([num(c.key_version), num(c.meta_version), num(l?.key_version)].filter(Boolean))
+      return {
+        id: c.id as string, type: c.type as string, keyVersion: num(c.key_version), membersVersion: num(c.members_version), rotateNeeded: !!c.rotate_needed,
+        encMeta: c.enc_meta ?? null, metaVersion: c.meta_version == null ? null : num(c.meta_version),
+        lastMessageAt: iso(c.last_message_at) ?? iso(c.created_at), lastMessageId: num(c.last_message_id), myRole: c.my_role as string, left: !!c.left_at,
+        lastReadId: num(c.last_read_id), unread: num(c.unread), members: members.get(c.id as string) ?? [],
+        last: l ? toMessage(l) : null,
+        wraps: Object.fromEntries(Object.entries(mine).filter(([v]) => need.has(Number(v)))),
+      }
+    }),
+  }
+}
+
+const toMessage = (r: Record<string, unknown>) => ({ id: num(r.id), sender: num(r.sender_id), senderFp: (r.sender_fp as string) ?? null, keyVersion: r.key_version == null ? null : num(r.key_version), kind: r.kind as string, iv: (r.iv as string) ?? null, ct: (r.ct as string) ?? null, sig: (r.sig as string) ?? null, system: r.system ?? null, at: iso(r.created_at) })
+
+export async function unreadTotal(me: number) {
+  const rows = await sql()`SELECT count(*) AS n FROM msg_members m JOIN msg_messages x ON x.conv_id = m.conv_id
+    WHERE m.user_id = ${me} AND x.kind = 'msg' AND x.sender_id <> ${me} AND x.id > m.last_read_id AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)`
+  return num(rows[0]?.n)
+}
+
+// One chat's details: members with their current public keys (for new wraps and safety codes).
+export async function conversation(me: number, convId: string) {
+  const m = await membership(convId, me)
+  const c = (await sql()`SELECT * FROM msg_conversations WHERE id = ${convId}`)[0]
+  const members = (await membersOf([convId])).get(convId) ?? []
+  return { id: convId, type: c.type as string, keyVersion: num(c.key_version), membersVersion: num(c.members_version), rotateNeeded: !!c.rotate_needed, encMeta: c.enc_meta ?? null, metaVersion: c.meta_version == null ? null : num(c.meta_version), myRole: m.role, left: !m.active, members }
+}
+
+// Messages I can see: after I joined, and up to when I left. Newest 60 by default; `before` pages back, `after` polls.
+export async function messages(me: number, convId: string, opts: { after?: number; before?: number }) {
+  const m = await membership(convId, me)
+  const db = sql()
+  const low = Math.max(m.joinId, opts.after ?? 0)
+  const high = Math.min(m.leftId ?? Number.MAX_SAFE_INTEGER, opts.before ? opts.before - 1 : Number.MAX_SAFE_INTEGER)
+  const rows = opts.after != null
+    ? await db`SELECT * FROM msg_messages WHERE conv_id = ${convId} AND id > ${low} AND id <= ${high} ORDER BY id LIMIT 300`
+    : (await db`SELECT * FROM msg_messages WHERE conv_id = ${convId} AND id > ${low} AND id <= ${high} ORDER BY id DESC LIMIT 60`).reverse()
+  const versions = Array.from(new Set(rows.map(r => r.key_version).filter(v => v != null).map(num)))
+  const wraps = versions.length ? await db`SELECT version, wrap FROM msg_wraps WHERE conv_id = ${convId} AND user_id = ${me} AND version = ANY(${versions})` : []
+  return { messages: rows.map(toMessage), wraps: Object.fromEntries(wraps.map(w => [num(w.version), w.wrap])), more: opts.after == null && rows.length === 60 }
+}
+
+export async function send(me: User, convId: string, body: Record<string, unknown>) {
+  const m = await membership(convId, me.id)
+  if (!m.active) throw new MsgError(403, 'You are no longer in this chat.')
+  const kind = body.kind === 'meta' ? 'meta' : 'msg'
+  if (!b64(body.iv, 40) || !b64(body.ct, MAX_CT) || !b64(body.sig, 200) || !isFp(body.senderFp)) throw new MsgError(400, 'That message is not valid.')
+  if (m.rotateNeeded) throw new MsgError(409, 'rotate')
+  if (body.keyVersion !== m.keyVersion) throw new MsgError(409, 'stale-key')
+  const keys = await myKeys(me.id)
+  if (!keys || keys.fp !== body.senderFp) throw new MsgError(409, 'stale-identity')
+  if (m.type === 'direct') {
+    const others = (await activeMembers(convId)).filter(u => u !== me.id)
+    if (others.length && (await blockedBetween(me.id, others[0])).length) throw new MsgError(403, 'You can’t message this person.')
+  }
+  await rateCheck('send', me.id)
+  const db = sql()
+  // The key version is checked again inside the insert, so a message can't slip in with an old key during a rotation.
+  const rows = await db`INSERT INTO msg_messages (conv_id, sender_id, sender_fp, key_version, kind, iv, ct, sig)
+    SELECT ${convId}, ${me.id}, ${body.senderFp as string}, ${m.keyVersion}, ${kind}, ${body.iv as string}, ${body.ct as string}, ${body.sig as string}
+    WHERE EXISTS (SELECT 1 FROM msg_conversations WHERE id = ${convId} AND key_version = ${m.keyVersion} AND NOT rotate_needed)
+    RETURNING id, created_at`
+  if (!rows.length) throw new MsgError(409, 'stale-key')
+  const id = num(rows[0].id)
+  if (kind === 'msg') {
+    await db.transaction([
+      db`UPDATE msg_conversations SET last_message_id = GREATEST(last_message_id, ${id}), last_message_at = now() WHERE id = ${convId}`,
+      db`UPDATE msg_members SET last_read_id = GREATEST(last_read_id, ${id}), typing_at = NULL WHERE conv_id = ${convId} AND user_id = ${me.id}`,
+    ])
+  }
+  return { id, at: iso(rows[0].created_at) }
+}
+
+// A new key version for the people in the chat now. Anyone in the chat who holds the current key may do it; the
+// members and key version the browser saw must still be current, and there must be a wrap for every member.
+export async function rotate(me: User, convId: string, body: Record<string, unknown>) {
+  const m = await membership(convId, me.id)
+  if (!m.active) throw new MsgError(403, 'You are no longer in this chat.')
+  const from = body.fromVersion, mv = body.membersVersion
+  if (from !== m.keyVersion || mv !== m.membersVersion) throw new MsgError(409, 'changed')
+  const keys = await myKeys(me.id)
+  const wraps = (Array.isArray(body.wraps) ? body.wraps : []) as { userId: number; wrap: Record<string, unknown> }[]
+  const members = await activeMembers(convId)
+  const set = new Set(wraps.map(w => w.userId))
+  if (!keys || wraps.length !== members.length || !members.every(u => set.has(u)) || !wraps.every(w => wrapOk(w.wrap) && w.wrap.by === me.id && w.wrap.byFp === keys.fp)) throw new MsgError(400, 'The new chat keys are missing or not valid.')
+  if (m.type === 'group' && !sealedOk(body.encMeta, MAX_META)) throw new MsgError(400, 'The group name is missing.')
+  const meta = m.type === 'group' ? JSON.stringify({ iv: (body.encMeta as Record<string, string>).iv, ct: (body.encMeta as Record<string, string>).ct }) : null
+  const rows = JSON.stringify(wraps.map(w => ({ user_id: w.userId, wrap: cleanWrap(w.wrap) })))
+  const out = await sql()`WITH up AS (
+      UPDATE msg_conversations SET key_version = key_version + 1, rotate_needed = false, enc_meta = COALESCE(${meta}::jsonb, enc_meta), meta_version = CASE WHEN ${meta}::jsonb IS NULL THEN meta_version ELSE key_version + 1 END
+      WHERE id = ${convId} AND key_version = ${from as number} AND members_version = ${mv as number} RETURNING key_version)
+    INSERT INTO msg_wraps (conv_id, version, user_id, wrap) SELECT ${convId}, up.key_version, w.user_id, w.wrap FROM up, jsonb_to_recordset(${rows}::jsonb) AS w(user_id int, wrap jsonb)
+    RETURNING version`
+  if (!out.length) throw new MsgError(409, 'changed')
+  return { keyVersion: num(out[0].version) }
+}
+
+// Group name and photo (encrypted with the current key). Group admins only.
+export async function setMeta(me: User, convId: string, body: Record<string, unknown>) {
+  const m = await membership(convId, me.id)
+  if (m.type !== 'group' || !m.active || m.role !== 'admin') throw new MsgError(403, 'Only the group admin can change this.')
+  if (!sealedOk(body.encMeta, MAX_META) || body.keyVersion !== m.keyVersion) throw new MsgError(409, 'changed')
+  const meta = JSON.stringify({ iv: (body.encMeta as Record<string, string>).iv, ct: (body.encMeta as Record<string, string>).ct })
+  const db = sql()
+  const up = await db`UPDATE msg_conversations SET enc_meta = ${meta}::jsonb, meta_version = key_version WHERE id = ${convId} AND key_version = ${m.keyVersion} RETURNING id`
+  if (!up.length) throw new MsgError(409, 'changed')
+  await db`INSERT INTO msg_messages (conv_id, sender_id, kind, system) VALUES (${convId}, ${me.id}, 'system', ${JSON.stringify({ e: 'meta' })}::jsonb)`
+  await touch(convId)
+}
+
+// Adding people: group admins only. They read messages from now on; the key changes before anyone sends again.
+export async function addMembers(me: User, convId: string, ids: unknown) {
+  const m = await membership(convId, me.id)
+  if (m.type !== 'group' || !m.active || m.role !== 'admin') throw new MsgError(403, 'Only the group admin can add people.')
+  const db = sql()
+  const current = await activeMembers(convId)
+  const add = Array.from(new Set((Array.isArray(ids) ? ids : []).filter(n => Number.isInteger(n) && !current.includes(n as number)) as number[]))
+  if (!add.length) throw new MsgError(400, 'Pick someone to add.')
+  if (current.length + add.length > MAX_GROUP) throw new MsgError(400, `A group has up to ${MAX_GROUP} people.`)
+  const ok = await db`SELECT k.user_id FROM msg_keys k JOIN app_users u ON u.id = k.user_id WHERE k.user_id = ANY(${add}) AND u.status = 'active' AND k.user_id NOT IN (SELECT user_id FROM msg_bans)`
+  if (ok.length !== add.length) throw new MsgError(400, 'Someone you picked has not set up Messages yet.')
+  const last = num((await db`SELECT COALESCE(max(id), 0) AS n FROM msg_messages WHERE conv_id = ${convId}`)[0].n)
+  await db.transaction([
+    db`INSERT INTO msg_members (conv_id, user_id, role, join_message_id) SELECT ${convId}, u, 'member', ${last} FROM unnest(${add}::int[]) AS u
+       ON CONFLICT (conv_id, user_id) DO UPDATE SET left_at = NULL, left_message_id = NULL, join_message_id = ${last}, joined_at = now(), role = 'member', last_read_id = ${last}`,
+    db`UPDATE msg_conversations SET members_version = members_version + 1, rotate_needed = true WHERE id = ${convId}`,
+    db`INSERT INTO msg_messages (conv_id, sender_id, kind, system) VALUES (${convId}, ${me.id}, 'system', ${JSON.stringify({ e: 'added', users: add })}::jsonb)`,
+  ])
+  await touch(convId)
+}
+
+// Removing someone (group admin) or leaving (anyone). They keep the messages up to now; new ones use a new key.
+export async function removeMember(me: User, convId: string, userId: number) {
+  const m = await membership(convId, me.id)
+  if (m.type !== 'group') throw new MsgError(400, 'You can block someone instead of leaving a direct chat.')
+  if (!m.active) throw new MsgError(403, 'You are no longer in this chat.')
+  const self = userId === me.id
+  if (!self && m.role !== 'admin') throw new MsgError(403, 'Only the group admin can remove people.')
+  const db = sql()
+  const current = await activeMembers(convId)
+  if (!current.includes(userId)) throw new MsgError(404, 'That person is not in this group.')
+  const event = db`INSERT INTO msg_messages (conv_id, sender_id, kind, system) VALUES (${convId}, ${me.id}, 'system', ${JSON.stringify(self ? { e: 'left' } : { e: 'removed', users: [userId] })}::jsonb) RETURNING id`
+  const lastId = num((await event)[0].id)
+  await db.transaction([
+    db`UPDATE msg_members SET left_at = now(), left_message_id = ${lastId}, typing_at = NULL, role = 'member' WHERE conv_id = ${convId} AND user_id = ${userId}`,
+    db`UPDATE msg_conversations SET members_version = members_version + 1, rotate_needed = true WHERE id = ${convId}`,
+  ])
+  // If the last admin left, the longest-standing member becomes admin.
+  await db`UPDATE msg_members SET role = 'admin' WHERE conv_id = ${convId} AND left_at IS NULL AND NOT EXISTS (SELECT 1 FROM msg_members WHERE conv_id = ${convId} AND left_at IS NULL AND role = 'admin')
+    AND user_id = (SELECT user_id FROM msg_members WHERE conv_id = ${convId} AND left_at IS NULL ORDER BY joined_at LIMIT 1)`
+  await touch(convId)
+}
+
+export async function markRead(me: number, convId: string, body: Record<string, unknown>) {
+  const m = await membership(convId, me)
+  if (!m.active) return
+  const db = sql()
+  if (Number.isInteger(body.lastId)) await db`UPDATE msg_members SET last_read_id = GREATEST(last_read_id, LEAST(${body.lastId as number}, (SELECT last_message_id FROM msg_conversations WHERE id = ${convId}))) WHERE conv_id = ${convId} AND user_id = ${me}`
+  if (body.typing === true) await db`UPDATE msg_members SET typing_at = now() WHERE conv_id = ${convId} AND user_id = ${me}`
+  if (body.typing === false) await db`UPDATE msg_members SET typing_at = NULL WHERE conv_id = ${convId} AND user_id = ${me}`
+}
+
+// ---------- files ----------
+export async function canUpload(me: number, convId: string) {
+  const m = await membership(convId, me)
+  if (!m.active) throw new MsgError(403, 'You are no longer in this chat.')
+  await rateCheck('file', me)
+}
+export async function registerFile(me: number, body: Record<string, unknown>) {
+  const convId = body.convId as string, pathname = body.pathname, size = body.size
+  await canUpload(me, convId)
+  if (typeof pathname !== 'string' || !pathname.startsWith(`msg/${convId}/`) || pathname.length > 200 || !Number.isInteger(size) || (size as number) <= 0 || (size as number) > MAX_FILE + 64) throw new MsgError(400, 'That file is not valid.')
+  const { head } = await import('@vercel/blob')
+  const info = await head(pathname).catch(() => null)
+  if (!info || info.size !== size) throw new MsgError(400, 'The upload did not finish. Try again.')
+  const id = globalThis.crypto.randomUUID()
+  await sql()`INSERT INTO msg_files (id, conv_id, uploader_id, pathname, size) VALUES (${id}, ${convId}, ${me}, ${pathname}, ${size as number})`
+  return { id }
+}
+export async function fileFor(me: number, fileId: string) {
+  if (!validId(fileId)) throw new MsgError(404, 'That file was not found.')
+  const rows = await sql()`SELECT f.pathname, f.size FROM msg_files f JOIN msg_members m ON m.conv_id = f.conv_id AND m.user_id = ${me} WHERE f.id = ${fileId}`
+  if (!rows.length) throw new MsgError(404, 'That file was not found.')
+  return { pathname: rows[0].pathname as string, size: num(rows[0].size) }
+}
+
+// ---------- reports and admin ----------
+// A report holds only what the reporter chose to share (they decrypted it themselves); admins can't read chats.
+export async function report(me: number, body: Record<string, unknown>) {
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 1000) : ''
+  if (!reason) throw new MsgError(400, 'Say what happened.')
+  const reported = Number.isInteger(body.userId) ? body.userId as number : null
+  const convId = validId(body.convId) ? body.convId : null
+  if (convId) await membership(convId, me)
+  const shared = (Array.isArray(body.shared) ? body.shared : []).slice(0, 30).map(s => {
+    const x = s as Record<string, unknown>
+    return { id: Number(x.id) || 0, sender: String(x.sender ?? '').slice(0, 100), at: String(x.at ?? '').slice(0, 40), text: String(x.text ?? '').slice(0, 2000) }
+  })
+  await sql()`INSERT INTO msg_reports (reporter_id, reported_id, conv_id, reason, shared) VALUES (${me}, ${reported}, ${convId}, ${reason}, ${JSON.stringify(shared)}::jsonb)`
+}
+
+export async function adminOverview() {
+  const db = sql()
+  const [users, chats, msgs, files, reports, bans] = await Promise.all([
+    db`SELECT count(*) AS n FROM msg_keys`,
+    db`SELECT count(*) FILTER (WHERE type = 'direct') AS direct, count(*) FILTER (WHERE type = 'group') AS groups FROM msg_conversations`,
+    db`SELECT count(*) AS n, count(*) FILTER (WHERE created_at > now() - interval '1 day') AS day FROM msg_messages WHERE kind = 'msg'`,
+    db`SELECT count(*) AS n, COALESCE(sum(size), 0) AS bytes FROM msg_files`,
+    db`SELECT r.*, a.name AS reporter_name, b.name AS reported_name FROM msg_reports r LEFT JOIN app_users a ON a.id = r.reporter_id LEFT JOIN app_users b ON b.id = r.reported_id ORDER BY r.status = 'open' DESC, r.created_at DESC LIMIT 100`,
+    db`SELECT x.user_id, x.reason, x.at, u.name FROM msg_bans x LEFT JOIN app_users u ON u.id = x.user_id ORDER BY x.at DESC`,
+  ])
+  return {
+    users: num(users[0].n), direct: num(chats[0].direct), groups: num(chats[0].groups), messages: num(msgs[0].n), messagesToday: num(msgs[0].day), files: num(files[0].n), bytes: num(files[0].bytes),
+    reports: reports.map(r => ({ id: num(r.id), reporter: { id: num(r.reporter_id), name: r.reporter_name ?? '' }, reported: r.reported_id ? { id: num(r.reported_id), name: r.reported_name ?? '' } : null, reason: r.reason, shared: r.shared, status: r.status, at: iso(r.created_at) })),
+    bans: bans.map(b => ({ id: num(b.user_id), name: b.name ?? '', reason: b.reason ?? '', at: iso(b.at) })),
+  }
+}
+export async function adminAction(admin: User, body: Record<string, unknown>) {
+  const db = sql()
+  const userId = Number.isInteger(body.userId) ? body.userId as number : null
+  if (body.action === 'ban' && userId) {
+    if (userId === admin.id) throw new MsgError(400, 'You can’t turn off your own Messages.')
+    await db`INSERT INTO msg_bans (user_id, by_id, reason) VALUES (${userId}, ${admin.id}, ${String(body.reason ?? '').slice(0, 300)}) ON CONFLICT (user_id) DO UPDATE SET reason = EXCLUDED.reason, at = now(), by_id = EXCLUDED.by_id`
+  } else if (body.action === 'unban' && userId) {
+    await db`DELETE FROM msg_bans WHERE user_id = ${userId}`
+  } else if ((body.action === 'resolve' || body.action === 'reopen') && Number.isInteger(body.reportId)) {
+    await db`UPDATE msg_reports SET status = ${body.action === 'resolve' ? 'resolved' : 'open'} WHERE id = ${body.reportId as number}`
+  } else throw new MsgError(400, 'Unknown action.')
+}

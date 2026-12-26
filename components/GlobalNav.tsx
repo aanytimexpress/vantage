@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { Contrast, Clock3, FileCode2, FileSearch, Layers, LayoutGrid, Menu, Puzzle, Tags, X } from 'lucide-react'
 import AccountButton from './AccountButton'
 import NotificationBell from './Notifications'
+import MessagesLink from './MessagesLink'
 import ToolIcon from './ToolIcon'
 import { useTools } from './useTools'
 
@@ -55,7 +56,7 @@ export default function GlobalNav() {
         <a href={EXTENSIONS} className={`gnav-all${extensionsOn ? ' on' : ''}`}>Extensions</a>
         {data?.signedIn && <Link href="/work-hours" className={`gnav-all${path?.startsWith('/work-hours') ? ' on' : ''}`}>Team hours</Link>}
       </nav>
-      <div className="gnav-right"><NotificationBell /><AccountButton /></div>
+      <div className="gnav-right">{data?.signedIn && <MessagesLink active={!!path?.startsWith('/messages')} />}<NotificationBell /><AccountButton /></div>
     </div>
     {drawer && <div className="gnav-drawer">
       <Link href="/tools" className="gnav-all"><LayoutGrid size={15} aria-hidden="true" /> All tools</Link>

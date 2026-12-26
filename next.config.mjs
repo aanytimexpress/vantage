@@ -22,6 +22,34 @@ const nextConfig = {
       ],
     }
   },
+  // Messages holds decrypted chats in the page: only this site's own scripts may run there, nothing may frame it,
+  // and no address or referrer leaks out. Uploads go to Vercel Blob (already encrypted).
+  async headers() {
+    const csp = [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' blob: data: https:",
+      "font-src 'self' data:",
+      "connect-src 'self' https://vercel.com https://*.blob.vercel-storage.com",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "frame-src 'none'",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join('; ')
+    return [{
+      source: '/messages',
+      headers: [
+        { key: 'Content-Security-Policy', value: csp },
+        { key: 'X-Frame-Options', value: 'DENY' },
+        { key: 'Referrer-Policy', value: 'no-referrer' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+      ],
+    }]
+  },
   async redirects() {
     return [
       { source: '/tools/adobe-stock-template-csv/:path*', destination: '/batch', permanent: false },

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, FileSearch, Globe, HardDriveDownload, Hash, LayoutDashboard, LayoutTemplate, Layers, Menu, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from 'lucide-react'
+import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, FileSearch, Globe, HardDriveDownload, Hash, LayoutDashboard, LayoutTemplate, Layers, Menu, MessageCircle, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from 'lucide-react'
 import './admin-shell.css'
 
 type Me = { id: number; name: string; role: 'super_admin' | 'admin' | 'user'; avatarUrl?: string | null }
@@ -33,6 +33,7 @@ const GROUPS: Group[] = [
   ] },
   { title: 'Site', items: [
     { href: '/admin/notifications', label: 'Notifications', icon: <Bell size={16} /> },
+    { href: '/admin/messages', label: 'Messages', icon: <MessageCircle size={16} /> },
     { href: '/admin#site', label: 'Site content', icon: <Globe size={16} />, superOnly: true },
     { href: '/admin/reelfly', label: 'ReelFly Premium', icon: <Crown size={16} /> },
   ] },

@@ -15,6 +15,7 @@ import CommandPalette from '@/components/CommandPalette'
 import ThemeSync from '@/components/ThemeSync'
 import SiteFooter from '@/components/SiteFooter'
 import UpdatePopup from '@/components/UpdatePopup'
+import AdSenseScript from '@/components/AdSenseScript'
 
 const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap' })
 const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap' })
@@ -49,8 +50,8 @@ export default function RootLayout({
     <html lang="en" className={`${bricolage.variable} ${figtree.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('jb-theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}" }} />
-        {/* Google AdSense (site verification and ads) */}
-        <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4909809298660485" crossOrigin="anonymous" />
+        {/* Google AdSense (site verification and ads), left off the encrypted Messages page */}
+        <AdSenseScript />
       </head>
       <body className="antialiased">
         <GlobalNav />

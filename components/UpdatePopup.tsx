@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import { ANNOUNCE } from '@/lib/messages/notice'
 
 // "What's new" popup, shown once to each signed-in user after an update. Change UPDATE.id for the next
 // announcement and everyone sees it again. Closing it is remembered in this browser, per account.
-const UPDATE = {
+const OLD_UPDATE = {
   id: '2026-12-23-file-review-open',
   title: 'নতুন ফিচার: File Review এখন সবার জন্য',
   intro: 'Adobe Stock-এ টেমপ্লেট জমা দেওয়ার আগে এখন নিজেই ফাইল চেক করে নিতে পারবেন।',
@@ -18,13 +20,19 @@ const UPDATE = {
   button: 'পরে দেখব',
 }
 
+// The Messages launch notice replaces it once approved, and shows to every visitor (signed in or not).
+const UPDATE = ANNOUNCE.live
+  ? { id: ANNOUNCE.id, title: ANNOUNCE.title, intro: ANNOUNCE.intro, points: ANNOUNCE.points, link: { href: '/messages', text: ANNOUNCE.linkText }, button: 'পরে দেখব' }
+  : OLD_UPDATE
+
 export default function UpdatePopup() {
   const [key, setKey] = useState<string | null>(null)
+  const path = usePathname() ?? ''
 
   useEffect(() => {
     let live = true
     fetch('/api/auth/me').then(r => r.json()).then(d => {
-      const id = d?.user?.id
+      const id = d?.user?.id ?? (ANNOUNCE.live ? 'guest' : null)
       if (!live || !id) return
       const k = `bappi-update-seen:${UPDATE.id}:${id}`
       let seen = false
@@ -41,7 +49,7 @@ export default function UpdatePopup() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  if (!key) return null
+  if (!key || path.startsWith('/messages')) return null
   function close() {
     try { localStorage.setItem(key!, '1') } catch { /* nothing to remember with */ }
     setKey(null)

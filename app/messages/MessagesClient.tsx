@@ -1,0 +1,697 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Bell, Ban, UserCheck, UserX, Check, CheckCheck, Download, FileText, Flag, Info, Loader2, Lock, LogOut, MessageSquarePlus, Paperclip, Reply, Search, Send, Shield, ShieldAlert, Smile, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { MIN_PIN, importIdentity, makeBackup, newIdentity, openBackup, openBackupRaw, pinProblem, safetyCode, fingerprintOf, type Backup, type PublicKeys } from '@/lib/messages/crypto'
+import { forgetDeviceKeys, loadDeviceKeys, saveDeviceKeys } from '@/lib/messages/keystore'
+import { ApiError, Engine, api, isPreviewImage, type Conv, type FileInfo, type GroupMeta, type Member, type Payload, type Shown } from '@/lib/messages/client'
+import './messages.css'
+
+type Keys = { fp: string; backup: Backup; pub: PublicKeys } | null
+type Boot = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'setup'; me: { id: number; name: string }; reset?: boolean } | { phase: 'unlock'; me: { id: number; name: string }; keys: NonNullable<Keys> } | { phase: 'ready'; engine: Engine; keys: NonNullable<Keys> }
+
+const EMOJI = '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😍 🥰 😘 😋 😛 😜 🤪 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤯 😳 🥵 🥶 😱 😨 😰 😥 🤗 🤔 🤭 🤫 😶 😐 😑 😬 🙄 😯 😮 😲 🥱 😴 🤤 😷 🤒 🤕 🤑 🤠 😈 👻 💀 🤖 💩 👍 👎 👌 ✌️ 🤞 🤟 🤘 👏 🙌 👐 🤝 🙏 💪 👋 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 ✨ 🔥 🎉 🎊 🎁 🎂 ⭐ 🌟 ☀️ 🌙 🌈 ☕ 🍕 🍔 🍟 🍰 🍫 ⚽ 🏏 🎨 🎵 📌 ✅ ❌ ⚠️ 💡 📎 📷 💻 📱'.split(' ')
+const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏']
+
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const day = (iso: string) => {
+  const d = new Date(iso), now = new Date()
+  if (d.toDateString() === now.toDateString()) return time(iso)
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' })
+}
+const size = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('') || '?'
+
+function Avatar({ name, url, photo, group }: { name: string; url?: string | null; photo?: string; group?: boolean }) {
+  const src = photo ?? url
+  return <span className={`mx-av${group ? ' group' : ''}`}>{src ? <img src={src} alt="" /> : group ? <Users size={18} /> : initials(name)}</span>
+}
+
+// ---------- key setup and unlock ----------
+function PinSetup({ me, reset, onDone }: { me: { id: number; name: string }; reset?: boolean; onDone: (keys: NonNullable<Keys>, engine: Engine) => void }) {
+  const [pin, setPin] = useState(''), [again, setAgain] = useState(''), [ok, setOk] = useState(false)
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const problem = pinProblem(pin)
+  const go = async () => {
+    if (problem) return setErr(problem)
+    if (pin !== again) return setErr('The two PINs are not the same.')
+    setBusy(true); setErr('')
+    try {
+      const { pub, priv } = await newIdentity()
+      const fp = await fingerprintOf(pub)
+      const backup = await makeBackup(priv, pin)
+      const res = await api<{ keys: NonNullable<Keys> }>('/api/messages/me', { method: 'POST', json: { pub, backup, fp, reset: !!reset } })
+      const identity = await importIdentity(priv)
+      await saveDeviceKeys(me.id, fp, identity)
+      onDone(res.keys, new Engine(me, fp, identity, pub))
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not set up your keys.'); setBusy(false) }
+  }
+  return <div className="mx-gate">
+    <div className="mx-gate-card">
+      <span className="mx-gate-icon"><Lock size={26} /></span>
+      <h1>{reset ? 'Start fresh with a new Chat PIN' : 'Set your Chat PIN'}</h1>
+      <p>Your messages are end-to-end encrypted. Only the people in a chat can read them. Not the site, not the admin.</p>
+      <p>The Chat PIN locks your keys so you can open your chats on another device. It never leaves this browser.</p>
+      <div className="mx-warn"><ShieldAlert size={18} /><span><strong>Nobody can recover a forgotten Chat PIN.</strong> If you forget it and lose your devices, your old messages are gone for good. Not even the admin can bring them back.</span></div>
+      {reset && <div className="mx-warn bad"><ShieldAlert size={18} /><span>Starting fresh makes new keys. Messages you got before can’t be opened anymore on any device. Your chats stay, and new messages work again once the others open the chat.</span></div>}
+      <label>Chat PIN (at least {MIN_PIN} characters, letters and numbers)<input type="password" autoComplete="new-password" value={pin} onChange={e => setPin(e.target.value)} /></label>
+      <label>Type it again<input type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && ok) void go() }} /></label>
+      <label className="mx-check"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} /> I understand that a forgotten Chat PIN can’t be recovered.</label>
+      {err && <p className="mx-err">{err}</p>}
+      <button className="btn primary" disabled={busy || !ok || !pin} onClick={go}>{busy ? <><Loader2 className="spin" size={16} /> Making your keys…</> : reset ? 'Make new keys' : 'Turn on encrypted chat'}</button>
+    </div>
+  </div>
+}
+
+function PinUnlock({ me, keys, onDone, onReset }: { me: { id: number; name: string }; keys: NonNullable<Keys>; onDone: (engine: Engine) => void; onReset: () => void }) {
+  const [pin, setPin] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const go = async () => {
+    setBusy(true); setErr('')
+    try {
+      const identity = await openBackup(keys.backup, pin)
+      await saveDeviceKeys(me.id, keys.fp, identity)
+      onDone(new Engine(me, keys.fp, identity, keys.pub))
+    } catch { setErr('That Chat PIN is not right.'); setBusy(false) }
+  }
+  return <div className="mx-gate">
+    <div className="mx-gate-card">
+      <span className="mx-gate-icon"><Lock size={26} /></span>
+      <h1>Enter your Chat PIN</h1>
+      <p>This device doesn’t have your chat keys yet. Your Chat PIN opens them here. It never leaves this browser.</p>
+      <label>Chat PIN<input type="password" autoFocus autoComplete="current-password" value={pin} onChange={e => setPin(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void go() }} /></label>
+      {err && <p className="mx-err">{err}</p>}
+      <button className="btn primary" disabled={busy || !pin} onClick={go}>{busy ? <><Loader2 className="spin" size={16} /> Opening…</> : 'Open my chats'}</button>
+      <button className="mx-link" onClick={onReset}>Forgot your Chat PIN? Start fresh</button>
+    </div>
+  </div>
+}
+
+// ---------- the main page ----------
+export default function MessagesClient() {
+  const [boot, setBoot] = useState<Boot>({ phase: 'loading' })
+  const start = useCallback(async () => {
+    try {
+      const { user, keys } = await api<{ user: { id: number; name: string }; keys: Keys }>('/api/messages/me')
+      if (!keys) return setBoot({ phase: 'setup', me: user })
+      const local = await loadDeviceKeys(user.id)
+      if (local && local.fp === keys.fp) return setBoot({ phase: 'ready', keys, engine: new Engine(user, keys.fp, local.identity, keys.pub) })
+      setBoot({ phase: 'unlock', me: user, keys })
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { window.location.href = '/login?next=/messages'; return }
+      setBoot({ phase: 'error', message: e instanceof Error ? e.message : 'Messages could not load.' })
+    }
+  }, [])
+  useEffect(() => { void start() }, [start])
+
+  if (boot.phase === 'loading') return <div className="mx-gate"><Loader2 className="spin" size={28} /></div>
+  if (boot.phase === 'error') return <div className="mx-gate"><div className="mx-gate-card"><h1>Messages</h1><p className="mx-err">{boot.message}</p></div></div>
+  if (boot.phase === 'setup') return <PinSetup me={boot.me} reset={boot.reset} onDone={(keys, engine) => setBoot({ phase: 'ready', keys, engine })} />
+  if (boot.phase === 'unlock') return <PinUnlock me={boot.me} keys={boot.keys} onDone={engine => setBoot({ phase: 'ready', keys: boot.keys, engine })} onReset={() => setBoot({ phase: 'setup', me: boot.me, reset: true })} />
+  return <Chats engine={boot.engine} keys={boot.keys} onLock={async () => { await forgetDeviceKeys(boot.engine.me.id); window.location.reload() }} />
+}
+
+type Dialog = null | 'new' | 'group' | 'info' | 'settings' | 'report'
+
+function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Keys>; onLock: () => void }) {
+  const me = engine.me
+  const [convs, setConvs] = useState<Conv[]>([])
+  const [blocked, setBlocked] = useState<number[]>([])
+  const [metas, setMetas] = useState<Record<string, GroupMeta | null>>({})
+  const [previews, setPreviews] = useState<Record<string, string>>({})
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [filter, setFilter] = useState('')
+  const [tab, setTab] = useState<'chats' | 'friends'>('chats')
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [notice, setNotice] = useState('')
+  const rotating = useRef(new Set<string>())
+  const unreadRef = useRef(-1)
+
+  const refresh = useCallback(async () => {
+    const st = await api<{ conversations: Conv[]; blocked: number[] }>('/api/messages/state')
+    for (const c of st.conversations) { await engine.learn(c.members); await engine.learnWraps(c.id, c.wraps) }
+    setConvs(st.conversations); setBlocked(st.blocked); setLoaded(true)
+    // group names and last-message previews, decrypted here
+    const nextMeta: Record<string, GroupMeta | null> = {}, nextPrev: Record<string, string> = {}
+    await Promise.all(st.conversations.map(async c => {
+      if (c.type === 'group') nextMeta[c.id] = await engine.meta(c)
+      if (c.last) {
+        if (c.last.kind === 'system') nextPrev[c.id] = systemText(c.last.system, c.members, me.id)
+        else { const d = await engine.decrypt(c.id, c.last); nextPrev[c.id] = d.payload ? previewOf(d.payload) : '🔒 Encrypted message' }
+      }
+    }))
+    setMetas(m => ({ ...m, ...nextMeta })); setPreviews(nextPrev)
+    // someone joined, left or got new keys: whoever is here makes the new key (only one of us succeeds)
+    for (const c of st.conversations) {
+      if (!c.rotateNeeded || c.left || rotating.current.has(c.id)) continue
+      if (c.type === 'group' && !nextMeta[c.id]) continue
+      rotating.current.add(c.id)
+      setTimeout(() => { engine.rotate(c.id, nextMeta[c.id] ?? undefined).catch(() => {}).finally(() => { rotating.current.delete(c.id) }) }, Math.random() * 1500)
+    }
+    // tab title and a browser notice (never with the text) when something new arrives in the background
+    const total = st.conversations.reduce((n, c) => n + c.unread, 0)
+    document.title = total ? `(${total}) Messages | BAPPI` : 'Messages | BAPPI'
+    if (unreadRef.current >= 0 && total > unreadRef.current && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      const c = st.conversations.find(x => x.unread > 0)
+      const who = c ? (c.last ? c.members.find(m => m.id === c.last!.sender)?.name : null) ?? 'someone' : 'someone'
+      try { new Notification('BAPPI Messages', { body: `New message from ${who}`, icon: '/icon-192.png', tag: 'bappi-messages' }) } catch { /* not allowed here */ }
+    }
+    unreadRef.current = total
+  }, [engine, me.id])
+
+  useEffect(() => {
+    let stop = false, timer: ReturnType<typeof setTimeout>
+    const loop = async () => {
+      try { await refresh() } catch (e) { if (e instanceof ApiError && e.status === 403) setNotice(e.message) }
+      if (!stop) timer = setTimeout(loop, document.hidden ? 12000 : 3000)
+    }
+    void loop()
+    const wake = () => { if (!document.hidden) { clearTimeout(timer); void loop() } }
+    document.addEventListener('visibilitychange', wake)
+    return () => { stop = true; clearTimeout(timer); document.removeEventListener('visibilitychange', wake) }
+  }, [refresh])
+
+  const title = (c: Conv) => c.type === 'group' ? metas[c.id]?.name ?? 'Encrypted group' : c.members.find(m => m.id !== me.id)?.name ?? 'Chat'
+  const list = convs.filter(c => !filter || title(c).toLowerCase().includes(filter.toLowerCase()))
+  const current = convs.find(c => c.id === openId) ?? null
+
+  const startDirect = async (m: Member) => {
+    const res = await engine.createDirect(m)
+    await refresh(); setOpenId(res.id); setDialog(null)
+  }
+  const startGroup = async (name: string, photo: string | undefined, people: Member[]) => {
+    const res = await engine.createGroup({ name, photo }, people)
+    await refresh(); setOpenId(res.id); setDialog(null)
+  }
+
+  return <div className={`mx${current ? ' has-open' : ''}`}>
+    <aside className="mx-side">
+      <div className="mx-side-top">
+        <h1>Messages</h1>
+        <div className="mx-side-tools">
+          <button className="mx-icon" title="New chat" onClick={() => setDialog('new')}><MessageSquarePlus size={18} /></button>
+          <button className="mx-icon" title="New group" onClick={() => setDialog('group')}><Users size={18} /></button>
+          <button className="mx-icon" title="Security and settings" onClick={() => setDialog('settings')}><Shield size={18} /></button>
+        </div>
+      </div>
+      <div className="mx-tabs"><button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>Chats</button><button className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>Friends</button></div>
+      <label className="mx-search"><Search size={15} /><input placeholder={tab === 'chats' ? 'Search chats' : 'Search friends'} value={filter} onChange={e => setFilter(e.target.value)} /></label>
+      {notice && <p className="mx-err">{notice}</p>}
+      {tab === 'friends' ? <Friends engine={engine} filter={filter} blocked={blocked} refresh={refresh} onMessage={async m => { await startDirect(m); setTab('chats') }} /> : <div className="mx-list">
+        {!loaded && <div className="mx-empty"><Loader2 className="spin" size={20} /></div>}
+        {loaded && !list.length && <div className="mx-empty"><Lock size={22} /><p>No chats yet. Start one with someone who uses Messages.</p><button className="btn primary" onClick={() => setDialog('new')}>New chat</button></div>}
+        {list.map(c => {
+          const other = c.members.find(m => m.id !== me.id)
+          return <button key={c.id} className={`mx-row${c.id === openId ? ' on' : ''}${c.unread ? ' unread' : ''}`} onClick={() => setOpenId(c.id)}>
+            <Avatar name={title(c)} url={c.type === 'direct' ? other?.avatarUrl : null} photo={metas[c.id]?.photo} group={c.type === 'group'} />
+            <span className="mx-row-main">
+              <span className="mx-row-top"><strong>{title(c)}</strong><em>{day(c.lastMessageAt)}</em></span>
+              <span className="mx-row-sub"><span>{c.members.some(m => m.typing && m.id !== me.id) ? 'typing…' : c.left ? 'You left this group' : previews[c.id] ?? ''}</span>{c.unread > 0 && <b>{c.unread > 99 ? '99+' : c.unread}</b>}</span>
+            </span>
+          </button>
+        })}
+      </div>}
+      <p className="mx-foot"><Lock size={12} /> End-to-end encrypted</p>
+    </aside>
+    <main className="mx-main">
+      {current
+        ? <ChatView key={current.id} engine={engine} conv={current} title={title(current)} meta={metas[current.id] ?? null} blocked={blocked} refresh={refresh} onBack={() => setOpenId(null)} openInfo={() => setDialog('info')} />
+        : <div className="mx-blank"><Lock size={34} /><h2>Your messages are private</h2><p>Only the people in a chat can read it. The server sees who talks to whom and when, but never what you write or send.</p></div>}
+    </main>
+    {dialog === 'new' && <PeoplePicker engine={engine} title="New chat" onClose={() => setDialog(null)} onPick={async p => { await startDirect(p[0]) }} />}
+    {dialog === 'group' && <PeoplePicker engine={engine} title="New group" group onClose={() => setDialog(null)} onPick={async (p, name, photo) => { await startGroup(name ?? '', photo, p) }} />}
+    {dialog === 'info' && current && <InfoPanel engine={engine} conv={current} meta={metas[current.id] ?? null} blocked={blocked} keys={keys} refresh={refresh} onClose={() => setDialog(null)} onReport={() => setDialog('report')} onLeft={() => { setDialog(null); setOpenId(null) }} />}
+    {dialog === 'report' && current && <ReportDialog engine={engine} conv={current} onClose={() => setDialog(null)} />}
+    {dialog === 'settings' && <Settings engine={engine} keys={keys} onClose={() => setDialog(null)} onLock={onLock} />}
+  </div>
+}
+
+// Everyone on the site is a friend by default. Unfriend takes someone off your list (add them back any time);
+// Block stops direct messages both ways.
+type Friend = { id: number; name: string; avatarUrl: string | null; removed: boolean; fp: string | null; pub: PublicKeys | null }
+function Friends({ engine, filter, blocked, refresh, onMessage }: { engine: Engine; filter: string; blocked: number[]; refresh: () => Promise<void>; onMessage: (m: Member) => Promise<void> }) {
+  const [list, setList] = useState<Friend[] | null>(null)
+  const [busy, setBusy] = useState<number | null>(null), [err, setErr] = useState('')
+  const load = useCallback(() => api<{ friends: Friend[] }>('/api/messages/friends').then(r => setList(r.friends)).catch(e => setErr(e.message)), [])
+  useEffect(() => { void load() }, [load])
+  const act = async (id: number, fn: () => Promise<unknown>) => { setBusy(id); setErr(''); try { await fn(); await Promise.all([load(), refresh()]) } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work.') } setBusy(null) }
+  if (!list) return <div className="mx-list"><div className="mx-empty">{err ? <p className="mx-err">{err}</p> : <Loader2 className="spin" size={20} />}</div></div>
+  const match = (f: Friend) => !filter || f.name.toLowerCase().includes(filter.toLowerCase())
+  const friends = list.filter(f => !f.removed && match(f)), removed = list.filter(f => f.removed && match(f))
+  const row = (f: Friend) => {
+    const isBlocked = blocked.includes(f.id)
+    return <div key={f.id} className="mx-friend">
+      <Avatar name={f.name} url={f.avatarUrl} />
+      <span className="mx-friend-name"><strong>{f.name}</strong><em>{isBlocked ? 'Blocked' : f.pub ? 'Uses Messages' : 'Hasn’t turned on Messages yet'}</em></span>
+      {!f.removed && f.pub && !isBlocked && <button className="mx-icon" title={`Message ${f.name}`} disabled={busy === f.id} onClick={() => act(f.id, () => onMessage({ ...f, role: 'member', active: true, lastReadId: 0, typing: false }))}><MessageSquarePlus size={16} /></button>}
+      {f.removed
+        ? <button className="mx-icon" title="Add back to friends" disabled={busy === f.id} onClick={() => act(f.id, () => api('/api/messages/friends', { method: 'POST', json: { userId: f.id, friend: true } }))}><UserCheck size={16} /></button>
+        : <button className="mx-icon" title="Unfriend" disabled={busy === f.id} onClick={() => { if (confirm(`Unfriend ${f.name}? You can add them back any time.`)) void act(f.id, () => api('/api/messages/friends', { method: 'POST', json: { userId: f.id, friend: false } })) }}><UserX size={16} /></button>}
+      <button className={`mx-icon${isBlocked ? ' mx-danger' : ''}`} title={isBlocked ? 'Unblock' : 'Block'} disabled={busy === f.id} onClick={() => { if (isBlocked || confirm(`Block ${f.name}? Neither of you can send direct messages until you unblock.`)) void act(f.id, () => api('/api/messages/blocks', { method: 'POST', json: { userId: f.id, block: !isBlocked } })) }}><Ban size={16} /></button>
+    </div>
+  }
+  void engine
+  return <div className="mx-list">
+    {err && <p className="mx-err">{err}</p>}
+    <p className="mx-hint mx-pad">{friends.length} friends. Everyone on BAPPI is your friend by default.</p>
+    {friends.map(row)}
+    {removed.length > 0 && <><p className="mx-hint mx-pad">Unfriended</p>{removed.map(row)}</>}
+  </div>
+}
+
+const previewOf = (p: Payload) => p.t === 'text' ? p.body.slice(0, 80) : p.t === 'file' ? `📎 ${p.file.name}` : ''
+function systemText(s: Record<string, unknown> | null, members: Member[], meId: number) {
+  const name = (id: unknown) => Number(id) === meId ? 'you' : members.find(m => m.id === Number(id))?.name ?? 'someone'
+  const users = (Array.isArray(s?.users) ? s!.users : []).map(name).join(', ')
+  switch (s?.e) {
+    case 'created': return 'Chat started. Messages are end-to-end encrypted.'
+    case 'added': return `Added ${users}`
+    case 'removed': return `Removed ${users}`
+    case 'left': return 'Left the group'
+    case 'meta': return 'Changed the group name or photo'
+    default: return ''
+  }
+}
+
+// ---------- one chat ----------
+function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInfo }: { engine: Engine; conv: Conv; title: string; meta: GroupMeta | null; blocked: number[]; refresh: () => Promise<void>; onBack: () => void; openInfo: () => void }) {
+  const me = engine.me
+  const [msgs, setMsgs] = useState<Shown[]>([])
+  const [more, setMore] = useState(false)
+  const [text, setText] = useState('')
+  const [reply, setReply] = useState<Shown | null>(null)
+  const [emoji, setEmoji] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [upload, setUpload] = useState<{ name: string; pct: number } | null>(null)
+  const lastId = useRef(0)
+  const scroller = useRef<HTMLDivElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const typingSent = useRef(0)
+  const stick = useRef(true)
+
+  const add = useCallback(async (raw: { messages: Shown[]; wraps: Record<string, never> }, mode: 'append' | 'prepend' | 'replace') => {
+    await engine.learnWraps(conv.id, raw.wraps)
+    const shown = await Promise.all(raw.messages.map(m => engine.decrypt(conv.id, m)))
+    setMsgs(prev => {
+      const base = mode === 'replace' ? [] : prev
+      const seen = new Set(base.map(m => m.id))
+      const fresh = shown.filter(m => !seen.has(m.id))
+      return mode === 'prepend' ? [...fresh, ...base] : [...base, ...fresh]
+    })
+    for (const m of shown) lastId.current = Math.max(lastId.current, m.id)
+  }, [engine, conv.id])
+
+  useEffect(() => {
+    let stop = false, timer: ReturnType<typeof setTimeout>
+    void (async () => {
+      try {
+        const first = await api<{ messages: Shown[]; wraps: Record<string, never>; more: boolean }>(`/api/messages/conversations/${conv.id}/messages`)
+        setMore(first.more); await add(first, 'replace')
+      } catch (e) { setErr(e instanceof Error ? e.message : 'Could not load messages.') }
+      const loop = async () => {
+        try { const r = await api<{ messages: Shown[]; wraps: Record<string, never> }>(`/api/messages/conversations/${conv.id}/messages?after=${lastId.current}`); if (r.messages.length) await add(r, 'append') } catch { /* next round */ }
+        if (!stop) timer = setTimeout(loop, document.hidden ? 12000 : 2500)
+      }
+      timer = setTimeout(loop, 2500)
+    })()
+    return () => { stop = true; clearTimeout(timer) }
+  }, [conv.id, add])
+
+  // keep to the bottom unless you scrolled up; mark as read while the chat is open and visible
+  useEffect(() => {
+    const el = scroller.current
+    if (el && stick.current) el.scrollTop = el.scrollHeight
+    const last = msgs.filter(m => m.kind === 'msg').at(-1)
+    if (last && !document.hidden && !conv.left && last.id > conv.lastReadId) void api(`/api/messages/conversations/${conv.id}/read`, { method: 'POST', json: { lastId: last.id } }).catch(() => {})
+  }, [msgs, conv.id, conv.lastReadId, conv.left])
+
+  const loadOlder = async () => {
+    const first = msgs[0]
+    if (!first) return
+    const el = scroller.current, h = el?.scrollHeight ?? 0
+    stick.current = false
+    const r = await api<{ messages: Shown[]; wraps: Record<string, never>; more: boolean }>(`/api/messages/conversations/${conv.id}/messages?before=${first.id}`)
+    setMore(r.more); await add(r, 'prepend')
+    requestAnimationFrame(() => { if (el) el.scrollTop = el.scrollHeight - h })
+  }
+
+  // sends with the newest key; if the key just changed (someone joined or left), refresh and try once more
+  const sendPayload = async (payload: Payload, kind: 'msg' | 'meta' = 'msg') => {
+    const attempt = async (c: Conv) => engine.send(c, payload, kind)
+    try { await attempt(conv) } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 409) throw e
+      if (e.message === 'rotate' || e.message === 'no-key') { await engine.rotate(conv.id, meta ?? undefined).catch(() => {}) }
+      const st = await api<{ conversations: Conv[] }>('/api/messages/state')
+      const fresh = st.conversations.find(c => c.id === conv.id)
+      if (!fresh) throw e
+      await engine.learn(fresh.members); await engine.learnWraps(fresh.id, fresh.wraps)
+      try { await attempt(fresh) } catch (e2) {
+        if (e2 instanceof ApiError && e2.message === 'no-key') throw new Error('Waiting for someone in this chat to share the new key with this device. Try again when they open the chat.')
+        throw e2
+      }
+    }
+    stick.current = true
+    const r = await api<{ messages: Shown[]; wraps: Record<string, never> }>(`/api/messages/conversations/${conv.id}/messages?after=${lastId.current}`)
+    await add(r, 'append')
+    void refresh()
+  }
+
+  const submit = async () => {
+    const body = text.trim()
+    if (!body || busy) return
+    setBusy(true); setErr('')
+    try {
+      await sendPayload({ t: 'text', body: body.slice(0, 20000), reply: reply?.id, n: crypto.randomUUID() })
+      setText(''); setReply(null); setEmoji(false)
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Not sent. Try again.') }
+    setBusy(false)
+  }
+  const sendFile = async (file: File) => {
+    if (file.size > 25 * 1024 * 1024) return setErr('Files can be up to 25 MB.')
+    setErr(''); setUpload({ name: file.name, pct: 0 })
+    try {
+      const info = await engine.uploadFile(conv.id, file, pct => setUpload({ name: file.name, pct }))
+      await sendPayload({ t: 'file', file: info, reply: reply?.id, n: crypto.randomUUID() })
+      setReply(null)
+    } catch (e) { setErr(e instanceof Error ? e.message : 'The file was not sent.') }
+    setUpload(null)
+  }
+  const react = async (target: Shown, e: string) => {
+    const mine = reactionsFor(target.id).find(r => r.e === e)?.mine ?? false
+    try { await sendPayload({ t: 'react', target: target.id, e, on: !mine }, 'meta') } catch (er) { setErr(er instanceof Error ? er.message : 'Could not react.') }
+  }
+  const typing = () => {
+    if (Date.now() - typingSent.current < 3000 || conv.left) return
+    typingSent.current = Date.now()
+    void api(`/api/messages/conversations/${conv.id}/read`, { method: 'POST', json: { typing: true } }).catch(() => {})
+  }
+
+  // reactions: the latest on/off per person and emoji wins
+  const reactions = useMemo(() => {
+    const map = new Map<number, Map<string, Set<number>>>()
+    for (const m of msgs) {
+      if (m.kind !== 'meta' || m.payload?.t !== 'react') continue
+      const p = m.payload
+      const byE = map.get(p.target) ?? new Map<string, Set<number>>()
+      const who = byE.get(p.e) ?? new Set<number>()
+      if (p.on) who.add(m.sender); else who.delete(m.sender)
+      byE.set(p.e, who); map.set(p.target, byE)
+    }
+    return map
+  }, [msgs])
+  const reactionsFor = (id: number) => Array.from(reactions.get(id) ?? []).filter(([, who]) => who.size).map(([e, who]) => ({ e, n: who.size, mine: who.has(me.id) }))
+
+  const visible = msgs.filter(m => m.kind !== 'meta')
+  const byId = new Map(msgs.map(m => [m.id, m]))
+  const others = conv.members.filter(m => m.id !== me.id && m.active)
+  const typers = others.filter(m => m.typing)
+  const myLast = [...visible].reverse().find(m => m.sender === me.id && m.kind === 'msg')
+  const seenBy = myLast ? others.filter(o => o.lastReadId >= myLast.id) : []
+  const otherId = conv.type === 'direct' ? conv.members.find(m => m.id !== me.id)?.id : undefined
+  const isBlocked = otherId != null && blocked.includes(otherId)
+  const nameOf = (id: number) => id === me.id ? 'You' : conv.members.find(m => m.id === id)?.name ?? 'Someone'
+  const other = conv.members.find(m => m.id !== me.id)
+
+  return <section className="mx-chat">
+    <header className="mx-chat-top">
+      <button className="mx-icon mx-back" onClick={onBack} aria-label="Back"><ArrowLeft size={18} /></button>
+      <Avatar name={title} url={conv.type === 'direct' ? other?.avatarUrl : null} photo={meta?.photo} group={conv.type === 'group'} />
+      <div className="mx-chat-name">
+        <strong>{title}</strong>
+        <em>{typers.length ? `${typers.map(t => t.name).join(', ')} typing…` : conv.type === 'group' ? `${conv.members.filter(m => m.active).length} people` : <><Lock size={11} /> End-to-end encrypted</>}</em>
+      </div>
+      <button className="mx-icon" onClick={openInfo} title="Chat info"><Info size={18} /></button>
+    </header>
+    <div className="mx-scroll" ref={scroller} onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }}>
+      {more && <button className="mx-older" onClick={loadOlder}>Load older messages</button>}
+      {visible.map((m, i) => {
+        const prev = visible[i - 1]
+        const newDay = !prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString()
+        const dayLine = newDay ? <div className="mx-day"><span>{new Date(m.at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span></div> : null
+        if (m.kind === 'system') return <div key={m.id}>{dayLine}<div className="mx-sys">{nameOf(m.sender)} · {systemText(m.system, conv.members, me.id)}</div></div>
+        const mine = m.sender === me.id
+        const grouped = prev && prev.sender === m.sender && prev.kind === 'msg' && !newDay && new Date(m.at).getTime() - new Date(prev.at).getTime() < 5 * 60_000
+        const p = m.payload
+        const replied = p && p.t !== 'react' && p.reply ? byId.get(p.reply) : undefined
+        const rx = reactionsFor(m.id)
+        return <div key={m.id}>
+          {dayLine}
+          <div className={`mx-msg${mine ? ' mine' : ''}${grouped ? ' grouped' : ''}`}>
+            {!mine && conv.type === 'group' && !grouped && <span className="mx-who">{nameOf(m.sender)}</span>}
+            <div className="mx-bubble-wrap">
+              <div className="mx-bubble">
+                {replied && <div className="mx-quote"><strong>{nameOf(replied.sender)}</strong><span>{replied.payload ? previewOf(replied.payload as Payload) : '🔒'}</span></div>}
+                {m.error ? <span className="mx-locked"><Lock size={13} /> This message can’t be opened on this device.</span>
+                  : p?.t === 'text' ? <span className="mx-text">{p.body}</span>
+                    : p?.t === 'file' ? <FileBubble engine={engine} file={p.file} /> : null}
+                <span className="mx-meta">{m.verified === false && !m.error && <span title="The sender’s signature could not be checked"><ShieldAlert size={11} /></span>}{time(m.at)}{mine && m.id === myLast?.id && (seenBy.length ? <CheckCheck size={13} className="seen" /> : <Check size={13} />)}</span>
+              </div>
+              {!conv.left && !m.error && <div className="mx-hover">
+                {QUICK.map(e => <button key={e} onClick={() => react(m, e)}>{e}</button>)}
+                <button title="Reply" onClick={() => setReply(m)}><Reply size={14} /></button>
+              </div>}
+            </div>
+            {rx.length > 0 && <div className="mx-rx">{rx.map(r => <button key={r.e} className={r.mine ? 'mine' : ''} onClick={() => react(m, r.e)}>{r.e}{r.n > 1 ? ` ${r.n}` : ''}</button>)}</div>}
+            {mine && m.id === myLast?.id && <span className="mx-seen">{seenBy.length ? (conv.type === 'group' ? `Seen by ${seenBy.length}` : 'Seen') : 'Sent'}</span>}
+          </div>
+        </div>
+      })}
+    </div>
+    {conv.left ? <div className="mx-closed">You’re no longer in this group. You can still read the messages from before.</div>
+      : isBlocked ? <div className="mx-closed">You blocked this person. Unblock them in chat info to send messages.</div>
+        : <footer className="mx-compose">
+          {err && <p className="mx-err">{err} <button className="mx-link" onClick={() => setErr('')}>Hide</button></p>}
+          {reply && <div className="mx-replying"><Reply size={14} /><span>Replying to <strong>{nameOf(reply.sender)}</strong>: {reply.payload ? previewOf(reply.payload as Payload) : ''}</span><button className="mx-icon" onClick={() => setReply(null)}><X size={14} /></button></div>}
+          {upload && <div className="mx-replying"><Loader2 className="spin" size={14} /><span>Encrypting and sending {upload.name}… {Math.round(upload.pct)}%</span></div>}
+          {emoji && <div className="mx-emoji">{EMOJI.map(e => <button key={e} onClick={() => setText(t => t + e)}>{e}</button>)}</div>}
+          <div className="mx-compose-row">
+            <button className="mx-icon" title="Emoji" onClick={() => setEmoji(v => !v)}><Smile size={20} /></button>
+            <button className="mx-icon" title="Send a file (up to 25 MB)" disabled={!!upload} onClick={() => fileInput.current?.click()}><Paperclip size={20} /></button>
+            <input ref={fileInput} type="file" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void sendFile(f) }} />
+            <textarea rows={1} placeholder="Write a message" value={text} maxLength={20000} onChange={e => { setText(e.target.value); typing() }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit() } }} onPaste={e => { const f = e.clipboardData.files?.[0]; if (f) { e.preventDefault(); void sendFile(f) } }} />
+            <button className="mx-send" disabled={busy || !text.trim()} onClick={submit} aria-label="Send">{busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}</button>
+          </div>
+        </footer>}
+  </section>
+}
+
+function FileBubble({ engine, file }: { engine: Engine; file: FileInfo }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const image = isPreviewImage(file.type) && file.size <= 12 * 1024 * 1024
+  useEffect(() => {
+    if (!image) return
+    let made: string | null = null, stop = false
+    engine.downloadFile(file).then(b => { if (!stop) { made = URL.createObjectURL(b); setUrl(made) } }).catch(() => setErr('Could not open the picture.'))
+    return () => { stop = true; if (made) URL.revokeObjectURL(made) }
+  }, [engine, file, image])
+  const save = async () => {
+    setBusy(true); setErr('')
+    try {
+      const blob = await engine.downloadFile(file)
+      const href = URL.createObjectURL(blob)
+      const a = document.createElement('a'); a.href = href; a.download = file.name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(href), 30_000)
+    } catch { setErr('Could not download the file.') }
+    setBusy(false)
+  }
+  return <div className="mx-file">
+    {image && (url ? <img src={url} alt={file.name} onClick={save} /> : !err && <div className="mx-img-wait"><Loader2 className="spin" size={18} /></div>)}
+    <div className="mx-file-row">
+      <FileText size={18} />
+      <span><strong>{file.name}</strong><em>{size(file.size)}</em></span>
+      <button className="mx-icon" onClick={save} disabled={busy} title="Download">{busy ? <Loader2 className="spin" size={16} /> : <Download size={16} />}</button>
+    </div>
+    {err && <em className="mx-err">{err}</em>}
+  </div>
+}
+
+// ---------- dialogs ----------
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [onClose])
+  return <div className="mx-modal" onClick={onClose}><div className="mx-modal-card" onClick={e => e.stopPropagation()}><header><h2>{title}</h2><button className="mx-icon" onClick={onClose}><X size={18} /></button></header>{children}</div></div>
+}
+
+async function resizePhoto(file: File): Promise<string> {
+  const img = await createImageBitmap(file)
+  const s = Math.min(1, 256 / Math.max(img.width, img.height))
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s)
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  return c.toDataURL('image/jpeg', 0.82)
+}
+
+function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: { engine: Engine; title: string; group?: boolean; exclude?: number[]; onClose: () => void; onPick: (people: Member[], name?: string, photo?: string) => Promise<void> }) {
+  const [q, setQ] = useState(''), [found, setFound] = useState<Member[]>([]), [picked, setPicked] = useState<Member[]>([])
+  const [name, setName] = useState(''), [photo, setPhoto] = useState<string | undefined>()
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  useEffect(() => {
+    if (q.trim().length < 2) { setFound([]); return }
+    const t = setTimeout(async () => {
+      try {
+        const r = await api<{ users: { id: number; name: string; avatarUrl: string | null; fp: string; pub: PublicKeys }[] }>(`/api/messages/users?q=${encodeURIComponent(q)}`)
+        setFound(r.users.filter(u => !exclude.includes(u.id)).map(u => ({ ...u, role: 'member', active: true, lastReadId: 0, typing: false })))
+      } catch (e) { setErr(e instanceof Error ? e.message : 'Search failed.') }
+    }, 250)
+    return () => clearTimeout(t)
+  }, [q, exclude])
+  const go = async (people: Member[]) => {
+    setBusy(true); setErr('')
+    try { await onPick(people, name.trim(), photo) } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work.'); setBusy(false) }
+  }
+  const showName = group && !exclude.length
+  return <Modal title={title} onClose={onClose}>
+    {showName && <div className="mx-group-head">
+      <label className="mx-photo">{photo ? <img src={photo} alt="" /> : <Users size={20} />}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) setPhoto(await resizePhoto(f)) }} /></label>
+      <input placeholder="Group name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
+    </div>}
+    <label className="mx-search"><Search size={15} /><input autoFocus placeholder="Search by name, or type a full email" value={q} onChange={e => setQ(e.target.value)} /></label>
+    <p className="mx-hint">Only people who have turned on Messages show up.</p>
+    {group && picked.length > 0 && <div className="mx-chips">{picked.map(p => <button key={p.id} onClick={() => setPicked(x => x.filter(y => y.id !== p.id))}>{p.name} <X size={12} /></button>)}</div>}
+    <div className="mx-people">
+      {found.map(u => <button key={u.id} className="mx-person" disabled={busy} onClick={() => group ? setPicked(x => x.some(y => y.id === u.id) ? x : [...x, u]) : void go([u])}>
+        <Avatar name={u.name} url={u.avatarUrl} /><span>{u.name}</span>{group && picked.some(p => p.id === u.id) && <Check size={16} />}
+      </button>)}
+      {q.trim().length >= 2 && !found.length && <p className="mx-hint">Nobody found.</p>}
+    </div>
+    {err && <p className="mx-err">{err}</p>}
+    {group && <button className="btn primary" disabled={busy || !picked.length || (showName && !name.trim())} onClick={() => go(picked)}>{busy ? <Loader2 className="spin" size={16} /> : exclude.length ? 'Add to group' : 'Create group'}</button>}
+  </Modal>
+}
+
+function InfoPanel({ engine, conv, meta, blocked, keys, refresh, onClose, onReport, onLeft }: { engine: Engine; conv: Conv; meta: GroupMeta | null; blocked: number[]; keys: NonNullable<Keys>; refresh: () => Promise<void>; onClose: () => void; onReport: () => void; onLeft: () => void }) {
+  const me = engine.me
+  const [codes, setCodes] = useState<Record<number, string>>({})
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState(meta?.name ?? '')
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const admin = conv.type === 'group' && conv.myRole === 'admin' && !conv.left
+  const other = conv.type === 'direct' ? conv.members.find(m => m.id !== me.id) : undefined
+  const isBlocked = other ? blocked.includes(other.id) : false
+  useEffect(() => {
+    void (async () => {
+      const out: Record<number, string> = {}
+      for (const m of conv.members) if (m.id !== me.id && m.pub) out[m.id] = await safetyCode({ id: me.id, pub: keys.pub }, { id: m.id, pub: m.pub })
+      setCodes(out)
+    })()
+  }, [conv.members, me.id, keys.pub])
+  const act = async (fn: () => Promise<unknown>) => { setBusy(true); setErr(''); try { await fn(); await refresh() } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work.') } setBusy(false) }
+  const remove = (id: number) => act(async () => { await api(`/api/messages/conversations/${conv.id}/members?user=${id}`, { method: 'DELETE' }); if (id !== me.id) await engine.rotate(conv.id, meta ?? undefined).catch(() => {}) })
+  const [showCode, setShowCode] = useState<number | null>(null)
+  if (adding) return <PeoplePicker engine={engine} title="Add people" group exclude={conv.members.filter(m => m.active).map(m => m.id)} onClose={() => setAdding(false)} onPick={async people => {
+    await api(`/api/messages/conversations/${conv.id}/members`, { method: 'POST', json: { userIds: people.map(p => p.id) } })
+    await engine.rotate(conv.id, meta ?? undefined).catch(() => {})
+    await refresh(); setAdding(false)
+  }} />
+  return <Modal title={conv.type === 'group' ? 'Group info' : 'Chat info'} onClose={onClose}>
+    <div className="mx-info-head">
+      <Avatar name={conv.type === 'group' ? meta?.name ?? 'Group' : other?.name ?? ''} url={other?.avatarUrl} photo={meta?.photo} group={conv.type === 'group'} />
+      <strong>{conv.type === 'group' ? meta?.name ?? 'Encrypted group' : other?.name}</strong>
+      <em><Lock size={12} /> End-to-end encrypted</em>
+    </div>
+    {admin && <div className="mx-group-head">
+      <label className="mx-photo" title="Change photo">{meta?.photo ? <img src={meta.photo} alt="" /> : <Users size={20} />}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) { const photo = await resizePhoto(f); await act(() => engine.setMeta(conv, { name: meta?.name ?? name, photo })) } }} /></label>
+      <input value={name} maxLength={80} onChange={e => setName(e.target.value)} />
+      <button className="btn ghost" disabled={busy || !name.trim() || name === meta?.name} onClick={() => act(() => engine.setMeta(conv, { name: name.trim(), photo: meta?.photo }))}>Save</button>
+    </div>}
+    {conv.type === 'group' && <>
+      <h3 className="mx-h3">People</h3>
+      <div className="mx-people">
+        {conv.members.filter(m => m.active).map(m => <div key={m.id} className="mx-person">
+          <Avatar name={m.name} url={m.avatarUrl} /><span>{m.id === me.id ? 'You' : m.name}{m.role === 'admin' && <i> admin</i>}</span>
+          {m.id !== me.id && <button className="mx-icon" title="Safety code" onClick={() => setShowCode(showCode === m.id ? null : m.id)}><Shield size={15} /></button>}
+          {admin && m.id !== me.id && <button className="mx-icon" title="Remove" disabled={busy} onClick={() => remove(m.id)}><UserMinus size={15} /></button>}
+        </div>)}
+      </div>
+      {showCode != null && codes[showCode] && <div className="mx-code"><p>Safety code with {conv.members.find(m => m.id === showCode)?.name}</p><code>{codes[showCode]}</code><p className="mx-hint">If it shows the same digits on their phone, nobody swapped your keys.</p></div>}
+      {admin && <button className="btn ghost" onClick={() => setAdding(true)}><UserPlus size={16} /> Add people</button>}
+      {!conv.left && <button className="btn ghost mx-danger" disabled={busy} onClick={() => { if (confirm('Leave this group? You keep the messages from before.')) void remove(me.id).then(onLeft) }}><LogOut size={16} /> Leave group</button>}
+      <p className="mx-hint">New people read messages from when they join. When someone leaves or is removed, the chat gets a new key, so they can’t read anything new.</p>
+    </>}
+    {other && <>
+      {codes[other.id] && <div className="mx-code"><p>Safety code</p><code>{codes[other.id]}</code><p className="mx-hint">Compare it with {other.name} in person or on a call. The same digits mean nobody swapped your keys. It changes if one of you starts fresh with a new Chat PIN.</p></div>}
+      <button className="btn ghost" disabled={busy} onClick={() => act(() => api('/api/messages/blocks', { method: 'POST', json: { userId: other.id, block: !isBlocked } }))}>{isBlocked ? 'Unblock' : 'Block'} {other.name}</button>
+    </>}
+    <button className="btn ghost mx-danger" onClick={onReport}><Flag size={16} /> Report</button>
+    {err && <p className="mx-err">{err}</p>}
+  </Modal>
+}
+
+function ReportDialog({ engine, conv, onClose }: { engine: Engine; conv: Conv; onClose: () => void }) {
+  const me = engine.me
+  const [msgs, setMsgs] = useState<Shown[]>([])
+  const [pick, setPick] = useState<Set<number>>(new Set())
+  const [reason, setReason] = useState(''), [user, setUser] = useState<number | null>(conv.type === 'direct' ? conv.members.find(m => m.id !== me.id)?.id ?? null : null)
+  const [done, setDone] = useState(false), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  useEffect(() => {
+    void (async () => {
+      const r = await api<{ messages: Shown[]; wraps: Record<string, never> }>(`/api/messages/conversations/${conv.id}/messages`)
+      await engine.learnWraps(conv.id, r.wraps)
+      const all = await Promise.all(r.messages.filter(m => m.kind === 'msg' && m.sender !== me.id).map(m => engine.decrypt(conv.id, m)))
+      setMsgs(all.filter(m => m.payload).slice(-25))
+    })().catch(() => {})
+  }, [engine, conv.id, me.id])
+  const name = (id: number) => conv.members.find(m => m.id === id)?.name ?? 'Someone'
+  const send = async () => {
+    setBusy(true); setErr('')
+    try {
+      const shared = msgs.filter(m => pick.has(m.id)).map(m => ({ id: m.id, sender: name(m.sender), at: m.at, text: m.payload ? previewOf(m.payload as Payload) : '' }))
+      await api('/api/messages/reports', { method: 'POST', json: { reason, userId: user, convId: conv.id, shared } })
+      setDone(true)
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Not sent.') }
+    setBusy(false)
+  }
+  if (done) return <Modal title="Report sent" onClose={onClose}><p>Thanks. The admin will look at it. You can also block this person in chat info.</p></Modal>
+  return <Modal title="Report" onClose={onClose}>
+    <p className="mx-hint">The admin can’t read your chats. Only the messages you tick below are sent with the report, as plain text.</p>
+    {conv.type === 'group' && <label className="mx-field">Who are you reporting?<select value={user ?? ''} onChange={e => setUser(e.target.value ? Number(e.target.value) : null)}><option value="">The whole group</option>{conv.members.filter(m => m.id !== me.id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
+    <label className="mx-field">What happened?<textarea rows={3} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
+    <div className="mx-report-list">
+      {msgs.map(m => <label key={m.id} className="mx-check"><input type="checkbox" checked={pick.has(m.id)} onChange={e => setPick(s => { const n = new Set(s); if (e.target.checked) n.add(m.id); else n.delete(m.id); return n })} /><span><strong>{name(m.sender)}:</strong> {previewOf(m.payload as Payload)}</span></label>)}
+      {!msgs.length && <p className="mx-hint">No messages from others to attach.</p>}
+    </div>
+    {err && <p className="mx-err">{err}</p>}
+    <button className="btn primary" disabled={busy || !reason.trim()} onClick={send}>Send report{pick.size ? ` with ${pick.size} message${pick.size > 1 ? 's' : ''}` : ''}</button>
+  </Modal>
+}
+
+function Settings({ engine, keys, onClose, onLock }: { engine: Engine; keys: NonNullable<Keys>; onClose: () => void; onLock: () => void }) {
+  const [old, setOld] = useState(''), [pin, setPin] = useState(''), [again, setAgain] = useState('')
+  const [msg, setMsg] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  const [perm, setPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied')
+  const change = async () => {
+    const p = pinProblem(pin)
+    if (p) return setErr(p)
+    if (pin !== again) return setErr('The two new PINs are not the same.')
+    setBusy(true); setErr(''); setMsg('')
+    try {
+      const priv = await openBackupRaw(keys.backup, old).catch(() => { throw new Error('Your current Chat PIN is not right.') })
+      const backup = await makeBackup(priv, pin)
+      await api('/api/messages/me', { method: 'POST', json: { pub: keys.pub, backup, fp: keys.fp, changePin: true } })
+      keys.backup = backup
+      setMsg('Your Chat PIN is changed.'); setOld(''); setPin(''); setAgain('')
+    } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work.') }
+    setBusy(false)
+  }
+  return <Modal title="Security" onClose={onClose}>
+    <div className="mx-code"><p>Your key fingerprint</p><code>{engine.fp.match(/.{1,4}/g)?.join(' ')}</code></div>
+    <ul className="mx-facts">
+      <li>Messages, files, emoji, reactions, group names and photos are encrypted in your browser before they are sent.</li>
+      <li>The admin can’t read your chats. If someone bothers you, use Report and choose what to share.</li>
+      <li>The server can see who talks to whom and when, but never what.</li>
+      <li>Messages are never deleted.</li>
+      <li>A forgotten Chat PIN can’t be recovered. Without it and your devices, old messages are gone.</li>
+    </ul>
+    <button className="btn ghost" disabled={perm !== 'default'} onClick={async () => setPerm(await Notification.requestPermission())}><Bell size={16} /> {perm === 'granted' ? 'Notifications are on' : perm === 'denied' ? 'Notifications are blocked in this browser' : 'Turn on notifications'}</button>
+    <p className="mx-hint">A notification only says who wrote, never the message.</p>
+    <h3 className="mx-h3">Change Chat PIN</h3>
+    <label className="mx-field">Current Chat PIN<input type="password" autoComplete="current-password" value={old} onChange={e => setOld(e.target.value)} /></label>
+    <label className="mx-field">New Chat PIN<input type="password" autoComplete="new-password" value={pin} onChange={e => setPin(e.target.value)} /></label>
+    <label className="mx-field">New Chat PIN again<input type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} /></label>
+    {err && <p className="mx-err">{err}</p>}{msg && <p className="mx-ok">{msg}</p>}
+    <button className="btn primary" disabled={busy || !old || !pin} onClick={change}>{busy ? <Loader2 className="spin" size={16} /> : 'Change Chat PIN'}</button>
+    <h3 className="mx-h3">This device</h3>
+    <button className="btn ghost mx-danger" onClick={() => { if (confirm('Lock Messages on this device? You will need your Chat PIN to open your chats here again.')) onLock() }}><Lock size={16} /> Lock on this device</button>
+    <p className="mx-hint">Use this on a shared computer. Your chat keys are removed from this browser.</p>
+  </Modal>
+}
