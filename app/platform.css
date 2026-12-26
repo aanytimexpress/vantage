@@ -165,23 +165,23 @@ html, body { overflow-x: hidden; }
 
 /* ALPHA 12 chat popup (components/MessagesDock.tsx) */
 .md-bubble-wrap { position: fixed; right: 20px; bottom: 20px; z-index: 900; }
-.md-bubble { position: relative; display: grid; place-items: center; width: 58px; height: 58px; border: 0; border-radius: 50%; background: linear-gradient(135deg, #ffaa3c, #ff7043 60%, #ec4899); color: #fff; cursor: pointer; box-shadow: 0 12px 30px -8px rgba(255, 112, 67, .7); transition: transform .15s; }
+.md-bubble { position: relative; display: grid; place-items: center; width: 58px; height: 58px; border: 0; border-radius: 50%; background: linear-gradient(135deg, #ffb36b, #ff7a8a 60%, #c084fc); color: #fff; cursor: pointer; box-shadow: 0 0 0 5px rgba(255, 140, 140, .14), 0 12px 30px -8px rgba(255, 122, 138, .75); transition: transform .15s; }
 .md-bubble:hover { transform: scale(1.06); }
 .md-bubble b { position: absolute; top: -2px; right: -2px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: #e11d48; color: #fff; font-size: 11.5px; font-weight: 800; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--bg-deep, #111); }
 .md-bubble-x { position: absolute; top: -6px; left: -6px; display: none; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--bg-3, #333); color: var(--text, #ddd); cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
 .md-bubble-wrap:hover .md-bubble-x, .md-bubble-x:focus-visible { display: grid; }
 @media (hover: none) { .md-bubble-x { display: grid; } }
-.md-panel { position: fixed; right: 20px; bottom: 20px; z-index: 900; display: flex; flex-direction: column; width: 340px; height: min(470px, calc(100dvh - 100px)); overflow: hidden; border-radius: 16px; background: var(--bg, #1e1f22); box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .6), 0 0 0 1px var(--line, rgba(255,255,255,.08)); animation: md-up .2s ease both; }
+.md-panel { position: fixed; right: 20px; bottom: 20px; z-index: 900; display: flex; flex-direction: column; width: 340px; height: min(470px, calc(100dvh - 100px)); overflow: hidden; border-radius: 22px; background: #1c1a2b; box-shadow: 0 28px 70px -14px rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 255, 255, .08); animation: md-up .2s ease both; }
 .md-panel[hidden] { display: none; }
 .md-panel.full { inset: 0; width: auto; height: auto; border-radius: 0; z-index: 1001; animation: none; }
 @keyframes md-up { from { opacity: 0; transform: translateY(16px); } }
-.md-head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 4px 0 10px; background: linear-gradient(90deg, #ff8a3c, #ff6a4a 70%, #ec4899); color: #fff; }
-.md-head img { border-radius: 8px; }
+.md-head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 4px 0 10px; background: linear-gradient(100deg, #ffb36b, #ff7a8a 55%, #c084fc); color: #fff; }
+.md-head img { border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .5); }
 .md-head strong { font-size: 15px; font-weight: 800; letter-spacing: .3px; }
 .md-lock { flex: 1; min-width: 0; overflow: hidden; color: #ffe9dc; font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
-.md-head button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: #fff; cursor: pointer; }
+.md-head button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer; }
 .md-head button:hover { background: rgba(255, 255, 255, .18); }
-.md-frame { flex: 1; width: 100%; border: 0; background: var(--bg, #1e1f22); }
+.md-frame { flex: 1; width: 100%; border: 0; background: #1c1a2b; }
 .md-guest { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; color: var(--muted); text-align: center; font-family: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, sans-serif; }
 .md-guest svg { color: #ff8a4c; }
 .md-guest h3 { margin: 0; color: var(--head); font-size: 22px; }
