@@ -157,6 +157,8 @@ html, body { overflow-x: hidden; }
 .tool-card.tool-min em.soon { position: absolute; top: 12px; right: 12px; margin: 0; font-size: 11px; }
 @media (max-width: 640px) { .tool-grid:has(.tool-min) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Messages link in the header (components/MessagesLink.tsx) */
+.gnav-alpha { display: inline-flex; align-items: center; gap: 6px; color: #ff8a4c !important; font-weight: 700; }
+.gnav-alpha:hover, .gnav-alpha.on { color: #ffaa3c !important; }
 .gnav-msg { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--bg-2); color: var(--muted); }
 .gnav-msg:hover, .gnav-msg.on { background: var(--hover); color: var(--head); }
 .gnav-msg b { position: absolute; top: -3px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--blurple); color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--bg-deep); }
