@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToolHead } from '@/components/DropBox'
-import { CircleHelp, AlertTriangle, CheckCircle2, ChevronDown, Download, FolderOpen, History, Info, Loader2, Lock, Settings2, ShieldCheck, Trash2, UploadCloud, Wand2, X, XCircle } from 'lucide-react'
+import { CircleHelp, AlertTriangle, CheckCircle2, ChevronDown, Download, FolderOpen, History, Info, Loader2, Lock, Settings2, ShieldCheck, Trash2, UploadCloud, Wand2, X, XCircle } from '@/components/icons'
 import type { Issue, Mark, Options, TemplateFacts } from '@/lib/file-review/types'
 import { GROUPS, MANUAL, CATEGORY_NAMES, PRINT_CATEGORIES, SCREEN_CATEGORIES, type Group } from '@/lib/file-review/rules'
 import { BRAND_GROUPS, brandCsv, brandList } from '@/lib/file-review/brands'

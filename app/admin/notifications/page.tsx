@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarClock, Eye, Loader2, Megaphone, Send, Trash2, Users } from 'lucide-react'
+import { CalendarClock, Eye, Loader2, Megaphone, Send, Trash2, Users } from '@/components/icons'
 import { CATEGORY_LABEL, NoteList, ago, categoryOf, type Category, type Note } from '@/components/Notifications'
 import '@/components/notifications.css'
 

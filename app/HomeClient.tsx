@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, BadgeCheck, BookOpen, Command, Contrast, FileCode2, PictureInPicture2, Play, RefreshCcw, Search, Sparkles, Table2, Tags, Wand2, X, Zap } from 'lucide-react'
+import { ArrowRight, BadgeCheck, BookOpen, Command, Contrast, FileCode2, PictureInPicture2, Play, RefreshCcw, Search, Sparkles, Table2, Tags, Wand2, X, Zap } from '@/components/icons'
 import ToolIcon from '@/components/ToolIcon'
 import { useTools, type ToolsData } from '@/components/useTools'
 import NewYearGreeting from '@/components/NewYear'

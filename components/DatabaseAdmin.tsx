@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Database, History, Loader2, Pencil, Play, Plus, RefreshCw, Search, Table2, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Database, History, Loader2, Pencil, Play, Plus, RefreshCw, Search, Table2, Trash2, Undo2, X } from '@/components/icons'
 import './database-admin.css'
 
 type Column = { name: string; type: string; udt: string; nullable: boolean; hasDefault: boolean }

@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, X } from 'lucide-react'
+import { Check, X } from '@/components/icons'
 import { ANNOUNCE } from '@/lib/messages/notice'
 
 // The ALPHA 12 launch popup (card C): small card in the middle of the page, orange "2 GB" strip on the left,

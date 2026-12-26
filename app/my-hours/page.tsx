@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, CalendarX2, ChevronDown, Clock3, ExternalLink } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CalendarX2, ChevronDown, Clock3, ExternalLink } from '@/components/icons'
 import AccountButton from '@/components/AccountButton'
 import TeamFace from '@/components/TeamFace'
 import { MIN_MONTH_HOURS, meetsTarget } from '@/lib/employees'

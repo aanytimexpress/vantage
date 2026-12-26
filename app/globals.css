@@ -411,3 +411,8 @@ a.upd-ok { display: block; text-decoration: none; box-sizing: border-box; }
 .mn-ok:hover { background: #2a2d42; }
 .mn-later { width: 100%; margin-top: 4px; padding: 8px; border: 0; background: none; color: #828496; font: inherit; font-size: 12.5px; cursor: pointer; }
 @media (max-width: 420px) { .mn-side { width: 96px; padding: 24px 6px 18px; } .mn-side img { width: 44px; height: 44px; margin-bottom: 18px; } .mn-side b { font-size: 44px; } .mn-side strong { font-size: 22px; } .mn-body { padding: 22px 16px 12px; } .mn-card h2 { font-size: 19px; } .mn-body li { font-size: 13.5px; } }
+
+/* filled icons (components/icons.tsx): never outlined by older svg rules */
+svg.icon { flex: none; stroke: none; }
+.tcsv svg.icon { fill: currentColor; stroke: none; }
+.tbadge.ok svg.icon { fill: #0b3d1f; stroke: none; }

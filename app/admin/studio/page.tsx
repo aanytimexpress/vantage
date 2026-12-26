@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { ArrowRight, KeyRound, LayoutTemplate, Loader2, Lock, LockOpen } from 'lucide-react'
+import { ArrowRight, KeyRound, LayoutTemplate, Loader2, Lock, LockOpen } from '@/components/icons'
 import '../../tools/tools.css'
 
 // Super admin panel → Template Studio: the template factory, behind a PIN that only the super admin sets.

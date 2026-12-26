@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, LayoutGrid, LogOut, Shield, UserRound } from 'lucide-react'
+import { Bell, LayoutGrid, LogOut, Shield, UserRound } from '@/components/icons'
 import LiveUsers, { Face } from './LiveUsers'
 import ThemeToggle from './ThemeToggle'
 

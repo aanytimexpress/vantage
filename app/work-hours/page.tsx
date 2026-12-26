@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowDownUp, Megaphone, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, Hash, Loader2, RefreshCw, Search, Settings2, X } from 'lucide-react'
+import { AlertTriangle, ArrowDownUp, Megaphone, Check, ChevronDown, ChevronRight, Download, ExternalLink, Eye, Hash, Loader2, RefreshCw, Search, Settings2, X } from '@/components/icons'
 import { HeadFace, RankBadge, TargetBadge } from '@/components/HourBadges'
 import { EMPLOYEES, MIN_MONTH_HOURS, meetsTarget, mulaCounts, taglineOf } from '@/lib/employees'
 import AccountButton from '@/components/AccountButton'

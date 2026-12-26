@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft, Clock3, ImageIcon, Lock, MailCheck, ShieldCheck, Tags } from 'lucide-react'
+import { ArrowLeft, Clock3, ImageIcon, Lock, MailCheck, ShieldCheck, Tags } from '@/components/icons'
 import '@/app/login/auth.css'
 
 // The frame around every account page (sign in, create account, email links): a brand panel that says what

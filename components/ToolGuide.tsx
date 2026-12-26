@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ChevronDown, CircleHelp } from 'lucide-react'
+import { ChevronDown, CircleHelp } from '@/components/icons'
 import { TOOL_GUIDES } from '@/lib/tool-guides'
 import { guidesForTool } from '@/lib/guides'
 import { TOOLS } from '@/lib/tools'

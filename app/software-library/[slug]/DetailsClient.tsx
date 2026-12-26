@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { BadgeCheck, Download, ExternalLink, Loader2, LogIn, ShieldAlert } from 'lucide-react'
+import { BadgeCheck, Download, ExternalLink, Loader2, LogIn, ShieldAlert } from '@/components/icons'
 import { formatBytes, formatDate, LicenseBadge, mediaUrl, SoftwareCard, SoftwareIcon, type Card, type Cat } from '@/components/SoftwareBits'
 import ExtensionView from '@/components/ExtensionView'
 import '../../tools/tools.css'

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, FileSearch, Globe, HardDriveDownload, Hash, LayoutDashboard, LayoutTemplate, Layers, Menu, MessageCircle, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from 'lucide-react'
+import { Activity, Bell, Bot, CalendarClock, ChevronRight, Clock3, Crown, Database, ExternalLink, FileBarChart, FileSearch, Globe, HardDriveDownload, Hash, LayoutDashboard, LayoutTemplate, Layers, Menu, MessageCircle, Package, PanelLeftClose, ShieldCheck, Users, UsersRound, Wrench, X } from '@/components/icons'
 import './admin-shell.css'
 
 type Me = { id: number; name: string; role: 'super_admin' | 'admin' | 'user'; avatarUrl?: string | null }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { Bell, Clock3, FileStack, History, LayoutDashboard, Loader2, MousePointerClick, Sparkles, Trophy, UserRound, Wrench } from 'lucide-react'
+import { Bell, Clock3, FileStack, History, LayoutDashboard, Loader2, MousePointerClick, Sparkles, Trophy, UserRound, Wrench } from '@/components/icons'
 import { Face } from '@/components/LiveUsers'
 import { AreaChart, Bars, fmt } from '@/components/admin/Charts'
 import type { Activity } from '@/components/admin/UserPanel'

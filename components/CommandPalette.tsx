@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CornerDownLeft, Home, Search, Shield, UserRound } from 'lucide-react'
+import { CornerDownLeft, Home, Search, Shield, UserRound } from '@/components/icons'
 import ToolIcon from './ToolIcon'
 import { useTools } from './useTools'
 

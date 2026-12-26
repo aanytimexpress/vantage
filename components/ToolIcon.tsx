@@ -1,4 +1,4 @@
-import { Activity, Briefcase, LayoutTemplate, Package, PenTool, Puzzle, Video, Clock3, Contrast, FileArchive, FileBarChart, FileCode2, Image, Minimize2, Palette, Pipette, RefreshCcw, Scaling, Tags, Type, Users, Wrench, Zap, type LucideIcon } from 'lucide-react'
+import { Activity, Briefcase, LayoutTemplate, Package, PenTool, Puzzle, Video, Clock3, Contrast, FileArchive, FileBarChart, FileCode2, Image, Minimize2, Palette, Pipette, RefreshCcw, Scaling, Tags, Type, Users, Wrench, Zap, type LucideIcon } from '@/components/icons'
 
 // Registry icons are names; this maps them to components. Add new icons here.
 const icons: Record<string, LucideIcon> = { Activity, Briefcase, LayoutTemplate, Package, PenTool, Puzzle, Video, Clock3, Contrast, FileArchive, FileBarChart, FileCode2, Image, Minimize2, Palette, Pipette, RefreshCcw, Scaling, Tags, Type, Users, Wrench, Zap }

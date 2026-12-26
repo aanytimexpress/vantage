@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import './notifications.css'
-import { Bell, BookOpen, Check, CheckCheck, CheckCircle2, Layers, Loader2, Megaphone, Package, RefreshCw, Sparkles, Trash2, UserPlus, X, XCircle } from 'lucide-react'
+import { Bell, BookOpen, Check, CheckCheck, CheckCircle2, Layers, Loader2, Megaphone, Package, RefreshCw, Sparkles, Trash2, UserPlus, X, XCircle } from '@/components/icons'
 
 export type Category = 'announcement' | 'update' | 'tool' | 'guide' | 'software' | 'account'
 export type Note = { id: number; audience: 'all' | 'users' | 'admins' | 'user'; kind: 'announcement' | 'new' | 'batch_request' | 'batch_decision'; category?: Category; title: string; body: string; link: string; createdAt: string; data: Record<string, unknown> }

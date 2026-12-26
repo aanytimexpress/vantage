@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, ImageIcon, Loader2, RefreshCw, RotateCcw } from 'lucide-react'
+import { Check, ImageIcon, Loader2, RefreshCw, RotateCcw } from '@/components/icons'
 import TeamFace, { reloadTeamPhotos } from './TeamFace'
 
 type Photo = { url: string; source: 'discord' | 'manual'; discordId?: string; discordName?: string; updatedAt: string }

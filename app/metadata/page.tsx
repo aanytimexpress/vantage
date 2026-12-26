@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, HardDriveDownload, GripVertical, History, Loader2, LogIn, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Copy, Download, FileImage, FolderArchive, FolderOpen, Gauge, HardDriveDownload, GripVertical, History, Loader2, LogIn, Pencil, Plus, RefreshCw, Replace, RotateCcw, Save, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UploadCloud, Wand2, Wrench, X, XCircle } from '@/components/icons'
 import { track } from '@/lib/track'
 import { addKeywords, AI_TAGS, categoryName, cleanKeywords, findBrand, MAX_KEYWORDS, tidyKeywords, uniqueKeywords } from '@/lib/adobe-metadata'
 import { readJpegMeta } from '@/lib/template-csv/jpeg-meta'

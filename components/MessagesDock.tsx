@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { Maximize2, MessageCircle, Minimize2, Minus, X } from 'lucide-react'
+import { Maximize2, MessageCircle, Minimize2, Minus, X } from '@/components/icons'
 
 // ALPHA 12 as a chat popup at the bottom right of every page, like Messenger on Facebook. It opens again each
 // time someone comes to the site (closing it only hides it until the next visit), can be made full screen,
@@ -41,6 +41,14 @@ export default function MessagesDock() {
   }, [hidden])
 
   useEffect(() => { if (view === 'open' || view === 'full') setLoaded(true) }, [view])
+  // the header's ALPHA 12 link opens this popup full screen instead of loading another page
+  useEffect(() => {
+    const w = window as unknown as { __alpha12Dock?: boolean }
+    w.__alpha12Dock = ready && signedIn && !hidden
+    const open = () => { setView('full'); try { sessionStorage.removeItem(KEY) } catch { /* private mode */ } }
+    window.addEventListener('alpha12:open', open)
+    return () => { window.removeEventListener('alpha12:open', open); w.__alpha12Dock = false }
+  }, [ready, signedIn, hidden])
   useEffect(() => {
     if (view !== 'full') return
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setView('open') }
@@ -50,10 +58,11 @@ export default function MessagesDock() {
 
   const go = (v: View) => { setView(v); try { if (v === 'closed' || v === 'min') sessionStorage.setItem(KEY, v); else sessionStorage.removeItem(KEY) } catch { /* private mode */ } }
 
-  if (hidden || !ready || view === 'closed') return null
+  if (hidden || !ready || (view === 'closed' && !loaded)) return null
   const showPanel = view === 'open' || view === 'full'
   return <>
-    {!showPanel && <div className={`md-bubble-wrap${left ? ' left' : ''}`}>
+    {!showPanel && view !== 'closed' && <div className={`md-bubble-wrap${left ? ' left' : ''}${unread ? ' has-unread' : ''}`}>
+      <span className="md-bubble-label">ALPHA 12</span>
       <button className="md-bubble" onClick={() => go('open')} aria-label={unread ? `ALPHA 12, ${unread} unread` : 'Open ALPHA 12'} title="ALPHA 12">
         <MessageCircle size={26} />{unread > 0 && <b>{unread > 99 ? '99+' : unread}</b>}
       </button>

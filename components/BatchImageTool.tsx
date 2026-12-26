@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Download, Loader2, RotateCcw, Trash2, X, XCircle } from 'lucide-react'
+import { CheckCircle2, Download, Loader2, RotateCcw, Trash2, X, XCircle } from '@/components/icons'
 import DropBox, { ToolHead } from './DropBox'
 import ToolIcon from './ToolIcon'
 import { track } from '@/lib/track'

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PartyPopper, X } from 'lucide-react'
+import { PartyPopper, X } from '@/components/icons'
 import './newyear.css'
 
 // New Year 2027 greeting on the home page. Plays on every visit and refresh of the home page while

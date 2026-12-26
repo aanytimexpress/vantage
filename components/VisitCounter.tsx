@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { Eye } from 'lucide-react'
+import { Eye } from '@/components/icons'
 import { visitorId } from '@/lib/track'
 
 type Stats = { total: number | null; online: number }

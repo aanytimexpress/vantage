@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Activity, ArrowLeft, CheckCircle2, Copy, Database, Download, ExternalLink, Globe, Hash, KeyRound, Layers, LayoutDashboard, RefreshCw, Stethoscope, Table2, XCircle, Loader2, Pencil, Plus, Save, Search, Trash2, UserPlus, Users, UsersRound, X } from 'lucide-react'
+import { Activity, ArrowLeft, CheckCircle2, Copy, Database, Download, ExternalLink, Globe, Hash, KeyRound, Layers, LayoutDashboard, RefreshCw, Stethoscope, Table2, XCircle, Loader2, Pencil, Plus, Save, Search, Trash2, UserPlus, Users, UsersRound, X } from '@/components/icons'
 import AccountButton, { roleLabel } from '@/components/AccountButton'
 import { Face } from '@/components/LiveUsers'
 import TeamFace from '@/components/TeamFace'

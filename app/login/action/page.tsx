@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Lock, XCircle } from 'lucide-react'
+import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Lock, XCircle } from '@/components/icons'
 import AuthShell from '@/components/AuthShell'
 
 // Where the links in BAPPI account emails land: confirms an email, or lets people pick a new password.

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Layers, Loader2, Plus, Trash2, X } from 'lucide-react'
+import { Check, Layers, Loader2, Plus, Trash2, X } from '@/components/icons'
 
 type Request = { userId: number; name: string; email: string; status: 'pending' | 'approved' | 'rejected'; accountName: string; accountEmail: string; requestedAt: string; decidedAt: string | null; decidedBy: string | null }
 

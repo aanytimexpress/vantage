@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Puzzle, Share2 } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Puzzle, Share2 } from '@/components/icons'
 import { formatDate, mediaUrl, SoftwareCard, SoftwareIcon, type Card } from '@/components/SoftwareBits'
 
 type Item = Card & { description: string; developer: string; website: string; sourceNote: string; requirements: string; installSteps: string; changelog: string; screenshotCount: number; status: string }

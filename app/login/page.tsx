@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, MailCheck, User } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, MailCheck, User } from '@/components/icons'
 import AuthShell from '@/components/AuthShell'
 
 type Mode = 'signin' | 'signup' | 'reset' | 'sent'

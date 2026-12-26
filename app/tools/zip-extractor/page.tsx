@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Download, File, Folder, Search, X } from 'lucide-react'
+import { Download, File, Folder, Search, X } from '@/components/icons'
 import DropBox, { ToolHead } from '@/components/DropBox'
 import { track } from '@/lib/track'
 import { size } from '@/components/BatchImageTool'

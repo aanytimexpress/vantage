@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Clock3, Lock, LogIn, Send, X } from 'lucide-react'
+import { Clock3, Lock, LogIn, Send, X } from '@/components/icons'
 import BatchGate, { type GateState } from './BatchGate'
 import TemplateCsvTool from './TemplateCsvTool'
 

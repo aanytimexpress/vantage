@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PackageSearch, Search } from 'lucide-react'
+import { PackageSearch, Search } from '@/components/icons'
 import ToolIcon from '@/components/ToolIcon'
 import { SoftwareCard, type Card, type Cat } from '@/components/SoftwareBits'
 import '../tools/tools.css'

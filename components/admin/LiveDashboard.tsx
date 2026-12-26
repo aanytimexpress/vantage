@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Bot, CheckCircle2, Crown, Database, Download, Eye, FileDown, KeyRound, Loader2, MousePointerClick, Package, Sparkles, UserPlus, Users, Wrench, XCircle } from 'lucide-react'
+import { AlertTriangle, Bot, CheckCircle2, Crown, Database, Download, Eye, FileDown, KeyRound, Loader2, MousePointerClick, Package, Sparkles, UserPlus, Users, Wrench, XCircle } from '@/components/icons'
 import { Face } from '@/components/LiveUsers'
 import { AreaChart, Bars, fmt, Ring, Spark } from './Charts'
 import UserPanel from './UserPanel'

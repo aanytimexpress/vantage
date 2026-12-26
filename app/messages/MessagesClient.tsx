@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, ArrowLeft, Bell, BellOff, Ban, ChevronDown, Palette, Pin, User, Volume2, Copy, Fingerprint, KeyRound, UserCheck, UserX, Check, CheckCheck, Download, FileText, Flag, Info, Loader2, Lock, LogOut, MessageSquarePlus, Paperclip, Reply, Search, Send, Shield, ShieldAlert, Smile, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { Archive, ArrowLeft, Bell, BellOff, Ban, ChevronDown, Palette, Pin, User, Volume2, Copy, Fingerprint, KeyRound, UserCheck, UserX, Check, CheckCheck, Download, FileText, Flag, Info, Loader2, Lock, LogOut, MessageSquarePlus, Paperclip, Reply, Search, Send, Shield, ShieldAlert, Smile, UserMinus, UserPlus, Users, X } from '@/components/icons'
 import { importIdentity, newIdentity, openBackupRaw, safetyCode, fingerprintOf, type Backup, type PublicKeys } from '@/lib/messages/crypto'
 import { NoPrf, addPasskey, addRecovery, makePin4, newRecoveryKey, openPin4, openWithPasskey, openWithRecovery, passkeysPossible, pin4Auth, pin4Problem, type BackupV2, type Entry } from '@/lib/messages/unlock'
 import { forgetDeviceKeys, loadDeviceKeys, loadDevicePriv, saveDeviceKeys } from '@/lib/messages/keystore'
