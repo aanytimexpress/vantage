@@ -38,6 +38,7 @@ import { UserMinus } from '@/components/icons/UserMinus'
 import { UserPlus } from '@/components/icons/UserPlus'
 import { Users } from '@/components/icons/Users'
 import { Camera } from '@/components/icons/Camera'
+import { turnOnPush } from '@/components/PushPrompt'
 import { X } from '@/components/icons/X'
 import { importIdentity, newIdentity, openBackupRaw, safetyCode, fingerprintOf, type Backup, type PublicKeys } from '@/lib/messages/crypto'
 import { NoPrf, addPasskey, addRecovery, makePin4, newRecoveryKey, openPin4, openWithPasskey, openWithRecovery, passkeysPossible, pin4Auth, pin4Problem, type BackupV2, type Entry } from '@/lib/messages/unlock'
@@ -268,6 +269,8 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   const [metas, setMetas] = useState<Record<string, GroupMeta | null>>({})
   const [previews, setPreviews] = useState<Record<string, string>>({})
   const [openId, setOpenId] = useState<string | null>(null)
+  // a notification click opens /messages?c=<chat>
+  useEffect(() => { const c = new URLSearchParams(location.search).get('c'); if (c) setOpenId(c) }, [])
   const [filter, setFilter] = useState('')
   const [dialog, setDialog] = useState<Dialog>(null)
   const [loaded, setLoaded] = useState(false)
@@ -1034,7 +1037,7 @@ function Settings({ engine, keys, onClose, onLock, pf, savePref, blocked, refres
     <Section icon={<Volume2 size={16} />} title="Notifications and sounds" {...sec('notify')}>
       <Toggle on={p.sound !== false} label="Message sound" hint="A soft chime when a message comes in" onChange={v => { void savePref({ sound: v }); if (v) chime() }} />
       <Toggle on={p.notify !== false} label="Browser notifications" hint="Shows who wrote, never the message" onChange={v => void savePref({ notify: v })} />
-      {p.notify !== false && <button className="btn ghost sm" disabled={perm !== 'default'} onClick={async () => setPerm(await Notification.requestPermission())}><Bell size={14} /> {perm === 'granted' ? 'Allowed in this browser' : perm === 'denied' ? 'Blocked in this browser settings' : 'Allow in this browser'}</button>}
+      {p.notify !== false && <button className="btn ghost sm" disabled={perm !== 'default'} onClick={async () => { await turnOnPush(); setPerm(Notification.permission) }}><Bell size={14} /> {perm === 'granted' ? 'On for this PC, also when the site is closed' : perm === 'denied' ? 'Blocked in this browser’s settings' : 'Turn on for this PC'}</button>}
       <p className="mx-hint">To mute one chat, open it and tap the info button.</p>
     </Section>
     <Section icon={<Shield size={16} />} title="Privacy" {...sec('privacy')}>

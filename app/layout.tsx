@@ -18,6 +18,7 @@ import UpdatePopup from '@/components/UpdatePopup'
 import AdSenseScript from '@/components/AdSenseScript'
 import MessagesDock from '@/components/MessagesDock'
 import NotInEmbed from '@/components/NotInEmbed'
+import PushPrompt from '@/components/PushPrompt'
 
 const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap' })
 const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap' })
@@ -67,6 +68,7 @@ export default function RootLayout({
         <NotInEmbed>
           <SiteFooter />
           <MessagesDock />
+          <PushPrompt />
         </NotInEmbed>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

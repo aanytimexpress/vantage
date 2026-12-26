@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { sql } from '../db'
+import { later, pushNewMessage } from '../push'
 import { ensureExtras } from '../extras'
 import { currentUser, isAdmin } from '../session'
 import type { User } from '../users'
@@ -451,6 +452,7 @@ export async function send(me: User, convId: string, body: Record<string, unknow
       db`UPDATE msg_conversations SET last_message_id = GREATEST(last_message_id, ${id}), last_message_at = now() WHERE id = ${convId}`,
       db`UPDATE msg_members SET last_read_id = GREATEST(last_read_id, ${id}), typing_at = NULL WHERE conv_id = ${convId} AND user_id = ${me.id}`,
     ])
+    later(() => pushNewMessage(convId, me.id))
   }
   return { id, at: iso(rows[0].created_at) }
 }
