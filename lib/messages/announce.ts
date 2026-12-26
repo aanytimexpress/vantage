@@ -30,40 +30,73 @@ export async function optOut(userId: number, token: string) {
   return true
 }
 
-// Card C as an email: table layout with inline styles (Gmail, Outlook, phone mail apps). Orange "2 GB" strip on the
-// left (solid colour where a mail app drops gradients), three ticked lines and a dark button on the right.
+// The email (design C, picked by the owner on Dec 26): white and purple, a small sample chat window at the top, all
+// nine features with purple ticks, three steps and a purple button. Table layout with inline styles so it holds in
+// Gmail, Outlook and phone mail apps; gradients fall back to a solid colour where a mail app drops them.
 const FONT = "'Hind Siliguri','Noto Sans Bengali','Nirmala UI','Segoe UI',Roboto,Arial,sans-serif"
+const PURPLE = '#6d28d9'
+const MAIL = {
+  subject: 'ALPHA 12 এসে গেছে: bappi.online-এর নিজের এনক্রিপ্টেড মেসেঞ্জার',
+  title: 'ALPHA 12 এসে গেছে',
+  tag: 'bappi.online-এর নিজের এনক্রিপ্টেড মেসেঞ্জার',
+  chat: [['হাই! ALPHA 12 দেখেছেন?', false], ['হ্যাঁ! এখানে ২ GB ফাইলও যায়', true], ['আর অ্যাডমিনও পড়তে পারে না', false]] as [string, boolean][],
+  intro: 'এখন থেকে সাইটের যেকোনো ইউজারের সাথে সরাসরি চ্যাট করতে পারবেন, অন্য মেসেঞ্জার অ্যাপের মতোই। মেসেজ, ছবি, ফাইল সব থাকবে শুধু আপনার আর যার সাথে কথা বলছেন তার মধ্যে।',
+  featHead: 'ALPHA 12-এ যা যা পাবেন',
+  feats: [
+    ['এন্ড-টু-এন্ড এনক্রিপ্টেড', 'মেসেজ আর ফাইল আপনার ডিভাইসেই লক হয়। শুধু আপনি আর প্রাপক পড়তে পারবেন।'],
+    ['অ্যাডমিনও পড়তে পারবেন না', 'সাইটের অ্যাডমিনও কারো চ্যাট দেখতে পারেন না, এভাবেই বানানো হয়েছে।'],
+    ['২ GB পর্যন্ত ফাইল', 'ছবি, ভিডিও, ডিজাইন ফাইল পাঠান, দ্রুত আপলোড আর ডাউনলোড।'],
+    ['সবাই আগে থেকেই ফ্রেন্ড', 'কাউকে খুঁজে অ্যাড করতে হবে না। চাইলে আনফ্রেন্ড বা ব্লক করতে পারবেন।'],
+    ['এক-এক আর গ্রুপ চ্যাট', 'যত খুশি গ্রুপ খুলুন, টিম বা বন্ধুদের নিয়ে।'],
+    ['ইমোজি আর রিঅ্যাকশন', 'মেসেজে ইমোজি দিন, রিপ্লাই করুন, রিঅ্যাকশন দিন।'],
+    ['মেসেজ কখনো মুছে যায় না', 'লগআউট করলে বা পিসি বন্ধ করলেও সব মেসেজ থেকে যায়।'],
+    ['সব পেজে চ্যাট পপআপ', 'সাইটের যেকোনো পেজ থেকে চ্যাট করুন, ফুল স্ক্রিন বা ছোট করে রাখুন।'],
+    ['৪ ডিজিটের PIN বা ফিঙ্গারপ্রিন্ট', 'একটা PIN সেট করলেই হয়ে গেল, পরে ফিঙ্গারপ্রিন্ট দিয়েও খুলতে পারবেন।'],
+  ],
+  stepsHead: 'তিন ধাপে শুরু',
+  steps: ['bappi.online-এ লগইন করুন', 'উপরের ALPHA 12 লিঙ্কে বা নিচের চ্যাট বাবলে চাপুন', '৪ ডিজিটের PIN সেট করুন, তারপর যেকোনো নামে চাপ দিয়ে চ্যাট শুরু করুন'],
+  note: 'কেউ আপনাকে আগেই মেসেজ পাঠিয়ে থাকলে PIN সেট করলেই সেগুলো দেখতে পাবেন।',
+  cta: 'ALPHA 12 খুলুন',
+}
 
 export function announceMail(name: string, userId: number) {
-  const a = ANNOUNCE
-  const year = new Date().getFullYear()
-  const points = a.points.map(p => `<tr><td width="24" valign="top" style="padding:3px 0;font-family:${FONT};font-size:15px;line-height:1.5;color:#16a36a;font-weight:700">&#10003;</td><td style="padding:3px 0;font-family:${FONT};font-size:15px;line-height:1.5;color:#282a3a">${esc(p)}</td></tr>`).join('')
-  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(a.title)}</title></head>
-<body style="margin:0;padding:0;background:#ece6dc" bgcolor="#ece6dc">
-<span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(a.sub)}: ${esc(a.gb)} ${esc(a.gbUnit)} ${esc(a.gbText)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ece6dc" style="background:#ece6dc;padding:28px 12px"><tr><td align="center">
-<p style="max-width:520px;margin:0 0 10px;font-family:${FONT};font-size:14px;color:#5a5c6e;text-align:left">প্রিয় ${esc(name)},</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#fffbf4" style="max-width:520px;background:#fffbf4;border-radius:24px;overflow:hidden">
-<tr>
-  <td width="130" valign="middle" align="center" bgcolor="#ff7a45" style="width:130px;background:#ff7a45;background-image:linear-gradient(180deg,#ffaa3c 0%,#ff7043 60%,#ec4899 100%);padding:28px 8px;font-family:${FONT};color:#ffffff">
-    <img src="${SITE}/logo.png" width="56" height="56" alt="BAPPI" style="display:block;margin:0 auto 22px;border-radius:16px;border:0">
-    <div style="font-size:52px;line-height:1;font-weight:700;color:#ffffff">${esc(a.gb)}</div>
-    <div style="margin-top:6px;font-size:26px;line-height:1.1;font-weight:800;color:#ffffff">${esc(a.gbUnit)}</div>
-    <div style="margin-top:6px;font-size:13px;font-weight:600;color:#fff0e1">${esc(a.gbText)}</div>
-  </td>
-  <td valign="top" style="padding:26px 22px 18px;font-family:${FONT}">
-    <h1 style="margin:0 0 2px;font-size:22px;line-height:1.3;font-weight:800;color:#181a28">${esc(a.title)}</h1>
-    <p style="margin:0 0 12px;font-size:13px;color:#646676">${esc(a.sub)}</p>
-    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px">${points}</table>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#181a28" align="center" style="background:#181a28;border-radius:12px">
-      <a href="${SITE}/messages" target="_blank" style="display:block;padding:12px 14px;font-family:${FONT};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">${esc(a.linkText)}</a>
-    </td></tr></table>
-  </td>
-</tr></table>
-<p style="max-width:520px;margin:16px 0 0;font-family:${FONT};font-size:12px;line-height:1.7;color:#9a9cab;text-align:center">সাইটের খবর ইমেইলে আর না চাইলে <a href="${optOutLink(userId)}" style="color:#9a9cab">এখানে ক্লিক করুন</a>।<br>&copy; ${year} BAPPI &middot; <a href="${SITE}" style="color:#5a5c6e;text-decoration:none">bappi.online</a></p>
-</td></tr></table></body></html>`
-  const text = `প্রিয় ${name},\n\n${a.title}\n${a.sub}\n\n${a.gb} ${a.gbUnit} ${a.gbText}\n${a.points.map(p => `✓ ${p}`).join('\n')}\n\n${a.linkText}: ${SITE}/messages\n\nসাইটের খবর ইমেইলে আর না চাইলে: ${optOutLink(userId)}\n\n– BAPPI`
-  return { subject: a.title, html, text }
+  const m = MAIL, year = new Date().getFullYear(), f = `font-family:${FONT}`
+  const bubble = ([t, me]: [string, boolean]) => `<tr><td align="${me ? 'right' : 'left'}" style="padding:5px 16px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="${me ? PURPLE : '#f1f0f7'}" style="background:${me ? PURPLE : '#f1f0f7'};border-radius:16px;padding:8px 14px;${f};font-size:14px;line-height:1.4;color:${me ? '#ffffff' : '#181826'}">${esc(t)}</td></tr></table></td></tr>`
+  const feats = m.feats.map(([t, d]) => `<tr><td width="42" valign="top" style="padding:0 0 18px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="28" height="28" align="center" valign="middle" bgcolor="${PURPLE}" style="width:28px;height:28px;background:${PURPLE};border-radius:8px;font-family:Arial,sans-serif;font-size:15px;font-weight:700;line-height:28px;color:#ffffff">&#10003;</td></tr></table></td><td valign="top" style="padding:0 0 18px;${f}"><div style="font-size:16px;line-height:1.35;font-weight:700;color:#181826">${esc(t)}</div><div style="margin-top:3px;font-size:14px;line-height:1.55;color:#64667a">${esc(d)}</div></td></tr>`).join('')
+  const steps = m.steps.map((t, i) => `<td class="st" width="33%" valign="top" style="padding:0 ${i < 2 ? '6px' : '0'} 0 ${i > 0 ? '6px' : '0'}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#f5f1ff" style="background:#f5f1ff;border-radius:16px;padding:14px 14px 16px;${f}"><div style="font-size:28px;line-height:1.1;font-weight:700;color:${PURPLE}">${'১২৩'[i]}</div><div style="margin-top:8px;font-size:14px;line-height:1.5;font-weight:500;color:#181826">${esc(t)}</div></td></tr></table></td>`).join('')
+  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(m.title)}</title>
+<style>@media (max-width:520px){.st{display:block!important;width:100%!important;padding:0 0 10px!important}.px{padding-left:22px!important;padding-right:22px!important}.h1{font-size:28px!important}}</style></head>
+<body style="margin:0;padding:0;background:#f0eef6" bgcolor="#f0eef6">
+<span style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(m.tag)}। অ্যাডমিনও চ্যাট দেখতে পারেন না, ২ GB পর্যন্ত ফাইল, সবাই আগে থেকেই ফ্রেন্ড।</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f0eef6" style="background:#f0eef6;padding:24px 10px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:600px;background:#ffffff">
+<tr><td bgcolor="#f5f1ff" class="px" style="background:#f5f1ff;padding:28px 40px 30px">
+  <table role="presentation" cellpadding="0" cellspacing="0"><tr><td><img src="${SITE}/logo.png" width="40" height="40" alt="" style="display:block;border-radius:11px;border:0"></td><td style="padding-left:12px;font-family:Arial,sans-serif;font-size:18px;font-weight:700;color:#181826">BAPPI</td></tr></table>
+  <h1 class="h1" style="margin:26px 0 6px;${f};font-size:34px;line-height:1.25;font-weight:700;color:#181826;text-align:center">${esc(m.title)}</h1>
+  <p style="margin:0 0 22px;${f};font-size:16px;line-height:1.5;font-weight:500;color:${PURPLE};text-align:center">${esc(m.tag)}</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:440px;margin:0 auto;background:#ffffff;border-radius:20px;box-shadow:0 10px 30px rgba(80,40,160,.18)">
+    <tr><td bgcolor="#f45e8c" style="background:#f45e8c;background-image:linear-gradient(90deg,#ff9f43,#f45e8c 55%,#8b5cf6);border-radius:20px 20px 0 0;padding:11px 18px;font-family:Arial,sans-serif;font-size:15px;font-weight:700;color:#ffffff">&#128274; ALPHA 12</td></tr>
+    <tr><td style="padding:10px 0 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${m.chat.map(bubble).join('')}</table></td></tr>
+  </table>
+</td></tr>
+<tr><td class="px" style="padding:30px 40px 10px;${f}">
+  <p style="margin:0 0 12px;font-size:15px;color:#64667a">প্রিয় ${esc(name)},</p>
+  <p style="margin:0 0 28px;font-size:15px;line-height:1.7;color:#64667a">${esc(m.intro)}</p>
+  <h2 style="margin:0 0 20px;font-size:21px;line-height:1.3;font-weight:700;color:#181826">${esc(m.featHead)}</h2>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${feats}</table>
+  <h2 style="margin:12px 0 18px;font-size:21px;line-height:1.3;font-weight:700;color:#181826">${esc(m.stepsHead)}</h2>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${steps}</tr></table>
+  <p style="margin:18px 0 24px;font-size:14px;line-height:1.6;color:${PURPLE}">${esc(m.note)}</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="${PURPLE}" align="center" style="background:${PURPLE};border-radius:30px">
+    <a href="${SITE}/messages" target="_blank" style="display:block;padding:16px 18px;${f};font-size:18px;font-weight:700;color:#ffffff;text-decoration:none">${esc(m.cta)}</a>
+  </td></tr></table>
+</td></tr>
+<tr><td class="px" style="padding:22px 40px 30px">
+  <p style="margin:0;border-top:1px solid #ecebf4;padding-top:18px;${f};font-size:12px;line-height:1.8;color:#9696a8;text-align:center">সাইটের খবর ইমেইলে আর না চাইলে <a href="${optOutLink(userId)}" style="color:#9696a8">এখানে ক্লিক করুন</a>।<br>&copy; ${year} BAPPI &middot; <a href="${SITE}" style="color:#64667a;text-decoration:none">bappi.online</a></p>
+</td></tr>
+</table></td></tr></table></body></html>`
+  const text = `প্রিয় ${name},\n\n${m.title}\n${m.tag}\n\n${m.intro}\n\n${m.featHead}:\n${m.feats.map(([t, d]) => `✓ ${t}: ${d}`).join('\n')}\n\n${m.stepsHead}:\n${m.steps.map((t, i) => `${'১২৩'[i]}. ${t}`).join('\n')}\n\n${m.note}\n\n${m.cta}: ${SITE}/messages\n\nসাইটের খবর ইমেইলে আর না চাইলে: ${optOutLink(userId)}\n\n– BAPPI`
+  return { subject: m.subject, html, text }
 }
 
 export async function announceStatus() {
