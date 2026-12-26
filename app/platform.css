@@ -208,3 +208,10 @@ html, body { overflow-x: hidden; }
 @media (prefers-reduced-motion: reduce) { .md-bubble, .md-bubble-wrap.has-unread .md-bubble::before, .gnav-new { animation: none; } }
 .md-loading { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255, 154, 138, .25); border-top-color: #ff9a8a; animation: md-spin .8s linear infinite; }
 @keyframes md-spin { to { transform: rotate(360deg); } }
+
+/* ALPHA 12 header pill: room between icon and text, NEW as a small corner badge, never squeezed into the next link */
+.gnav-links > .gnav-alpha { flex: none; gap: 7px !important; height: 34px; margin: 0 10px 0 4px; padding: 0 16px 0 13px !important; line-height: 1; letter-spacing: .02em; overflow: visible; }
+.gnav-alpha svg { flex: none; width: 16px; height: 16px; }
+.gnav-alpha .gnav-new { position: absolute; top: -7px; right: -8px; padding: 2px 6px; font-size: 9px; line-height: 1.2; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.gnav-drawer .gnav-alpha { flex: none; gap: 8px !important; padding: 0 14px !important; }
+.gnav-drawer .gnav-alpha .gnav-new { position: static; margin-left: 4px; }
