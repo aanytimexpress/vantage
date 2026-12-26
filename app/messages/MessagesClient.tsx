@@ -139,7 +139,7 @@ function KeyUnlock({ me, keys, onDone, onReset }: { me: Me; keys: NonNullable<Ke
 }
 
 // ---------- the main page ----------
-export default function MessagesClient() {
+export default function MessagesClient({ embed = false }: { embed?: boolean }) {
   const [boot, setBoot] = useState<Boot>({ phase: 'loading' })
   const start = useCallback(async () => {
     try {
@@ -149,7 +149,7 @@ export default function MessagesClient() {
       if (local && local.fp === keys.fp) return setBoot({ phase: 'ready', keys, engine: new Engine(user, keys.fp, local.identity, keys.pub) })
       setBoot({ phase: 'unlock', me: user, keys })
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { window.location.href = '/login?next=/messages'; return }
+      if (e instanceof ApiError && e.status === 401) { (embed ? window.top ?? window : window).location.href = '/login?next=/messages'; return }
       setBoot({ phase: 'error', message: e instanceof Error ? e.message : 'Messages could not load.' })
     }
   }, [])

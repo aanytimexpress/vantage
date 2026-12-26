@@ -39,15 +39,18 @@ const nextConfig = {
       "base-uri 'self'",
       "form-action 'self'",
     ].join('; ')
+    const common = [
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+    ]
     return [{
       source: '/messages',
-      headers: [
-        { key: 'Content-Security-Policy', value: csp },
-        { key: 'X-Frame-Options', value: 'DENY' },
-        { key: 'Referrer-Policy', value: 'no-referrer' },
-        { key: 'X-Content-Type-Options', value: 'nosniff' },
-        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-      ],
+      headers: [{ key: 'Content-Security-Policy', value: csp }, { key: 'X-Frame-Options', value: 'DENY' }, ...common],
+    }, {
+      // the chat popup on every page frames this one, so only bappi.online itself may frame it
+      source: '/messages/embed',
+      headers: [{ key: 'Content-Security-Policy', value: csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'") }, { key: 'X-Frame-Options', value: 'SAMEORIGIN' }, ...common],
     }]
   },
   async redirects() {

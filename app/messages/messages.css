@@ -150,3 +150,7 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 .mx-friend-name em { color: var(--faint); font-size: 12px; font-style: normal; }
 .mx-pad { padding: 4px 10px; }
 .mx-pin { width: 160px; letter-spacing: .6em; font-size: 22px !important; text-align: center; }
+
+/* inside the chat popup (app/messages/embed) */
+.mx-embed-root .mx { height: 100dvh; max-width: none; border: 0; }
+.mx-embed-root .mx-gate { min-height: 100dvh; }

@@ -16,6 +16,7 @@ import ThemeSync from '@/components/ThemeSync'
 import SiteFooter from '@/components/SiteFooter'
 import UpdatePopup from '@/components/UpdatePopup'
 import AdSenseScript from '@/components/AdSenseScript'
+import MessagesDock from '@/components/MessagesDock'
 
 const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap' })
 const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap' })
@@ -61,6 +62,7 @@ export default function RootLayout({
         <UpdatePopup />
         {children}
         <SiteFooter />
+        <MessagesDock />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

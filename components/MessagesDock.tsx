@@ -1,0 +1,80 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import { Maximize2, MessageCircle, Minimize2, Minus, X } from 'lucide-react'
+
+// ALPHA 12 as a chat popup at the bottom right of every page, like Messenger on Facebook. It opens again each
+// time someone comes to the site (closing it only hides it until the next visit), can be made full screen,
+// shrunk to a round button, or closed. The chat itself runs in a frame (app/messages/embed), the same page as
+// /messages without the site around it. Visitors who aren't signed in get the round button, which asks them to sign in.
+type View = 'open' | 'full' | 'min' | 'closed'
+const KEY = 'alpha12-dock'
+const HIDDEN = ['/messages', '/login', '/register', '/admin']
+
+export default function MessagesDock() {
+  const path = usePathname() ?? ''
+  const [ready, setReady] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
+  const [unread, setUnread] = useState(0)
+  const [view, setView] = useState<View>('min')
+  const [loaded, setLoaded] = useState(false)
+  const hidden = HIDDEN.some(p => path === p || path.startsWith(p + '/'))
+
+  useEffect(() => {
+    if (hidden) return
+    let stop = false
+    const load = (first: boolean) => fetch('/api/messages/unread', { cache: 'no-store' }).then(r => r.json()).then(d => {
+      if (stop) return
+      setSignedIn(!!d.signedIn); setUnread(Number(d.unread) || 0)
+      if (first) {
+        let saved: string | null = null
+        try { saved = sessionStorage.getItem(KEY) } catch { /* private mode */ }
+        setView(saved === 'closed' || saved === 'min' ? saved : d.signedIn ? 'open' : 'min')
+        setReady(true)
+      }
+    }).catch(() => {})
+    load(true)
+    const t = setInterval(() => { if (!document.hidden) load(false) }, 30_000)
+    return () => { stop = true; clearInterval(t) }
+  }, [hidden])
+
+  useEffect(() => { if (view === 'open' || view === 'full') setLoaded(true) }, [view])
+  useEffect(() => {
+    if (view !== 'full') return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setView('open') }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [view])
+
+  const go = (v: View) => { setView(v); try { if (v === 'closed' || v === 'min') sessionStorage.setItem(KEY, v); else sessionStorage.removeItem(KEY) } catch { /* private mode */ } }
+
+  if (hidden || !ready || view === 'closed') return null
+  const showPanel = view === 'open' || view === 'full'
+  return <>
+    {!showPanel && <div className="md-bubble-wrap">
+      <button className="md-bubble" onClick={() => go('open')} aria-label={unread ? `ALPHA 12, ${unread} unread` : 'Open ALPHA 12'} title="ALPHA 12">
+        <MessageCircle size={26} />{unread > 0 && <b>{unread > 99 ? '99+' : unread}</b>}
+      </button>
+      <button className="md-bubble-x" onClick={() => go('closed')} aria-label="Close ALPHA 12" title="Close"><X size={12} /></button>
+    </div>}
+    {(showPanel || loaded) && <section className={`md-panel${view === 'full' ? ' full' : ''}`} hidden={!showPanel} aria-label="ALPHA 12">
+      <header className="md-head">
+        <img src="/logo.png" alt="" width={26} height={26} />
+        <strong>ALPHA 12</strong>
+        <span className="md-lock">end-to-end encrypted</span>
+        <button onClick={() => go(view === 'full' ? 'open' : 'full')} aria-label={view === 'full' ? 'Exit full screen' : 'Full screen'} title={view === 'full' ? 'Exit full screen' : 'Full screen'}>{view === 'full' ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
+        <button onClick={() => go('min')} aria-label="Minimise" title="Minimise"><Minus size={17} /></button>
+        <button onClick={() => go('closed')} aria-label="Close" title="Close"><X size={17} /></button>
+      </header>
+      {signedIn
+        ? <iframe className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="publickey-credentials-get; publickey-credentials-create; clipboard-write" />
+        : <div className="md-guest" lang="bn">
+            <MessageCircle size={40} />
+            <h3>ALPHA 12</h3>
+            <p>সাইটের যেকোনো ইউজারের সাথে এনক্রিপ্টেড চ্যাট। ব্যবহার করতে সাইন ইন করুন।</p>
+            <a className="btn primary" href="/login?next=/messages">সাইন ইন করুন</a>
+          </div>}
+    </section>}
+  </>
+}
