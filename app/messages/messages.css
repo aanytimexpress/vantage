@@ -327,3 +327,13 @@ span.mx-av img { display: block; width: 100%; height: 100%; object-fit: cover; b
 .mx-photo-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
 .mx-photo, .mx-photo img { border-radius: 50%; }
 .mx-photo img { width: 100%; height: 100%; object-fit: cover; }
+/* seen heads (who has read up to here) and online dots */
+.mx-heads { display: flex; align-items: center; justify-content: flex-end; gap: 0; align-self: flex-end; margin: 3px 2px 0 auto; padding: 0; border: 0; background: none; cursor: pointer; }
+.mx-msg:not(.mine) .mx-heads { margin-left: auto; }
+.mx-heads .mx-av-xs + .mx-av-xs { margin-left: -4px; }
+span.mx-av.mx-av-xs { width: 16px; height: 16px; font-size: 7px; box-shadow: 0 0 0 1.5px var(--bg-2, #1c1a2b); }
+.mx-heads em { margin-left: 4px; color: var(--faint); font-size: 11px; font-style: normal; }
+.mx-seen-list { display: grid; gap: 6px; align-self: flex-end; margin: 6px 0 2px auto; padding: 10px 12px; border: 1px solid var(--line, rgba(127,127,160,.25)); border-radius: 12px; background: var(--bg-2, #1c1a2b); font-size: 12.5px; max-height: 220px; overflow-y: auto; min-width: 170px; }
+.mx-seen-list strong { font-size: 12px; color: var(--muted); }
+.mx-seen-list span:not(.mx-av) { display: flex; align-items: center; gap: 8px; }
+.mx-dot { display: inline-block; width: 8px; height: 8px; margin: 0 2px 0 1px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,.2); vertical-align: 1px; }

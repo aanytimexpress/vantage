@@ -60,6 +60,7 @@ export async function ensureMessages() {
     await db`CREATE TABLE IF NOT EXISTS msg_unfriends (user_id int NOT NULL, other_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, other_id))`
     await db`CREATE TABLE IF NOT EXISTS msg_pin4 (user_id int PRIMARY KEY, salt text NOT NULL, auth_hash text NOT NULL, share_enc text NOT NULL, blob jsonb NOT NULL, fails int NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_bans (user_id int PRIMARY KEY, by_id int, reason text, at timestamptz NOT NULL DEFAULT now())`
+    await db`CREATE TABLE IF NOT EXISTS msg_presence (user_id int PRIMARY KEY, seen_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_prefs (user_id int PRIMARY KEY, prefs jsonb NOT NULL DEFAULT '{}', updated_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_chat_prefs (user_id int NOT NULL, conv_id text NOT NULL, prefs jsonb NOT NULL DEFAULT '{}', PRIMARY KEY (user_id, conv_id))`
   })().catch(error => { ready = null; throw error })
@@ -312,13 +313,13 @@ async function touch(convId: string) {
   await sql()`UPDATE msg_conversations SET last_message_id = COALESCE((SELECT max(id) FROM msg_messages WHERE conv_id = ${convId}), 0), last_message_at = now() WHERE id = ${convId}`
 }
 
-type MemberRow = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: unknown; status: string }
+type MemberRow = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: unknown; status: string; online?: boolean }
 async function membersOf(convIds: string[], viewer = 0) {
   if (!convIds.length) return new Map<string, MemberRow[]>()
   const rows = await sql()`SELECT m.conv_id, m.user_id, m.role, m.left_at, m.last_read_id, (m.typing_at > now() - interval '6 seconds') AS typing,
-      u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa, pr.prefs
+      u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa, pr.prefs, (ps.seen_at > now() - interval '2 minutes') AS online
     FROM msg_members m JOIN app_users u ON u.id = m.user_id LEFT JOIN msg_keys k ON k.user_id = m.user_id LEFT JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp
-    LEFT JOIN msg_prefs pr ON pr.user_id = m.user_id
+    LEFT JOIN msg_prefs pr ON pr.user_id = m.user_id LEFT JOIN msg_presence ps ON ps.user_id = m.user_id
     WHERE m.conv_id = ANY(${convIds}) ORDER BY m.joined_at`
   const map = new Map<string, MemberRow[]>()
   for (const r of rows) {
@@ -326,7 +327,7 @@ async function membersOf(convIds: string[], viewer = 0) {
     const pf = (r.prefs ?? {}) as Prefs
     // read receipts and typing turned off: others don't see them (the person still sees their own)
     const hide = num(r.user_id) !== viewer
-    list.push({ id: num(r.user_id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, role: r.role as string, active: !r.left_at, lastReadId: hide && pf.receipts === false ? 0 : num(r.last_read_id), typing: !!r.typing && !r.left_at && !(hide && pf.typing === false), fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: typeof pf.status === 'string' ? pf.status : '' })
+    list.push({ id: num(r.user_id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, role: r.role as string, active: !r.left_at, lastReadId: hide && pf.receipts === false ? 0 : num(r.last_read_id), typing: !!r.typing && !r.left_at && !(hide && pf.typing === false), fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: typeof pf.status === 'string' ? pf.status : '', online: !!r.online && !r.left_at && !(hide && pf.online === false) })
     map.set(r.conv_id as string, list)
   }
   return map
@@ -336,6 +337,7 @@ async function membersOf(convIds: string[], viewer = 0) {
 // the last message (still encrypted) and my key wraps for the versions needed to show it.
 export async function state(me: number) {
   const db = sql()
+  await touchPresence(me).catch(() => {})
   const convs = await db`SELECT c.*, m.role AS my_role, m.left_at, m.left_message_id, m.join_message_id, m.last_read_id,
       (SELECT count(*) FROM msg_messages x WHERE x.conv_id = c.id AND x.kind = 'msg' AND x.sender_id <> ${me} AND x.id > m.last_read_id AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)) AS unread
     FROM msg_members m JOIN msg_conversations c ON c.id = m.conv_id WHERE m.user_id = ${me} ORDER BY c.last_message_at DESC NULLS LAST LIMIT 300`
@@ -387,6 +389,12 @@ export async function state(me: number) {
 }
 
 const toMessage = (r: Record<string, unknown>) => ({ id: num(r.id), sender: num(r.sender_id), senderFp: (r.sender_fp as string) ?? null, keyVersion: r.key_version == null ? null : num(r.key_version), kind: r.kind as string, iv: (r.iv as string) ?? null, ct: (r.ct as string) ?? null, sig: (r.sig as string) ?? null, system: r.system ?? null, at: iso(r.created_at) })
+
+// "Online": seen on the site in the last 2 minutes (the chat popup checks in on every page). Written at most every
+// 30 seconds per person. People who turn off "Show when I'm online" never show as online to others.
+export async function touchPresence(me: number) {
+  await sql()`INSERT INTO msg_presence (user_id) VALUES (${me}) ON CONFLICT (user_id) DO UPDATE SET seen_at = now() WHERE msg_presence.seen_at < now() - interval '30 seconds'`
+}
 
 export async function unreadTotal(me: number) {
   const rows = await sql()`SELECT count(*) AS n FROM msg_members m JOIN msg_messages x ON x.conv_id = m.conv_id
@@ -663,13 +671,13 @@ export async function adminAction(admin: User, body: Record<string, unknown>) {
 // Personal settings (not secret: whether sound is on, the bubble colour, the popup side…) and a short status line
 // that friends see. Per-chat settings (mute, pin, archive, nickname, colour, quick emoji) are only for the person who
 // set them. Messages themselves stay encrypted; none of this touches them.
-export type Prefs = { status?: string; sound?: boolean; notify?: boolean; receipts?: boolean; typing?: boolean; color?: string; font?: string; popup?: boolean; side?: string; enter?: boolean }
+export type Prefs = { status?: string; sound?: boolean; notify?: boolean; receipts?: boolean; typing?: boolean; online?: boolean; color?: string; font?: string; popup?: boolean; side?: string; enter?: boolean }
 export type ChatPrefs = { muted?: boolean; pinned?: boolean; archived?: boolean; nickname?: string; color?: string; emoji?: string }
 const COLORS = ['peach', 'pink', 'purple', 'blue', 'teal', 'green', 'orange', 'red']
 const cleanPrefs = (b: Record<string, unknown>): Prefs => {
   const out: Prefs = {}
   if (typeof b.status === 'string') out.status = b.status.replace(/\s+/g, ' ').trim().slice(0, 80)
-  for (const k of ['sound', 'notify', 'receipts', 'typing', 'popup', 'enter'] as const) if (typeof b[k] === 'boolean') out[k] = b[k] as boolean
+  for (const k of ['sound', 'notify', 'receipts', 'typing', 'online', 'popup', 'enter'] as const) if (typeof b[k] === 'boolean') out[k] = b[k] as boolean
   if (typeof b.color === 'string' && COLORS.includes(b.color)) out.color = b.color
   if (b.font === 's' || b.font === 'm' || b.font === 'l') out.font = b.font
   if (b.side === 'left' || b.side === 'right') out.side = b.side

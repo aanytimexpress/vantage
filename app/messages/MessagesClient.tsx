@@ -53,7 +53,7 @@ const EMOJI = '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😍 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 
 // ---------- settings ----------
-type Prefs = { status?: string; sound?: boolean; notify?: boolean; receipts?: boolean; typing?: boolean; color?: string; font?: string; popup?: boolean; side?: string; enter?: boolean }
+type Prefs = { status?: string; sound?: boolean; notify?: boolean; receipts?: boolean; typing?: boolean; online?: boolean; color?: string; font?: string; popup?: boolean; side?: string; enter?: boolean }
 type ChatPrefs = { muted?: boolean; pinned?: boolean; archived?: boolean; nickname?: string; color?: string; emoji?: string }
 type PrefsState = { prefs: Prefs; chats: Record<string, ChatPrefs>; storage: { files: number; bytes: number } }
 const COLORS: Record<string, [string, string]> = {
@@ -95,9 +95,9 @@ const day = (iso: string) => {
 const size = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('') || '?'
 
-function Avatar({ name, url, photo, group }: { name: string; url?: string | null; photo?: string; group?: boolean }) {
+function Avatar({ name, url, photo, group, small }: { name: string; url?: string | null; photo?: string; group?: boolean; small?: boolean }) {
   const src = photo ?? url
-  return <span className={`mx-av${group ? ' group' : ''}`}>{src ? <img src={src} alt="" /> : group ? <Users size={18} /> : initials(name)}</span>
+  return <span className={`mx-av${group ? ' group' : ''}${small ? ' mx-av-xs' : ''}`} title={small ? name : undefined}>{src ? <img src={src} alt="" /> : group ? <Users size={18} /> : initials(name)}</span>
 }
 
 // ---------- key setup and unlock ----------
@@ -638,8 +638,21 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
   const byId = new Map(msgs.map(m => [m.id, m]))
   const others = conv.members.filter(m => m.id !== me.id && m.active)
   const typers = others.filter(m => m.typing)
+  const onlineNow = others.filter(m => m.online).length
   const myLast = [...visible].reverse().find(m => m.sender === me.id && m.kind === 'msg')
   const seenBy = myLast ? others.filter(o => o.lastReadId >= myLast.id) : []
+  // Messenger-style seen heads: each person's photo sits under the newest message they have read (not under their
+  // own message). People who turned seen ticks off send no read mark, so they never show here.
+  const msgOnly = msgs.filter(m => m.kind === 'msg')
+  const headsAt = new Map<number, Member[]>()
+  for (const o of others) {
+    if (!o.lastReadId) continue
+    let at: Shown | undefined
+    for (let i = msgOnly.length - 1; i >= 0; i--) if (msgOnly[i].id <= o.lastReadId) { at = msgOnly[i]; break }
+    if (!at || at.sender === o.id) continue
+    headsAt.set(at.id, [...(headsAt.get(at.id) ?? []), o])
+  }
+  const [seenOpen, setSeenOpen] = useState<number | null>(null)
   const otherId = conv.type === 'direct' ? conv.members.find(m => m.id !== me.id)?.id : undefined
   const isBlocked = otherId != null && blocked.includes(otherId)
   const nameOf = (id: number) => id === me.id ? 'You' : conv.members.find(m => m.id === id)?.name ?? 'Someone'
@@ -651,7 +664,10 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
       <Avatar name={title} url={conv.type === 'direct' ? other?.avatarUrl : null} photo={meta?.photo} group={conv.type === 'group'} />
       <div className="mx-chat-name">
         <strong>{title}</strong>
-        <em>{typers.length ? `${typers.map(t => t.name).join(', ')} typing…` : conv.type === 'group' ? `${conv.members.filter(m => m.active).length} people` : other?.status ? other.status : <><Lock size={11} /> End-to-end encrypted</>}</em>
+        <em>{typers.length ? `${typers.map(t => t.name).join(', ')} typing…`
+          : conv.type === 'group' ? <>{conv.members.filter(m => m.active).length} people{onlineNow > 0 && <> · <i className="mx-dot" /> {onlineNow} online</>}</>
+            : other?.online ? <><i className="mx-dot" /> Active now{other.status ? ` · ${other.status}` : ''}</>
+              : other?.status ? other.status : <><Lock size={11} /> End-to-end encrypted</>}</em>
       </div>
       <button className={`mx-icon${searching ? ' on' : ''}`} onClick={() => { setSearching(v => !v); setQ('') }} title="Search in this chat"><Search size={18} /></button>
       <button className="mx-icon" onClick={openInfo} title="Chat info"><Info size={18} /></button>
@@ -688,7 +704,11 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
               </div>}
             </div>
             {rx.length > 0 && <div className="mx-rx">{rx.map(r => <button key={r.e} className={r.mine ? 'mine' : ''} onClick={() => react(m, r.e)}>{r.e}{r.n > 1 ? ` ${r.n}` : ''}</button>)}</div>}
-            {mine && m.id === myLast?.id && <span className="mx-seen">{seenBy.length ? (conv.type === 'group' ? `Seen by ${seenBy.length}` : 'Seen') : 'Sent'}</span>}
+            {headsAt.has(m.id) ? <button className="mx-heads" onClick={() => setSeenOpen(seenOpen === m.id ? null : m.id)} title={`Seen by ${headsAt.get(m.id)!.map(h => h.name).join(', ')}`}>
+              {headsAt.get(m.id)!.slice(0, 6).map(h => <Avatar key={h.id} name={h.name} url={h.avatarUrl} small />)}
+              {headsAt.get(m.id)!.length > 6 && <em>+{headsAt.get(m.id)!.length - 6}</em>}
+            </button> : mine && m.id === myLast?.id && !seenBy.length && <span className="mx-seen">Sent</span>}
+            {seenOpen === m.id && headsAt.has(m.id) && <div className="mx-seen-list"><strong>Seen by {headsAt.get(m.id)!.length}</strong>{headsAt.get(m.id)!.map(h => <span key={h.id}><Avatar name={h.name} url={h.avatarUrl} small />{h.name}</span>)}</div>}
           </div>
         </div>
       })}
@@ -1019,6 +1039,7 @@ function Settings({ engine, keys, onClose, onLock, pf, savePref, blocked, refres
     </Section>
     <Section icon={<Shield size={16} />} title="Privacy" {...sec('privacy')}>
       <Toggle on={p.receipts !== false} label="Seen ticks" hint="When off, others don’t see when you read" onChange={v => void savePref({ receipts: v })} />
+      <Toggle on={p.online !== false} label="Show when I’m online" hint="When off, nobody sees you as online" onChange={v => void savePref({ online: v })} />
       <Toggle on={p.typing !== false} label="Typing indicator" hint="When off, others don’t see “typing…”" onChange={v => void savePref({ typing: v })} />
       <Toggle on={p.enter !== false} label="Enter sends the message" hint="Off: Enter makes a new line" onChange={v => void savePref({ enter: v })} />
     </Section>
