@@ -223,11 +223,13 @@ export async function searchUsers(me: number, q: string) {
 // own list (you can add them back any time); blocking stops direct messages both ways.
 export async function friends(me: number) {
   const rows = await sql()`SELECT u.id, u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa, pr.prefs->>'status' AS status,
-      EXISTS (SELECT 1 FROM msg_unfriends f WHERE f.user_id = ${me} AND f.other_id = u.id) AS removed
+      EXISTS (SELECT 1 FROM msg_unfriends f WHERE f.user_id = ${me} AND f.other_id = u.id) AS removed,
+      (ps.seen_at > now() - interval '2 minutes' AND coalesce((pr.prefs->>'online')::boolean, true)) AS online
     FROM app_users u LEFT JOIN msg_keys k ON k.user_id = u.id LEFT JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp LEFT JOIN msg_prefs pr ON pr.user_id = u.id
+    LEFT JOIN msg_presence ps ON ps.user_id = u.id
     WHERE u.status = 'active' AND u.id <> ${me} AND u.id NOT IN (SELECT user_id FROM msg_bans)
     ORDER BY lower(u.name) LIMIT 1000`
-  return rows.map(r => ({ id: num(r.id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, removed: !!r.removed, fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: (r.status as string) ?? '' }))
+  return rows.map(r => ({ id: num(r.id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, removed: !!r.removed, fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: (r.status as string) ?? '', online: !!r.online }))
 }
 export async function setFriend(me: number, other: number, friend: boolean) {
   if (!Number.isInteger(other) || other === me) throw new MsgError(400, 'Pick someone else.')

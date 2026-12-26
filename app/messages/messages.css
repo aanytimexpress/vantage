@@ -352,3 +352,45 @@ span.mx-av.mx-av-xs { width: 16px; height: 16px; font-size: 7px; box-shadow: 0 0
 .mx-dots { display: inline-flex; gap: 3px; }
 .mx-dots i { width: 5px; height: 5px; background: #8b5cf6; }
 @media (prefers-reduced-motion: reduce) { .mx-typing-bubble i, .mx-dots i { animation: none; opacity: .8; } }
+
+/* ===== Design A, "soft cards" (picked by the owner on Dec 26): every chat on its own rounded card, an Active now
+   row on top, purple. Dark and light follow the site's theme switch. ===== */
+.mx { --mx-bg: #13111d; --mx-card: #211e2f; --mx-card-hover: #292539; --mx-accent: #a78bfa; --mx-accent-soft: rgba(167, 139, 250, .16); --mx-line: rgba(255, 255, 255, .06); }
+:root[data-theme="light"] .mx { --mx-bg: #f6f4fb; --mx-card: #ffffff; --mx-card-hover: #fbfaff; --mx-accent: #7c3aed; --mx-accent-soft: rgba(124, 58, 237, .1); --mx-line: rgba(30, 20, 60, .07); }
+.mx, .mx-side, .mx-chat { background: var(--mx-bg); }
+.mx-side { border-right-color: var(--mx-line); }
+.mx-search { margin: 0 12px 12px; height: 40px; border-radius: 20px; background: var(--mx-card); box-shadow: 0 1px 2px rgba(20, 10, 50, .05), inset 0 0 0 1px var(--mx-line); }
+.mx-compact .mx-search { margin: 0; }
+.mx-list { padding: 0 12px 10px; }
+.mx-label.mx-pad { margin: 6px 0 8px; padding: 0 2px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.mx-row { margin: 0 0 8px; padding: 11px 12px; border-radius: 16px; background: var(--mx-card); box-shadow: 0 1px 2px rgba(20, 10, 50, .05), inset 0 0 0 1px var(--mx-line); transition: background .15s, transform .15s, box-shadow .15s; }
+.mx-row:hover { background: var(--mx-card-hover); transform: translateY(-1px); box-shadow: 0 6px 18px -10px rgba(60, 30, 140, .35), inset 0 0 0 1px var(--mx-line); }
+.mx-row.on { background: var(--mx-card); box-shadow: inset 0 0 0 2px var(--mx-accent); }
+.mx-row .mx-av { width: 44px; height: 44px; }
+.mx-row-top strong { font-size: 14.5px; font-weight: 700; }
+.mx-row-sub b { min-width: 22px; height: 22px; line-height: 22px; background: var(--mx-accent); }
+.mx-row-friend { align-items: center; }
+.mx-row-friend .mx-av { width: 38px; height: 38px; font-size: 13px; }
+.mx-chat-pill { flex: none; align-self: center; padding: 5px 12px; border-radius: 999px; background: var(--mx-accent-soft); color: var(--mx-accent); font-size: 12.5px; font-weight: 700; }
+.mx-archived-toggle { border-radius: 14px; }
+/* online dot on a photo */
+.mx-av-wrap { position: relative; display: inline-flex; flex: none; }
+.mx-online { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2.5px var(--mx-card); }
+/* Active now row */
+.mx-active { display: flex; gap: 14px; margin: 0 -12px 8px; padding: 2px 12px 8px; overflow-x: auto; scrollbar-width: none; }
+.mx-active::-webkit-scrollbar { display: none; }
+.mx-active-one { display: grid; justify-items: center; gap: 5px; flex: none; width: 56px; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
+.mx-active-one em { max-width: 56px; overflow: hidden; color: var(--text); font-size: 11.5px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.mx-active-ring { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--mx-bg); box-shadow: 0 0 0 2.5px var(--mx-accent); }
+.mx-active-ring .mx-av { width: 46px; height: 46px; }
+.mx-active-ring .mx-online { box-shadow: 0 0 0 2.5px var(--mx-bg); }
+.mx-active-one:hover .mx-active-ring { transform: scale(1.05); transition: transform .15s; }
+/* open chat */
+.mx-chat-top { border-bottom: 0; background: var(--mx-card); box-shadow: 0 1px 0 var(--mx-line), 0 6px 18px -14px rgba(40, 20, 100, .35); }
+.mx-bubble { border-radius: 18px 18px 18px 6px; background: var(--mx-card); box-shadow: 0 1px 2px rgba(20, 10, 50, .06), inset 0 0 0 1px var(--mx-line); }
+.mx-msg.mine .mx-bubble { border-radius: 18px 18px 6px 18px; }
+.mx-day span { background: var(--mx-card); box-shadow: inset 0 0 0 1px var(--mx-line); }
+.mx-compose { border-top: 0; background: var(--mx-bg); }
+.mx-compose textarea { border-radius: 20px; background: var(--mx-card); box-shadow: 0 1px 2px rgba(20, 10, 50, .05), inset 0 0 0 1px var(--mx-line); }
+.mx-typing-bubble { background: var(--mx-card); box-shadow: inset 0 0 0 1px var(--mx-line); }
+.mx-foot { border-top-color: var(--mx-line); }

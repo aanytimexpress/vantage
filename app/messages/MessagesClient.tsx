@@ -62,7 +62,7 @@ const COLORS: Record<string, [string, string]> = {
   teal: ['#5eead4', '#0d9488'], green: ['#86efac', '#16a34a'], orange: ['#fdba74', '#ea580c'], red: ['#fca5a5', '#dc2626'],
 }
 const QUICK_EMOJI = ['👍', '❤️', '😂', '🔥', '🥰', '🙏', '🎉', '😎']
-const colorVars = (c?: string) => { const [a, b] = COLORS[c ?? ''] ?? COLORS.peach; return { '--mx-b1': a, '--mx-b2': b } as React.CSSProperties }
+const colorVars = (c?: string) => { const [a, b] = COLORS[c ?? ''] ?? COLORS.purple; return { '--mx-b1': a, '--mx-b2': b } as React.CSSProperties }
 // a soft two-note chime for a new message, made in the browser (no sound file)
 let audioCtx: AudioContext | null = null
 function chime() {
@@ -96,9 +96,10 @@ const day = (iso: string) => {
 const size = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('') || '?'
 
-function Avatar({ name, url, photo, group, small }: { name: string; url?: string | null; photo?: string; group?: boolean; small?: boolean }) {
+function Avatar({ name, url, photo, group, small, online }: { name: string; url?: string | null; photo?: string; group?: boolean; small?: boolean; online?: boolean }) {
   const src = photo ?? url
-  return <span className={`mx-av${group ? ' group' : ''}${small ? ' mx-av-xs' : ''}`} title={small ? name : undefined}>{src ? <img src={src} alt="" /> : group ? <Users size={18} /> : initials(name)}</span>
+  const av = <span className={`mx-av${group ? ' group' : ''}${small ? ' mx-av-xs' : ''}`} title={small ? name : undefined}>{src ? <img src={src} alt="" /> : group ? <Users size={18} /> : initials(name)}</span>
+  return online ? <span className="mx-av-wrap">{av}<i className="mx-online" /></span> : av
 }
 
 // ---------- key setup and unlock ----------
@@ -279,7 +280,12 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   const [people, setPeople] = useState<Friend[] | null>(null)
   const [showRemoved, setShowRemoved] = useState(false)
   const loadPeople = useCallback(() => api<{ friends: Friend[] }>('/api/messages/friends').then(r => setPeople(r.friends)).catch(() => setPeople(p => p ?? [])), [])
-  useEffect(() => { void loadPeople() }, [loadPeople])
+  useEffect(() => {
+    void loadPeople()
+    // who is online changes: look again every minute while the chat is on screen
+    const t = setInterval(() => { if (!document.hidden) void loadPeople() }, 60_000)
+    return () => clearInterval(t)
+  }, [loadPeople])
   const [pf, setPf] = useState<PrefsState>({ prefs: {}, chats: {}, storage: { files: 0, bytes: 0 } })
   const pfRef = useRef(pf); pfRef.current = pf
   const loadPrefs = useCallback(() => api<PrefsState>('/api/messages/prefs').then(setPf).catch(() => {}), [])
@@ -358,6 +364,11 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   const term = filter.trim().toLowerCase()
   const newPeople = (people ?? []).filter(f => !f.removed && !blocked.includes(f.id) && !chattedWith.has(f.id) && (!term || f.name.toLowerCase().includes(term)))
   const removedPeople = (people ?? []).filter(f => f.removed && (!term || f.name.toLowerCase().includes(term)))
+  const activeNow = (people ?? []).filter(f => f.online && !f.removed && !blocked.includes(f.id)).slice(0, 24)
+  const openOrStart = (f: Friend) => {
+    const existing = convs.find(c => c.type === 'direct' && c.members.some(m => m.id === f.id))
+    if (existing) setOpenId(existing.id); else void startWith(f)
+  }
   const [starting, setStarting] = useState<number | null>(null)
   const startWith = async (f: Friend) => {
     setStarting(f.id); setNotice('')
@@ -404,10 +415,19 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
       {notice && <p className="mx-err">{notice}</p>}
       <div className="mx-list">
         {(!loaded || !people) && <div className="mx-empty"><Loader2 className="spin" size={20} /></div>}
+        {/* Active now: friends on the site right now (only people who show their online status) */}
+        {!showArchived && !term && activeNow.length > 0 && <>
+          <p className="mx-label mx-pad">Active now</p>
+          <div className="mx-active">{activeNow.map(f => <button key={f.id} className="mx-active-one" disabled={starting === f.id} onClick={() => openOrStart(f)} title={f.name}>
+            <span className="mx-active-ring"><Avatar name={f.name} url={f.avatarUrl} online /></span>
+            <em>{f.name.split(' ')[0]}</em>
+          </button>)}</div>
+        </>}
+        {!showArchived && list.length > 0 && (activeNow.length > 0 || newPeople.length > 0) && !term && <p className="mx-label mx-pad">Chats</p>}
         {list.map(c => {
           const other = c.members.find(m => m.id !== me.id)
           return <button key={c.id} className={`mx-row${c.id === openId ? ' on' : ''}${c.unread ? ' unread' : ''}`} onClick={() => setOpenId(c.id)}>
-            <Avatar name={title(c)} url={c.type === 'direct' ? other?.avatarUrl : null} photo={metas[c.id]?.photo} group={c.type === 'group'} />
+            <Avatar name={title(c)} url={c.type === 'direct' ? other?.avatarUrl : null} photo={metas[c.id]?.photo} group={c.type === 'group'} online={c.type === 'direct' && !!other?.online} />
             <span className="mx-row-main">
               <span className="mx-row-top"><strong>{title(c)}</strong>{pf.chats[c.id]?.pinned && <Pin size={12} className="mx-row-flag" />}{pf.chats[c.id]?.muted && <BellOff size={12} className="mx-row-flag" />}<em>{day(c.lastMessageAt)}</em></span>
               <span className="mx-row-sub"><span>{c.members.some(m => m.typing && m.id !== me.id) ? <span className="mx-row-typing"><span className="mx-dots"><i /><i /><i /></span>{c.type === 'group' ? `${c.members.find(m => m.typing && m.id !== me.id)!.name.split(' ')[0]} is typing` : 'typing'}</span> : c.left ? 'You left this group' : previews[c.id] ?? ''}</span>{c.unread > 0 && <b>{c.unread > 99 ? '99+' : c.unread}</b>}</span>
@@ -418,11 +438,12 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
         {!showArchived && loaded && people && newPeople.length > 0 && <>
           {list.length > 0 && <p className="mx-label mx-pad">Friends</p>}
           {newPeople.map(f => <button key={f.id} className="mx-row mx-row-friend" disabled={starting === f.id} onClick={() => void startWith(f)}>
-            <Avatar name={f.name} url={f.avatarUrl} />
+            <Avatar name={f.name} url={f.avatarUrl} online={!!f.online} />
             <span className="mx-row-main">
               <span className="mx-row-top"><strong>{f.name}</strong>{starting === f.id && <Loader2 className="spin" size={13} />}</span>
-              <span className="mx-row-sub"><span>{f.status || (f.pub ? 'Say hi 👋' : 'Not on ALPHA 12 yet, you can still message')}</span></span>
+              <span className="mx-row-sub"><span>{f.status || (f.pub ? 'Tap to say hi' : 'Not on ALPHA 12 yet, you can still write')}</span></span>
             </span>
+            <span className="mx-chat-pill">Chat</span>
           </button>)}
         </>}
         {loaded && people && !list.length && !newPeople.length && <div className="mx-empty"><p>Nobody found.</p></div>}
@@ -452,7 +473,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
 
 // Everyone on the site is a friend by default. Unfriend takes someone off your list (add them back any time);
 // Block stops direct messages both ways.
-type Friend = { id: number; name: string; avatarUrl: string | null; removed: boolean; fp: string | null; pub: PublicKeys | null; status?: string }
+type Friend = { id: number; name: string; avatarUrl: string | null; removed: boolean; fp: string | null; pub: PublicKeys | null; status?: string; online?: boolean }
 function Friends({ engine, filter, blocked, refresh, onMessage }: { engine: Engine; filter: string; blocked: number[]; refresh: () => Promise<void>; onMessage: (m: Member) => Promise<void> }) {
   const [list, setList] = useState<Friend[] | null>(null)
   const [busy, setBusy] = useState<number | null>(null), [err, setErr] = useState('')
@@ -1057,7 +1078,7 @@ function Settings({ engine, keys, onClose, onLock, pf, savePref, blocked, refres
       <p className="mx-label">Theme</p>
       <div className="mx-seg"><button className={theme === 'dark' ? 'on' : ''} onClick={() => setThemeEverywhere('dark')}>Dark</button><button className={theme === 'light' ? 'on' : ''} onClick={() => setThemeEverywhere('light')}>Light</button></div>
       <p className="mx-label">Bubble colour</p>
-      <div className="mx-swatches">{Object.entries(COLORS).map(([k, [a, b]]) => <button key={k} className={`mx-swatch${(p.color ?? 'peach') === k ? ' on' : ''}`} title={k} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} onClick={() => void savePref({ color: k })} />)}</div>
+      <div className="mx-swatches">{Object.entries(COLORS).map(([k, [a, b]]) => <button key={k} className={`mx-swatch${(p.color ?? 'purple') === k ? ' on' : ''}`} title={k} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} onClick={() => void savePref({ color: k })} />)}</div>
       <p className="mx-label">Text size</p>
       <div className="mx-seg">{(['s', 'm', 'l'] as const).map(f => <button key={f} className={(p.font ?? 'm') === f ? 'on' : ''} onClick={() => void savePref({ font: f })}>{f === 's' ? 'Small' : f === 'm' ? 'Normal' : 'Large'}</button>)}</div>
     </Section>
