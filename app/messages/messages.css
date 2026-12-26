@@ -173,3 +173,33 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 .mx-lock-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 4px; }
 .mx-wide { width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: var(--bg-deep); color: var(--head); font: inherit; font-size: 15px; text-align: center; box-shadow: inset 0 0 0 1px var(--line); }
 @media (max-width: 380px) { .mx-boxes { gap: 9px; } .mx-boxes input { width: 48px; height: 56px; } }
+
+/* the lock popup over a blurred messenger */
+.mx-locked { position: relative; }
+.mx-ghost { filter: blur(3px); opacity: .7; pointer-events: none; user-select: none; }
+.mx-ghost .mx-side-tools i { width: 30px; height: 30px; border-radius: 50%; background: var(--bg-3); }
+.mx-ghost-search { height: 36px; margin: 0 12px 12px; border-radius: 10px; background: var(--bg-deep); }
+.mx-ghost-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+.mx-ghost-row span { flex: none; width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(135deg, rgba(255,170,60,.45), rgba(236,72,153,.35)); }
+.mx-ghost-row div { flex: 1; display: grid; gap: 7px; }
+.mx-ghost-row b, .mx-ghost-row em { display: block; height: 10px; border-radius: 6px; background: var(--bg-3); }
+.mx-ghost-row em { height: 8px; opacity: .6; }
+.mx-ghost-main { flex-direction: column; gap: 14px; padding: 28px; justify-content: flex-end; }
+.mx-ghost-bubble { height: 38px; border-radius: 18px; background: var(--bg-3); }
+.mx-ghost-bubble.r { align-self: flex-end; background: linear-gradient(135deg, rgba(255,138,60,.5), rgba(236,72,153,.45)); }
+.mx-ghost-input { height: 46px; margin-top: 8px; border-radius: 14px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+.mx-lock-overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(8, 8, 16, .5); backdrop-filter: blur(2px); }
+.mx-lock-overlay .mx-lock { box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .7), inset 0 0 0 1px var(--line); animation: mx-pop .25s cubic-bezier(.2, .9, .3, 1.2) both; }
+@keyframes mx-pop { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@media (max-width: 820px) { .mx-ghost .mx-main { display: none; } }
+
+/* small and cute */
+.mx-lock-overlay .mx-lock, .mx-lock { width: min(300px, 100%); gap: 12px; padding: 26px 22px 18px; border-radius: 24px; }
+.mx-lock .mx-gate-icon { width: 48px; height: 48px; border-radius: 16px; animation: mx-wiggle 2.4s ease-in-out 1s infinite; }
+@keyframes mx-wiggle { 0%, 88%, 100% { transform: rotate(0); } 92% { transform: rotate(-10deg); } 96% { transform: rotate(10deg); } }
+.mx-lock h1 { font-size: 19px; }
+.mx-boxes { gap: 10px; margin: 2px 0; }
+.mx-boxes input { width: 46px; height: 52px; border-radius: 14px; font-size: 24px; }
+.mx-lock .mx-link { font-size: 13px; }
+.mx-lock .mx-err { margin: 0; font-size: 12.5px; }
+.mx-lock-links { gap: 2px 14px; margin-top: 0; }

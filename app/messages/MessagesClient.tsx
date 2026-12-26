@@ -34,6 +34,26 @@ const errText = (e: unknown, fallback: string) => e instanceof Error && e.name !
 
 // Turning ALPHA 12 on: a passkey (fingerprint, face, Windows Hello) or a 4-digit key. Keys stay on this device after
 // logging out or turning the PC off; the passkey or 4-digit key opens them on another device.
+// The PIN / unlock card sits on top of a dimmed, blurred messenger, so it reads as a popup over ALPHA 12.
+// The messenger behind is only a picture of the layout: no chats are read until the keys are open.
+function LockLayer({ children }: { children: React.ReactNode }) {
+  return <div className="mx-locked">
+    <div className="mx mx-ghost" aria-hidden="true">
+      <aside className="mx-side">
+        <div className="mx-side-top"><h1>ALPHA 12</h1><div className="mx-side-tools"><i /><i /></div></div>
+        <div className="mx-ghost-search" />
+        {[72, 58, 80, 46, 66, 54, 76].map((w, i) => <div key={i} className="mx-ghost-row"><span /><div><b style={{ width: `${w}%` }} /><em style={{ width: `${w - 18}%` }} /></div></div>)}
+      </aside>
+      <section className="mx-main mx-ghost-main">
+        <div className="mx-ghost-bubble l" style={{ width: '46%' }} /><div className="mx-ghost-bubble r" style={{ width: '38%' }} />
+        <div className="mx-ghost-bubble l" style={{ width: '30%' }} /><div className="mx-ghost-bubble r" style={{ width: '52%' }} />
+        <div className="mx-ghost-input" />
+      </section>
+    </div>
+    <div className="mx-lock-overlay">{children}</div>
+  </div>
+}
+
 // Four boxes for a 4-digit PIN: one digit each, moves on by itself, takes a paste, shows dots.
 function PinBoxes({ value, onChange, onDone, autoFocus = true, bad }: { value: string; onChange: (v: string) => void; onDone?: (v: string) => void; autoFocus?: boolean; bad?: boolean }) {
   const refs = useRef<(HTMLInputElement | null)[]>([])
@@ -82,21 +102,19 @@ function KeySetup({ me, reset, onDone }: { me: Me; reset?: boolean; onDone: (key
     try { const { pub, priv } = await newIdentity(); await finish(pub, priv, await fingerprintOf(pub), [], pin) }
     catch (e) { setErr(errText(e, 'Could not set up your PIN.')); setBusy(false); setPin(''); setAgain(''); setStep('pin') }
   }
-  return <div className="mx-gate">
-    <div className="mx-gate-card mx-lock">
-      <span className="mx-gate-icon"><Lock size={26} /></span>
-      <h1>{busy ? 'Setting up…' : step === 'pin' ? (reset ? 'Set a new PIN' : 'Set a 4-digit PIN') : 'Type it again'}</h1>
-      <p>{step === 'pin' ? 'Only you and the people you chat with can read your messages.' : 'Just to be sure.'}</p>
+  return <LockLayer>
+    <div className="mx-gate-card mx-lock" role="dialog" aria-modal="true">
+      <span className="mx-gate-icon"><Lock size={22} /></span>
+      <h1>{busy ? 'Setting up…' : step === 'pin' ? (reset ? 'New PIN' : 'Set your PIN') : 'Once more'}</h1>
       {reset && step === 'pin' && <p className="mx-err">Messages from before can’t be opened after a fresh start.</p>}
       {busy ? <Loader2 className="spin mx-lock-spin" size={28} />
         : step === 'pin'
           ? <PinBoxes key="pin" value={pin} onChange={v => { setPin(v); setErr('') }} onDone={() => setStep('again')} bad={!!err} />
           : <PinBoxes key="again" value={again} onChange={setAgain} onDone={v => void confirm(v)} />}
       {err && <p className="mx-err">{err}</p>}
-      <p className="mx-hint">Forget it and your old messages can’t be opened.</p>
-      {passkeysPossible() && !busy && <button className="mx-link" onClick={withPasskey}><Fingerprint size={15} /> Use fingerprint or face instead</button>}
+      {passkeysPossible() && !busy && <button className="mx-link" onClick={withPasskey}><Fingerprint size={15} /> Use fingerprint</button>}
     </div>
-  </div>
+  </LockLayer>
 }
 
 function KeyUnlock({ me, keys, onDone, onReset }: { me: Me; keys: NonNullable<Keys>; onDone: (engine: Engine) => void; onReset: () => void }) {
@@ -124,11 +142,11 @@ function KeyUnlock({ me, keys, onDone, onReset }: { me: Me; keys: NonNullable<Ke
       return openPin4(half, r.share, r.blob)
     })
   }
-  const others = ([hasPin4 && ['pin4', 'Use PIN'], hasPasskey && ['passkey', 'Use fingerprint or face'], hasRecovery && ['recovery', 'Use recovery key'], legacy && ['legacy', 'Use old Chat PIN']].filter(Boolean) as [typeof mode, string][]).filter(([m]) => m !== mode)
-  return <div className="mx-gate">
-    <div className="mx-gate-card mx-lock">
-      <span className="mx-gate-icon"><Lock size={26} /></span>
-      <h1>{mode === 'pin4' ? 'Enter your PIN' : mode === 'passkey' ? 'Open your chats' : mode === 'recovery' ? 'Recovery key' : 'Old Chat PIN'}</h1>
+  const others = ([hasPin4 && ['pin4', 'Use PIN'], hasPasskey && ['passkey', 'Use fingerprint'], hasRecovery && ['recovery', 'Use recovery key'], legacy && ['legacy', 'Use old Chat PIN']].filter(Boolean) as [typeof mode, string][]).filter(([m]) => m !== mode)
+  return <LockLayer>
+    <div className="mx-gate-card mx-lock" role="dialog" aria-modal="true">
+      <span className="mx-gate-icon"><Lock size={22} /></span>
+      <h1>{mode === 'pin4' ? 'Your PIN' : mode === 'passkey' ? 'Open your chats' : mode === 'recovery' ? 'Recovery key' : 'Old Chat PIN'}</h1>
       {mode === 'pin4' && (busy ? <Loader2 className="spin mx-lock-spin" size={28} /> : <PinBoxes value={value} onChange={v => { setValue(v); setErr('') }} onDone={v => void go(v)} bad={!!err} />)}
       {mode === 'pin4' && keys.pin4?.triesLeft != null && keys.pin4.triesLeft < 10 && <p className="mx-hint">{keys.pin4.triesLeft} tries left</p>}
       {mode === 'recovery' && <input className="mx-wide" type="text" autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void go() }} />}
@@ -138,10 +156,10 @@ function KeyUnlock({ me, keys, onDone, onReset }: { me: Me; keys: NonNullable<Ke
       {!hasPin4 && !hasPasskey && !hasRecovery && !legacy && <p className="mx-err">No way to open your chats is set up. You can start fresh.</p>}
       <div className="mx-lock-links">
         {others.map(([m, label]) => <button key={m} className="mx-link" onClick={() => { setMode(m); setValue(''); setErr('') }}>{label}</button>)}
-        <button className="mx-link" onClick={onReset}>Forgot? Start fresh</button>
+        <button className="mx-link" onClick={onReset}>Forgot?</button>
       </div>
     </div>
-  </div>
+  </LockLayer>
 }
 
 // ---------- the main page ----------
