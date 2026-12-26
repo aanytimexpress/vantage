@@ -410,7 +410,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
             <Avatar name={title(c)} url={c.type === 'direct' ? other?.avatarUrl : null} photo={metas[c.id]?.photo} group={c.type === 'group'} />
             <span className="mx-row-main">
               <span className="mx-row-top"><strong>{title(c)}</strong>{pf.chats[c.id]?.pinned && <Pin size={12} className="mx-row-flag" />}{pf.chats[c.id]?.muted && <BellOff size={12} className="mx-row-flag" />}<em>{day(c.lastMessageAt)}</em></span>
-              <span className="mx-row-sub"><span>{c.members.some(m => m.typing && m.id !== me.id) ? 'typing…' : c.left ? 'You left this group' : previews[c.id] ?? ''}</span>{c.unread > 0 && <b>{c.unread > 99 ? '99+' : c.unread}</b>}</span>
+              <span className="mx-row-sub"><span>{c.members.some(m => m.typing && m.id !== me.id) ? <span className="mx-row-typing"><span className="mx-dots"><i /><i /><i /></span>{c.type === 'group' ? `${c.members.find(m => m.typing && m.id !== me.id)!.name.split(' ')[0]} is typing` : 'typing'}</span> : c.left ? 'You left this group' : previews[c.id] ?? ''}</span>{c.unread > 0 && <b>{c.unread > 99 ? '99+' : c.unread}</b>}</span>
             </span>
           </button>
         })}
@@ -642,6 +642,8 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
   const others = conv.members.filter(m => m.id !== me.id && m.active)
   const typers = others.filter(m => m.typing)
   const onlineNow = others.filter(m => m.online).length
+  const typingNow = typers.length > 0
+  useEffect(() => { const el = scroller.current; if (typingNow && el && stick.current) el.scrollTop = el.scrollHeight }, [typingNow])
   const myLast = [...visible].reverse().find(m => m.sender === me.id && m.kind === 'msg')
   const seenBy = myLast ? others.filter(o => o.lastReadId >= myLast.id) : []
   // Messenger-style seen heads: each person's photo sits under the newest message they have read (not under their
@@ -715,6 +717,11 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
           </div>
         </div>
       })}
+      {typers.length > 0 && !searching && <div className="mx-typing-row" aria-live="polite">
+        <span className="mx-typing-avs">{typers.slice(0, 3).map(t => <Avatar key={t.id} name={t.name} url={t.avatarUrl} small />)}</span>
+        <span className="mx-typing-bubble" title={`${typers.map(t => t.name).join(', ')} typing`}><i /><i /><i /></span>
+        {conv.type === 'group' && <em>{typers.length === 1 ? `${typers[0].name} is typing…` : `${typers.length} people are typing…`}</em>}
+      </div>}
     </div>
     {conv.left ? <div className="mx-closed">You’re no longer in this group. You can still read the messages from before.</div>
       : isBlocked ? <div className="mx-closed">You blocked this person. Unblock them in chat info to send messages.</div>

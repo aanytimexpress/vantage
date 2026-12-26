@@ -9,8 +9,10 @@ export default function ThemeSync() {
   useEffect(() => {
     const apply = () => {
       try {
+        // both ways, so the ALPHA 12 popup (a frame of the same site) follows the site's switch straight away
         const light = localStorage.getItem('jb-theme') === 'light'
         if (light && document.documentElement.dataset.theme !== 'light') document.documentElement.dataset.theme = 'light'
+        if (!light && document.documentElement.dataset.theme === 'light') delete document.documentElement.dataset.theme
       } catch { /* storage blocked: stay dark */ }
     }
     apply()
