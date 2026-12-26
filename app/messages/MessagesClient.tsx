@@ -31,6 +31,7 @@ import { Reply } from '@/components/icons/Reply'
 import { Search } from '@/components/icons/Search'
 import { Send } from '@/components/icons/Send'
 import { Shield } from '@/components/icons/Shield'
+import { Settings2 } from '@/components/icons/Settings2'
 import { ShieldAlert } from '@/components/icons/ShieldAlert'
 import { Smile } from '@/components/icons/Smile'
 import { UserMinus } from '@/components/icons/UserMinus'
@@ -347,6 +348,12 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
   const list = matching.filter(c => !!pf.chats[c.id]?.archived === showArchived).sort((a, b) => Number(!!pf.chats[b.id]?.pinned) - Number(!!pf.chats[a.id]?.pinned))
   const current = convs.find(c => c.id === openId) ?? null
 
+  // the gear in the chat popup's top bar (outside this frame) opens Settings here; only this site may ask
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => { if (e.origin === window.location.origin && e.source === window.parent && (e.data as { type?: string })?.type === 'alpha12:settings') setDialog('settings') }
+    window.addEventListener('message', onMsg)
+    return () => window.removeEventListener('message', onMsg)
+  }, [])
   const startDirect = async (m: Member) => {
     const res = await engine.createDirect(m)
     await refresh(); setOpenId(res.id); setDialog(null)
@@ -363,7 +370,7 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
         <div className="mx-side-tools">
           <button className="mx-icon" title="New chat" onClick={() => setDialog('new')}><MessageSquarePlus size={18} /></button>
           <button className="mx-icon" title="New group" onClick={() => setDialog('group')}><Users size={18} /></button>
-          <button className="mx-icon" title="Settings" onClick={() => setDialog('settings')}><Shield size={18} /></button>
+          <button className="mx-icon" title="Settings" onClick={() => setDialog('settings')}><Settings2 size={18} /></button>
         </div>
       </div>
       <div className="mx-tabs"><button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>Chats</button><button className={tab === 'friends' ? 'on' : ''} onClick={() => setTab('friends')}>Friends</button></div>

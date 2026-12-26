@@ -1,16 +1,16 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { Maximize2 } from '@/components/icons/Maximize2'
+import { Settings2 } from '@/components/icons/Settings2'
 import { MessageCircle } from '@/components/icons/MessageCircle'
 import { Minimize2 } from '@/components/icons/Minimize2'
 import { Minus } from '@/components/icons/Minus'
-import { X } from '@/components/icons/X'
 
 // ALPHA 12 as a chat popup at the bottom right of every page, like Messenger on Facebook. It opens again each
 // time someone comes to the site (closing it only hides it until the next visit), can be made full screen,
-// shrunk to a round button, or closed. The chat itself runs in a frame (app/messages/embed), the same page as
+// or shrunk to a round button (there is no close; the owner wants it always at hand). The chat itself runs in a frame (app/messages/embed), the same page as
 // /messages without the site around it. Visitors who aren't signed in get the round button, which asks them to sign in.
 type View = 'open' | 'full' | 'min' | 'closed'
 const KEY = 'alpha12-dock'
@@ -24,6 +24,7 @@ export default function MessagesDock() {
   const [view, setView] = useState<View>('min')
   const [loaded, setLoaded] = useState(false)
   const [left, setLeft] = useState(false)
+  const frame = useRef<HTMLIFrameElement>(null)
   const hidden = HIDDEN.some(p => path === p || path.startsWith(p + '/'))
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export default function MessagesDock() {
       if (first) {
         let saved: string | null = null
         try { saved = sessionStorage.getItem(KEY) } catch { /* private mode */ }
-        setView(saved === 'closed' || saved === 'min' ? saved : d.signedIn && d.popup !== false ? 'open' : 'min')
+        setView(saved === 'closed' || saved === 'min' ? 'min' : d.signedIn && d.popup !== false ? 'open' : 'min')
         setReady(true)
       }
     }).catch(() => {})
@@ -80,19 +81,17 @@ export default function MessagesDock() {
       <button className="md-bubble" onClick={() => go('open')} aria-label={unread ? `ALPHA 12, ${unread} unread` : 'Open ALPHA 12'} title="ALPHA 12">
         <MessageCircle size={26} />{unread > 0 && <b>{unread > 99 ? '99+' : unread}</b>}
       </button>
-      <button className="md-bubble-x" onClick={() => go('closed')} aria-label="Close ALPHA 12" title="Close"><X size={12} /></button>
     </div>}
     {(showPanel || loaded) && <section className={`md-panel${view === 'full' ? ' full' : ''}${left ? ' left' : ''}`} hidden={!showPanel} aria-label="ALPHA 12">
       <header className="md-head">
-        <img src="/logo-112.webp" alt="" width={26} height={26} />
+        <button className="md-gear" onClick={() => { if (signedIn) { if (!loaded) setLoaded(true); frame.current?.contentWindow?.postMessage({ type: 'alpha12:settings' }, window.location.origin) } else window.location.href = '/login?next=/messages' }} aria-label="ALPHA 12 settings" title="Settings"><Settings2 size={17} /></button>
         <strong>ALPHA 12</strong>
         <span className="md-lock">encrypted</span>
         <button onClick={() => go(view === 'full' ? 'open' : 'full')} aria-label={view === 'full' ? 'Exit full screen' : 'Full screen'} title={view === 'full' ? 'Exit full screen' : 'Full screen'}>{view === 'full' ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
         <button onClick={() => go('min')} aria-label="Minimise" title="Minimise"><Minus size={17} /></button>
-        <button onClick={() => go('closed')} aria-label="Close" title="Close"><X size={17} /></button>
       </header>
       {signedIn
-        ? !loaded ? <div className="md-guest"><span className="md-loading" /></div> : <iframe className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="publickey-credentials-get; publickey-credentials-create; clipboard-write" />
+        ? !loaded ? <div className="md-guest"><span className="md-loading" /></div> : <iframe ref={frame} className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="publickey-credentials-get; publickey-credentials-create; clipboard-write" />
         : <div className="md-guest" lang="bn">
             <MessageCircle size={40} />
             <h3>ALPHA 12</h3>
