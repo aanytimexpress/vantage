@@ -62,7 +62,7 @@ export default function MessagesDock() {
       <header className="md-head">
         <img src="/logo.png" alt="" width={26} height={26} />
         <strong>ALPHA 12</strong>
-        <span className="md-lock">end-to-end encrypted</span>
+        <span className="md-lock">encrypted</span>
         <button onClick={() => go(view === 'full' ? 'open' : 'full')} aria-label={view === 'full' ? 'Exit full screen' : 'Full screen'} title={view === 'full' ? 'Exit full screen' : 'Full screen'}>{view === 'full' ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
         <button onClick={() => go('min')} aria-label="Minimise" title="Minimise"><Minus size={17} /></button>
         <button onClick={() => go('closed')} aria-label="Close" title="Close"><X size={17} /></button>

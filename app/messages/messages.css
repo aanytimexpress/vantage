@@ -203,3 +203,7 @@ button.mx-person { cursor: pointer; } button.mx-person:hover { background: var(-
 .mx-lock .mx-link { font-size: 13px; }
 .mx-lock .mx-err { margin: 0; font-size: 12.5px; }
 .mx-lock-links { gap: 2px 14px; margin-top: 0; }
+/* in the small chat popup: no empty space around the PIN card */
+.mx-embed-root .mx-lock-overlay { padding: 10px; }
+.mx-embed-root .mx-lock { padding: 22px 18px 16px; }
+.mx-embed-root .mx-boxes input { width: 44px; height: 50px; }
