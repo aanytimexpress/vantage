@@ -93,7 +93,7 @@ export class Engine {
     const out: { userId: number; wrap: Wrap }[] = []
     for (const m of members) {
       const pub = m.id === this.me.id ? this.pub : m.fp ? this.pubs.get(`${m.id}:${m.fp}`) : null
-      if (!pub) throw new Error(`${m.name} has not set up Messages.`)
+      if (!pub) throw new Error(`${m.name} has not set up ALPHA 12.`)
       out.push({ userId: m.id, wrap: await wrapFor(this.identity, this.me.id, this.fp, convId, version, raw, { id: m.id, ecdh: pub.ecdh }) })
     }
     return out

@@ -5,8 +5,8 @@ export const ANNOUNCE = {
   // Off until going live: then the popup shows on the site and the email can be sent from Admin → Messages.
   live: false as boolean,
   badge: 'নতুন ফিচার',
-  title: 'BAPPI Messages এসে গেছে',
-  intro: 'সাইটের যেকোনো ইউজারের সাথে সরাসরি চ্যাট, Messenger বা WhatsApp-এর মতো।',
+  title: 'ALPHA 12 এসে গেছে',
+  intro: 'আমাদের নতুন মেসেঞ্জার। সাইটের যেকোনো ইউজারের সাথে সরাসরি চ্যাট, Messenger বা WhatsApp-এর মতো।',
   hero: { title: 'একবারে ২ GB পর্যন্ত ফাইল', text: 'দ্রুত আপলোড আর ডাউনলোড, পুরোপুরি এনক্রিপ্টেড' },
   tiles: [
     { icon: 'shield', color: '#16a36a', title: 'অ্যাডমিনও চ্যাট দেখতে পারবেন না', text: 'এমনভাবেই বানানো হয়েছে' },
@@ -16,6 +16,6 @@ export const ANNOUNCE = {
     { icon: 'smile', color: '#f59e0b', title: 'ইমোজি আর রিঅ্যাকশন', text: 'মেসেজ কখনো মুছে যায় না' },
   ],
   pin: 'শুরুতে একটা Chat PIN সেট করবেন। ভুলে গেলে আর সব ডিভাইস হারালে পুরনো মেসেজ কেউ ফেরত আনতে পারবে না।',
-  linkText: 'Messages খুলুন',
+  linkText: 'ALPHA 12 খুলুন',
   later: 'পরে দেখব',
 }

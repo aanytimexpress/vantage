@@ -33,7 +33,7 @@ const GROUPS: Group[] = [
   ] },
   { title: 'Site', items: [
     { href: '/admin/notifications', label: 'Notifications', icon: <Bell size={16} /> },
-    { href: '/admin/messages', label: 'Messages', icon: <MessageCircle size={16} /> },
+    { href: '/admin/messages', label: 'ALPHA 12', icon: <MessageCircle size={16} /> },
     { href: '/admin#site', label: 'Site content', icon: <Globe size={16} />, superOnly: true },
     { href: '/admin/reelfly', label: 'ReelFly Premium', icon: <Crown size={16} /> },
   ] },

@@ -3,8 +3,8 @@ import MessagesClient from './MessagesClient'
 
 // Private, end-to-end encrypted chat for signed-in accounts (proxy.ts sends signed-out visitors to /login).
 export const metadata: Metadata = {
-  title: 'Messages',
-  description: 'End-to-end encrypted chat on BAPPI.',
+  title: 'ALPHA 12',
+  description: 'ALPHA 12: end-to-end encrypted chat on BAPPI.',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 }

@@ -8,8 +8,12 @@ export const R2_MAX = 2 * 1024 * 1024 * 1024 // 2 GB: the browser holds the file
 export const CHUNK = 8 * 1024 * 1024 // plain bytes per encrypted piece (= one multipart part)
 
 export const r2Ready = () => Boolean(process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && process.env.R2_BUCKET)
-const client = () => new AwsClient({ accessKeyId: process.env.R2_ACCESS_KEY_ID!, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!, service: 's3', region: 'auto' })
-const base = () => `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${process.env.R2_BUCKET}`
+// Forgiving about how the values were pasted: the account id may come as the whole S3 address, with spaces.
+const env = (k: string) => (process.env[k] ?? '').trim()
+const accountId = () => env('R2_ACCOUNT_ID').match(/[0-9a-f]{32}/i)?.[0]?.toLowerCase() ?? env('R2_ACCOUNT_ID')
+const bucket = () => env('R2_BUCKET').replace(/^.*\.r2\.cloudflarestorage\.com\//, '').replace(/\/+$/, '')
+const client = () => new AwsClient({ accessKeyId: env('R2_ACCESS_KEY_ID'), secretAccessKey: env('R2_SECRET_ACCESS_KEY'), service: 's3', region: 'auto' })
+const base = () => `https://${accountId()}.r2.cloudflarestorage.com/${bucket()}`
 const objectUrl = (key: string) => `${base()}/${key.split('/').map(encodeURIComponent).join('/')}`
 
 async function presign(url: string, method: string, seconds: number) {
@@ -45,7 +49,7 @@ export async function abortUpload(key: string, uploadId: string) {
 export const downloadUrl = (key: string) => presign(objectUrl(key), 'GET', 900)
 
 // A quick check that the keys work and the bucket lets the site's pages upload (CORS). Says only ok or not.
-type Check = { keys: boolean; cors: boolean; origin: string; keysProblem?: string; corsProblem?: string }
+type Check = { keys: boolean; cors: boolean; origin: string; keysProblem?: string; corsProblem?: string; shapes?: Record<string, string> }
 let checked: { at: number; result: Check } | null = null
 export async function checkR2(origin: string) {
   if (checked && checked.result.origin === origin && Date.now() - checked.at < 10 * 60_000) return checked.result
@@ -57,7 +61,7 @@ export async function checkR2(origin: string) {
     keys = res.ok
     if (!keys) keysProblem = `${res.status} ${codeOf(await res.text()) ?? ''}`.trim()
   } catch (e) { keysProblem = e instanceof Error ? e.name : 'error' }
-  const idOk = /^[0-9a-f]{32}$/.test(process.env.R2_ACCOUNT_ID ?? '')
+  const idOk = /^[0-9a-f]{32}$/.test(accountId())
   if (!idOk) keysProblem = `${keysProblem ?? ''} account-id-format`.trim()
   try {
     const url = await presign(objectUrl('msg/check.bin'), 'PUT', 60)
@@ -66,7 +70,9 @@ export async function checkR2(origin: string) {
     cors = res.ok && (allow === origin || allow === '*')
     if (!cors) corsProblem = `${res.status} ${allow ? 'other-origin' : 'no-allow-origin'}`
   } catch (e) { corsProblem = e instanceof Error ? e.name : 'error' }
-  const result: Check = { keys, cors, origin, keysProblem, corsProblem }
+  // shapes only (lengths and kinds of characters), never the values
+  const shape = (v: string) => `${v.length}${/^[0-9a-f]+$/i.test(v) ? 'hex' : /^[A-Za-z0-9_-]+$/.test(v) ? 'word' : 'other'}`
+  const result: Check = { keys, cors, origin, keysProblem, corsProblem, ...(!keys ? { shapes: { account: shape(env('R2_ACCOUNT_ID')), bucket: shape(bucket()), keyId: shape(env('R2_ACCESS_KEY_ID')), secret: shape(env('R2_SECRET_ACCESS_KEY')) } } : {}) }
   checked = { at: Date.now(), result }
   return result
 }

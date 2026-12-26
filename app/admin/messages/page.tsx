@@ -27,10 +27,10 @@ export default function AdminMessagesPage() {
   if (!data) return <div className="admin-page"><Loader2 className="spin" size={22} /></div>
   const stat = (icon: React.ReactNode, label: string, value: string) => <div className="mx-code"><p style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{icon} {label}</p><code>{value}</code></div>
   return <div className="admin-page" style={{ display: 'grid', gap: 16, padding: 20 }}>
-    <h1 style={{ margin: 0 }}>Messages</h1>
+    <h1 style={{ margin: 0 }}>ALPHA 12</h1>
     <p className="mx-hint"><Lock size={12} /> Chats are end-to-end encrypted. Nobody here, the super admin included, can read messages, files or group names. Problems come in only through reports, with what the reporter chose to share.</p>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 10 }}>
-      {stat(<Users size={14} />, 'People using Messages', String(data.users))}
+      {stat(<Users size={14} />, 'People using ALPHA 12', String(data.users))}
       {stat(<MessageCircle size={14} />, 'Chats (direct / groups)', `${data.direct} / ${data.groups}`)}
       {stat(<MessageCircle size={14} />, 'Messages (last 24 h)', `${data.messages} (${data.messagesToday})`)}
       {stat(<HardDrive size={14} />, 'Encrypted files', `${data.files} · ${size(data.bytes)}`)}
@@ -44,10 +44,10 @@ export default function AdminMessagesPage() {
       {r.shared.map(s => <p key={s.id} className="mx-hint">“{s.text}” from {s.sender}, {when(s.at)}</p>)}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="btn ghost sm" disabled={busy} onClick={() => act({ action: r.status === 'open' ? 'resolve' : 'reopen', reportId: r.id })}>{r.status === 'open' ? 'Mark handled' : 'Reopen'}</button>
-        {r.reported && !data.bans.some(b => b.id === r.reported!.id) && <button className="btn ghost sm mx-danger" disabled={busy} onClick={() => { if (confirm(`Turn off Messages for ${r.reported!.name}?`)) void act({ action: 'ban', userId: r.reported!.id, reason: `Report #${r.id}` }) }}><Ban size={14} /> Turn off Messages for {r.reported.name}</button>}
+        {r.reported && !data.bans.some(b => b.id === r.reported!.id) && <button className="btn ghost sm mx-danger" disabled={busy} onClick={() => { if (confirm(`Turn off ALPHA 12 for ${r.reported!.name}?`)) void act({ action: 'ban', userId: r.reported!.id, reason: `Report #${r.id}` }) }}><Ban size={14} /> Turn off ALPHA 12 for {r.reported.name}</button>}
       </div>
     </div>)}
-    <h2 style={{ margin: '8px 0 0', fontSize: 17 }}><Ban size={16} /> Messages turned off</h2>
+    <h2 style={{ margin: '8px 0 0', fontSize: 17 }}><Ban size={16} /> ALPHA 12 turned off</h2>
     {!data.bans.length && <p className="mx-hint">Nobody.</p>}
     {data.bans.map(b => <div key={b.id} className="mx-person"><span>{b.name} · {b.reason || 'no reason'} · {when(b.at)}</span><button className="btn ghost sm" disabled={busy} onClick={() => act({ action: 'unban', userId: b.id })}>Turn back on</button></div>)}
     {err && <p className="mx-err">{err}</p>}
@@ -67,7 +67,7 @@ function Announce() {
   }
   useEffect(() => { call('announce-status').then(setSt).catch(e => setErr(e.message)) }, [])
   const send = async () => {
-    if (!st || !confirm(`Send the Messages announcement email to ${st.remaining} people? This can't be taken back.`)) return
+    if (!st || !confirm(`Send the ALPHA 12 announcement email to ${st.remaining} people? This can't be taken back.`)) return
     setSending(true); setErr('')
     try { let s = st; while (s.remaining > 0) { s = await call('announce-send'); setSt(x => ({ ...s, preview: x?.preview })) } } catch (e) { setErr(e instanceof Error ? e.message : 'Stopped.') }
     setSending(false)

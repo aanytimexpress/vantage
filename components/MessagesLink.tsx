@@ -14,7 +14,7 @@ export default function MessagesLink({ active }: { active: boolean }) {
     const t = setInterval(() => { if (!document.hidden) load() }, 30_000)
     return () => { stop = true; clearInterval(t) }
   }, [active])
-  return <a href="/messages" className={`gnav-msg${active ? ' on' : ''}`} aria-label={unread ? `Messages, ${unread} unread` : 'Messages'} title="Messages">
+  return <a href="/messages" className={`gnav-msg${active ? ' on' : ''}`} aria-label={unread ? `ALPHA 12, ${unread} unread` : 'ALPHA 12'} title="ALPHA 12">
     <MessageCircle size={19} />{unread > 0 && !active && <b>{unread > 99 ? '99+' : unread}</b>}
   </a>
 }

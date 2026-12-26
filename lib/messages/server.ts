@@ -83,7 +83,7 @@ export async function msgUser(): Promise<User> {
   if (!me) throw new MsgError(401, 'Sign in first.')
   await ensureMessages()
   const ban = await sql()`SELECT 1 FROM msg_bans WHERE user_id = ${me.id}`
-  if (ban.length) throw new MsgError(403, 'Messages is turned off for your account.')
+  if (ban.length) throw new MsgError(403, 'ALPHA 12 is turned off for your account.')
   return me
 }
 export async function adminUser() {
@@ -206,7 +206,7 @@ export async function createConversation(me: User, body: Record<string, unknown>
   if (type === 'group' && !sealedOk(body.encMeta, MAX_META)) throw new MsgError(400, 'Give the group a name.')
   const db = sql()
   const ready = await db`SELECT k.user_id FROM msg_keys k JOIN app_users u ON u.id = k.user_id WHERE k.user_id = ANY(${everyone}) AND u.status = 'active' AND k.user_id NOT IN (SELECT user_id FROM msg_bans)`
-  if (ready.length !== everyone.length) throw new MsgError(400, 'Someone in this chat has not set up Messages yet.')
+  if (ready.length !== everyone.length) throw new MsgError(400, 'Someone in this chat has not set up ALPHA 12 yet.')
   let directKey: string | null = null
   if (type === 'direct') {
     const other = memberIds[0]
@@ -398,7 +398,7 @@ export async function addMembers(me: User, convId: string, ids: unknown) {
   if (!add.length) throw new MsgError(400, 'Pick someone to add.')
   if (current.length + add.length > MAX_GROUP) throw new MsgError(400, `A group has up to ${MAX_GROUP} people.`)
   const ok = await db`SELECT k.user_id FROM msg_keys k JOIN app_users u ON u.id = k.user_id WHERE k.user_id = ANY(${add}) AND u.status = 'active' AND k.user_id NOT IN (SELECT user_id FROM msg_bans)`
-  if (ok.length !== add.length) throw new MsgError(400, 'Someone you picked has not set up Messages yet.')
+  if (ok.length !== add.length) throw new MsgError(400, 'Someone you picked has not set up ALPHA 12 yet.')
   const last = num((await db`SELECT COALESCE(max(id), 0) AS n FROM msg_messages WHERE conv_id = ${convId}`)[0].n)
   await db.transaction([
     db`INSERT INTO msg_members (conv_id, user_id, role, join_message_id) SELECT ${convId}, u, 'member', ${last} FROM unnest(${add}::int[]) AS u

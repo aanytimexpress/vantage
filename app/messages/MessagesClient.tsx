@@ -58,7 +58,7 @@ function PinSetup({ me, reset, onDone }: { me: { id: number; name: string }; res
       <label>Type it again<input type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && ok) void go() }} /></label>
       <label className="mx-check"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} /> I understand that a forgotten Chat PIN can’t be recovered.</label>
       {err && <p className="mx-err">{err}</p>}
-      <button className="btn primary" disabled={busy || !ok || !pin} onClick={go}>{busy ? <><Loader2 className="spin" size={16} /> Making your keys…</> : reset ? 'Make new keys' : 'Turn on encrypted chat'}</button>
+      <button className="btn primary" disabled={busy || !ok || !pin} onClick={go}>{busy ? <><Loader2 className="spin" size={16} /> Making your keys…</> : reset ? 'Make new keys' : 'Turn on ALPHA 12'}</button>
     </div>
   </div>
 }
@@ -104,7 +104,7 @@ export default function MessagesClient() {
   useEffect(() => { void start() }, [start])
 
   if (boot.phase === 'loading') return <div className="mx-gate"><Loader2 className="spin" size={28} /></div>
-  if (boot.phase === 'error') return <div className="mx-gate"><div className="mx-gate-card"><h1>Messages</h1><p className="mx-err">{boot.message}</p></div></div>
+  if (boot.phase === 'error') return <div className="mx-gate"><div className="mx-gate-card"><h1>ALPHA 12</h1><p className="mx-err">{boot.message}</p></div></div>
   if (boot.phase === 'setup') return <PinSetup me={boot.me} reset={boot.reset} onDone={(keys, engine) => setBoot({ phase: 'ready', keys, engine })} />
   if (boot.phase === 'unlock') return <PinUnlock me={boot.me} keys={boot.keys} onDone={engine => setBoot({ phase: 'ready', keys: boot.keys, engine })} onReset={() => setBoot({ phase: 'setup', me: boot.me, reset: true })} />
   return <Chats engine={boot.engine} keys={boot.keys} onLock={async () => { await forgetDeviceKeys(boot.engine.me.id); window.location.reload() }} />
@@ -150,11 +150,11 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
     }
     // tab title and a browser notice (never with the text) when something new arrives in the background
     const total = st.conversations.reduce((n, c) => n + c.unread, 0)
-    document.title = total ? `(${total}) Messages | BAPPI` : 'Messages | BAPPI'
+    document.title = total ? `(${total}) ALPHA 12 | BAPPI` : 'ALPHA 12 | BAPPI'
     if (unreadRef.current >= 0 && total > unreadRef.current && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
       const c = st.conversations.find(x => x.unread > 0)
       const who = c ? (c.last ? c.members.find(m => m.id === c.last!.sender)?.name : null) ?? 'someone' : 'someone'
-      try { new Notification('BAPPI Messages', { body: `New message from ${who}`, icon: '/icon-192.png', tag: 'bappi-messages' }) } catch { /* not allowed here */ }
+      try { new Notification('ALPHA 12', { body: `New message from ${who}`, icon: '/icon-192.png', tag: 'bappi-messages' }) } catch { /* not allowed here */ }
     }
     unreadRef.current = total
   }, [engine, me.id])
@@ -187,7 +187,7 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
   return <div className={`mx${current ? ' has-open' : ''}`}>
     <aside className="mx-side">
       <div className="mx-side-top">
-        <h1>Messages</h1>
+        <h1>ALPHA 12</h1>
         <div className="mx-side-tools">
           <button className="mx-icon" title="New chat" onClick={() => setDialog('new')}><MessageSquarePlus size={18} /></button>
           <button className="mx-icon" title="New group" onClick={() => setDialog('group')}><Users size={18} /></button>
@@ -199,7 +199,7 @@ function Chats({ engine, keys, onLock }: { engine: Engine; keys: NonNullable<Key
       {notice && <p className="mx-err">{notice}</p>}
       {tab === 'friends' ? <Friends engine={engine} filter={filter} blocked={blocked} refresh={refresh} onMessage={async m => { await startDirect(m); setTab('chats') }} /> : <div className="mx-list">
         {!loaded && <div className="mx-empty"><Loader2 className="spin" size={20} /></div>}
-        {loaded && !list.length && <div className="mx-empty"><Lock size={22} /><p>No chats yet. Start one with someone who uses Messages.</p><button className="btn primary" onClick={() => setDialog('new')}>New chat</button></div>}
+        {loaded && !list.length && <div className="mx-empty"><Lock size={22} /><p>No chats yet. Start one with someone who uses ALPHA 12.</p><button className="btn primary" onClick={() => setDialog('new')}>New chat</button></div>}
         {list.map(c => {
           const other = c.members.find(m => m.id !== me.id)
           return <button key={c.id} className={`mx-row${c.id === openId ? ' on' : ''}${c.unread ? ' unread' : ''}`} onClick={() => setOpenId(c.id)}>
@@ -242,7 +242,7 @@ function Friends({ engine, filter, blocked, refresh, onMessage }: { engine: Engi
     const isBlocked = blocked.includes(f.id)
     return <div key={f.id} className="mx-friend">
       <Avatar name={f.name} url={f.avatarUrl} />
-      <span className="mx-friend-name"><strong>{f.name}</strong><em>{isBlocked ? 'Blocked' : f.pub ? 'Uses Messages' : 'Hasn’t turned on Messages yet'}</em></span>
+      <span className="mx-friend-name"><strong>{f.name}</strong><em>{isBlocked ? 'Blocked' : f.pub ? 'Uses ALPHA 12' : 'Hasn’t turned on ALPHA 12 yet'}</em></span>
       {!f.removed && f.pub && !isBlocked && <button className="mx-icon" title={`Message ${f.name}`} disabled={busy === f.id} onClick={() => act(f.id, () => onMessage({ ...f, role: 'member', active: true, lastReadId: 0, typing: false }))}><MessageSquarePlus size={16} /></button>}
       {f.removed
         ? <button className="mx-icon" title="Add back to friends" disabled={busy === f.id} onClick={() => act(f.id, () => api('/api/messages/friends', { method: 'POST', json: { userId: f.id, friend: true } }))}><UserCheck size={16} /></button>
@@ -253,7 +253,7 @@ function Friends({ engine, filter, blocked, refresh, onMessage }: { engine: Engi
   void engine
   return <div className="mx-list">
     {err && <p className="mx-err">{err}</p>}
-    <p className="mx-hint mx-pad">{friends.length} friends. Everyone on BAPPI is your friend by default.</p>
+    <p className="mx-hint mx-pad">{friends.length} friends. Everyone on BAPPI is your friend by default in ALPHA 12.</p>
     {friends.map(row)}
     {removed.length > 0 && <><p className="mx-hint mx-pad">Unfriended</p>{removed.map(row)}</>}
   </div>
@@ -548,7 +548,7 @@ function PeoplePicker({ engine, title, group, exclude = [], onClose, onPick }: {
       <input placeholder="Group name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
     </div>}
     <label className="mx-search"><Search size={15} /><input autoFocus placeholder="Search by name, or type a full email" value={q} onChange={e => setQ(e.target.value)} /></label>
-    <p className="mx-hint">Only people who have turned on Messages show up.</p>
+    <p className="mx-hint">Only people who have turned on ALPHA 12 show up.</p>
     {group && picked.length > 0 && <div className="mx-chips">{picked.map(p => <button key={p.id} onClick={() => setPicked(x => x.filter(y => y.id !== p.id))}>{p.name} <X size={12} /></button>)}</div>}
     <div className="mx-people">
       {found.map(u => <button key={u.id} className="mx-person" disabled={busy} onClick={() => group ? setPicked(x => x.some(y => y.id === u.id) ? x : [...x, u]) : void go([u])}>
@@ -693,7 +693,7 @@ function Settings({ engine, keys, onClose, onLock }: { engine: Engine; keys: Non
     {err && <p className="mx-err">{err}</p>}{msg && <p className="mx-ok">{msg}</p>}
     <button className="btn primary" disabled={busy || !old || !pin} onClick={change}>{busy ? <Loader2 className="spin" size={16} /> : 'Change Chat PIN'}</button>
     <h3 className="mx-h3">This device</h3>
-    <button className="btn ghost mx-danger" onClick={() => { if (confirm('Lock Messages on this device? You will need your Chat PIN to open your chats here again.')) onLock() }}><Lock size={16} /> Lock on this device</button>
+    <button className="btn ghost mx-danger" onClick={() => { if (confirm('Lock ALPHA 12 on this device? You will need your Chat PIN to open your chats here again.')) onLock() }}><Lock size={16} /> Lock on this device</button>
     <p className="mx-hint">Use this on a shared computer. Your chat keys are removed from this browser.</p>
   </Modal>
 }
