@@ -148,6 +148,20 @@ export async function pushCall(callId: string, convId: string, callerId: number,
   })
 }
 
+// Someone started a call in a group. The group's name is encrypted, so the notification can't say it.
+export async function pushGroupCall(callId: string, convId: string, callerId: number) {
+  await ensure()
+  const db = sql()
+  const subs = await db`SELECT s.endpoint, s.p256dh, s.auth FROM push_subs s
+    JOIN msg_members m ON m.user_id = s.user_id AND m.conv_id = ${convId} AND m.left_at IS NULL
+    LEFT JOIN msg_prefs p ON p.user_id = s.user_id
+    LEFT JOIN msg_chat_prefs cp ON cp.user_id = s.user_id AND cp.conv_id = ${convId}
+    WHERE s.user_id <> ${callerId} AND coalesce((p.prefs->>'notify')::boolean, true) AND NOT coalesce((cp.prefs->>'muted')::boolean, false)`
+  if (!subs.length) return
+  const u = await db`SELECT name FROM app_users WHERE id = ${callerId}`
+  await sendAll(subs, { title: `📞 ${(u[0]?.name as string) ?? 'Someone'}`, body: 'started a group call on ALPHA 12. Click to join.', url: `/messages?c=${encodeURIComponent(convId)}`, tag: `call-${callId}`, call: 'ringing' })
+}
+
 // A site notification (the bell): push it to the same people who can see it.
 export async function pushNote(n: { audience: string; userId?: number | null; title: string; body?: string; link?: string; id: number }) {
   await ensure()

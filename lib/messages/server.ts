@@ -66,6 +66,13 @@ export async function ensureMessages() {
     // audio calls (lib/messages/calls.ts): who called whom and when. offer/answer are encrypted, and cleared when it ends
     await db`CREATE TABLE IF NOT EXISTS msg_calls (id text PRIMARY KEY, conv_id text NOT NULL, caller_id int NOT NULL, callee_id int NOT NULL, status text NOT NULL DEFAULT 'ringing', result text,
       offer jsonb, answer jsonb, created_at timestamptz NOT NULL DEFAULT now(), answered_at timestamptz, ended_at timestamptz, caller_seen timestamptz NOT NULL DEFAULT now(), callee_seen timestamptz)`
+    // group calls: who is in it now (seq: the later one calls the earlier one), and their sealed connection details
+    await db`ALTER TABLE msg_calls ADD COLUMN IF NOT EXISTS is_group boolean NOT NULL DEFAULT false`
+    await db`CREATE SEQUENCE IF NOT EXISTS msg_call_seq`
+    await db`CREATE TABLE IF NOT EXISTS msg_call_people (call_id text NOT NULL, user_id int NOT NULL, seq bigint NOT NULL, seen_at timestamptz NOT NULL DEFAULT now(), left_at timestamptz, PRIMARY KEY (call_id, user_id))`
+    await db`CREATE INDEX IF NOT EXISTS msg_call_people_user_idx ON msg_call_people (user_id) WHERE left_at IS NULL`
+    await db`CREATE TABLE IF NOT EXISTS msg_call_signals (id bigserial PRIMARY KEY, call_id text NOT NULL, from_id int NOT NULL, to_id int NOT NULL, data jsonb NOT NULL, at timestamptz NOT NULL DEFAULT now())`
+    await db`CREATE INDEX IF NOT EXISTS msg_call_signals_idx ON msg_call_signals (call_id, to_id, id)`
     await db`CREATE INDEX IF NOT EXISTS msg_calls_open_idx ON msg_calls (status) WHERE status <> 'ended'`
     await db`CREATE INDEX IF NOT EXISTS msg_calls_caller_idx ON msg_calls (caller_id, created_at)`
     await db`CREATE TABLE IF NOT EXISTS msg_prefs (user_id int PRIMARY KEY, prefs jsonb NOT NULL DEFAULT '{}', updated_at timestamptz NOT NULL DEFAULT now())`

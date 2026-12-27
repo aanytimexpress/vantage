@@ -40,7 +40,7 @@ import { ForwardDialog, MediaCenter, RichText, VoiceBubble, VoiceRecorder, fileU
 import { forgetDeviceKeys, loadDeviceKeys, loadDevicePriv, saveDeviceKeys } from '@/lib/messages/keystore'
 import { ApiError, Engine, api, type Conv, type FileInfo, type GroupMeta, type Member, type Payload, type Shown } from '@/lib/messages/client'
 import { Avatar, Modal, dayTitle, full, seenText, short, size, sizeText, time, useNow } from './ui'
-import type { Incoming } from '@/lib/messages/call'
+import type { GroupInfo, Incoming } from '@/lib/messages/call'
 import { CallLayer, clock, useCalls } from './Call'
 import './messages.css'
 
@@ -254,7 +254,7 @@ export default function MessagesClient({ embed = false, uid = 0 }: { embed?: boo
   return <Chats embed={embed} engine={boot.engine} keys={boot.keys} onLock={async () => { await forgetDeviceKeys(boot.engine.me.id); window.location.reload() }} />
 }
 
-type State = { conversations: Conv[]; blocked: number[]; call?: Incoming | null; live?: { url: string; topic: string } | null }
+type State = { conversations: Conv[]; blocked: number[]; call?: Incoming | null; groups?: GroupInfo[]; live?: { url: string; topic: string } | null }
 type Dialog = null | 'media' | 'new' | 'group' | 'info' | 'settings' | 'report'
 
 function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: NonNullable<Keys>; onLock: () => void; embed?: boolean }) {
@@ -297,6 +297,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   const unreadRef = useRef(-1)
 
   const [incoming, setIncoming] = useState<Incoming | null>(null)
+  const [groupCalls, setGroupCalls] = useState<GroupInfo[]>([])
   const [liveCfg, setLiveCfg] = useState<{ url: string; topic: string } | null>(null)
   const [liveUp, setLiveUp] = useState(false)
   const [typing, setTyping] = useState<Record<string, number>>({}) // `${chat}:${person}` > until when
@@ -318,7 +319,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   }, [engine, me.id])
   const refresh = useCallback(async () => {
     const st = await api<State>('/api/messages/state')
-    setIncoming(st.call ?? null)
+    setIncoming(st.call ?? null); setGroupCalls(st.groups ?? [])
     setLiveCfg(c => c && st.live && c.topic === st.live.topic && c.url === st.live.url ? c : st.live ?? null)
     const nextMeta = await showState(st)
     void remember(`${me.id}:state`, { conversations: st.conversations.map(c => ({ ...c, missingWraps: null })), blocked: st.blocked })
@@ -401,7 +402,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
     warmed.current = true
     void (async () => { for (const c of convs.slice(0, 12)) await engine.log(c.id).open().catch(() => {}) })()
   }, [loaded, convs, engine])
-  const calls = useCalls({ engine, convs, incoming, quiet: id => !!pfRef.current.chats[id]?.muted })
+  const calls = useCalls({ engine, convs, incoming, groups: groupCalls, quiet: id => !!pfRef.current.chats[id]?.muted })
   const callConv = convs.find(c => c.id === (calls.ringing?.convId ?? calls.view?.convId))
   // the line about a finished call shows up right away
   useEffect(() => { if (calls.view?.phase === 'over') void refresh().catch(() => {}) }, [calls.view?.phase, refresh])
@@ -466,7 +467,8 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   const callOther = callConv?.members.find(m => m.id !== me.id)
   const callName = callConv ? title(callConv) : calls.ringing?.name ?? ''
   return <div className={`mx${current ? ' has-open' : ''}${!calls.ringing && calls.view && calls.view.phase !== 'calling' ? ' in-call' : ''} mx-font-${pf.prefs.font ?? 'm'}`} style={colorVars(pf.prefs.color)}>
-    <CallLayer calls={calls} name={callName} photo={<Avatar name={callName} url={callOther?.avatarUrl ?? calls.ringing?.avatarUrl ?? null} />} />
+    <CallLayer calls={calls} name={callName} photo={<Avatar name={callName} url={callConv?.type === 'group' ? null : callOther?.avatarUrl ?? calls.ringing?.avatarUrl ?? null} photo={callConv ? metas[callConv.id]?.photo : undefined} group={callConv?.type === 'group'} />}
+      nameOf={id => callConv?.members.find(m => m.id === id)?.name ?? 'Someone'} faceOf={id => { const m = callConv?.members.find(x => x.id === id); return <Avatar name={m?.name ?? '?'} url={m?.avatarUrl} small /> }} />
     <aside className="mx-side">
       {embed
         // in the popup the name and the gear are already in its top bar: one compact row with the tabs and two buttons
@@ -507,7 +509,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
             <Avatar name={title(c)} url={c.type === 'direct' ? other?.avatarUrl : null} photo={metas[c.id]?.photo} group={c.type === 'group'} online={c.type === 'direct' && !!other?.online} />
             <span className="mx-row-main">
               <span className="mx-row-top"><strong>{title(c)}</strong>{pf.chats[c.id]?.pinned && <Pin size={12} className="mx-row-flag" />}{pf.chats[c.id]?.muted && <BellOff size={12} className="mx-row-flag" />}<em title={full(c.lastMessageAt)}>{short(c.lastMessageAt, now)}</em></span>
-              <span className="mx-row-sub"><span>{c.members.some(m => m.typing && m.id !== me.id) ? <span className="mx-row-typing"><span className="mx-dots"><i /><i /><i /></span>{c.type === 'group' ? `${c.members.find(m => m.typing && m.id !== me.id)!.name.split(' ')[0]} is typing` : 'typing'}</span> : c.left ? 'You left this group' : previews[c.id] ?? ''}</span>{c.unread > 0 && <b>{c.unread > 99 ? '99+' : c.unread}</b>}</span>
+              <span className="mx-row-sub"><span>{c.members.some(m => m.typing && m.id !== me.id) ? <span className="mx-row-typing"><span className="mx-dots"><i /><i /><i /></span>{c.type === 'group' ? `${c.members.find(m => m.typing && m.id !== me.id)!.name.split(' ')[0]} is typing` : 'typing'}</span> : c.left ? 'You left this group' : groupCalls.some(g => g.convId === c.id) ? '📞 Call running now' : previews[c.id] ?? ''}</span>{c.unread > 0 && <b>{c.unread > 99 ? '99+' : c.unread}</b>}</span>
             </span>
           </button>
         })}
@@ -537,7 +539,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
     </aside>
     <main className="mx-main">
       {current
-        ? <ChatView key={current.id} engine={engine} conv={current} title={title(current)} meta={metas[current.id] ?? null} blocked={blocked} refresh={refresh} onBack={() => setOpenId(null)} openInfo={() => setDialog('info')} onCall={() => calls.start(current)} inCall={calls.busy} openMedia={() => { setMediaOf(current.id); setDialog('media') }} jump={jump?.conv === current.id ? jump.id : null} jumped={() => setJump(null)} forward={forward} live={liveUp} now={now} prefs={pf.prefs} chat={pf.chats[current.id] ?? {}} />
+        ? <ChatView key={current.id} engine={engine} conv={current} title={title(current)} meta={metas[current.id] ?? null} blocked={blocked} refresh={refresh} onBack={() => setOpenId(null)} openInfo={() => setDialog('info')} onCall={() => calls.start(current)} inCall={calls.busy} running={groupCalls.find(g => g.convId === current.id && !(calls.busy && calls.view?.convId === g.convId)) ?? null} openMedia={() => { setMediaOf(current.id); setDialog('media') }} jump={jump?.conv === current.id ? jump.id : null} jumped={() => setJump(null)} forward={forward} live={liveUp} now={now} prefs={pf.prefs} chat={pf.chats[current.id] ?? {}} />
         : <div className="mx-blank"><Lock size={34} /><h2>Your messages are private</h2><p>Only the people in a chat can read it. The server sees who talks to whom and when, but never what you write or send.</p></div>}
     </main>
     {dialog === 'media' && <MediaCenter engine={engine} convs={convs} titleOf={title} start={mediaOf} onClose={() => setDialog(null)} onShow={(c, id) => { setDialog(null); setOpenId(c); setJump({ conv: c, id }) }} />}
@@ -595,7 +597,7 @@ function systemText(s: Record<string, unknown> | null, members: Member[], meId: 
     case 'added': return `Added ${users}`
     case 'removed': return `Removed ${users}`
     case 'left': return 'Left the group'
-    case 'call': return s.result === 'missed' ? '📞 Missed audio call' : s.result === 'declined' ? '📞 Audio call declined' : s.result === 'failed' ? '📞 Audio call could not connect' : `📞 Audio call, ${clock(Number(s.secs) || 0)}`
+    case 'call': if (s.group) return s.result === 'missed' ? '📞 Group call, nobody joined' : `📞 Group call, ${clock(Number(s.secs) || 0)}`; return s.result === 'missed' ? '📞 Missed audio call' : s.result === 'declined' ? '📞 Audio call declined' : s.result === 'failed' ? '📞 Audio call could not connect' : `📞 Audio call, ${clock(Number(s.secs) || 0)}`
     case 'pin': return s.on ? 'Pinned a message' : 'Unpinned a message'
     case 'deleted': return 'Message deleted'
     case 'meta': return 'Changed the group name or photo'
@@ -623,7 +625,7 @@ async function deliver(engine: Engine, conv: Conv, meta: GroupMeta | undefined, 
 // A text on its way: it shows in the chat right away and is sent in the background, in order.
 type Leaving = { n: string; payload: Payload & { t: 'text' }; at: string; err?: string }
 
-function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInfo, onCall, inCall, openMedia, jump, jumped, forward, live, now, prefs, chat }: { engine: Engine; conv: Conv; title: string; meta: GroupMeta | null; blocked: number[]; refresh: () => Promise<void>; onBack: () => void; openInfo: () => void; onCall: () => void; inCall: boolean; openMedia: () => void; jump: number | null; jumped: () => void; forward: (p: Payload) => void; live: boolean; now: number; prefs: Prefs; chat: ChatPrefs }) {
+function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInfo, onCall, inCall, running, openMedia, jump, jumped, forward, live, now, prefs, chat }: { engine: Engine; conv: Conv; title: string; meta: GroupMeta | null; blocked: number[]; refresh: () => Promise<void>; onBack: () => void; openInfo: () => void; onCall: () => void; inCall: boolean; running: GroupInfo | null; openMedia: () => void; jump: number | null; jumped: () => void; forward: (p: Payload) => void; live: boolean; now: number; prefs: Prefs; chat: ChatPrefs }) {
   const me = engine.me
   const [searching, setSearching] = useState(false), [q, setQ] = useState('')
   const log = engine.log(conv.id)
@@ -882,11 +884,12 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
             : other?.online ? <><i className="mx-dot" /> Active now{other.status ? ` · ${other.status}` : ''}</>
               : other?.lastSeen ? <span title={full(other.lastSeen)}>{seenText(other.lastSeen, now)}{other.status ? ` · ${other.status}` : ''}</span> : other?.status ? other.status : <><Lock size={11} /> End-to-end encrypted</>}</em>
       </div>
-      {conv.type === 'direct' && !conv.left && !isBlocked && other?.fp && <button className="mx-icon mx-call" disabled={inCall} onClick={onCall} title={inCall ? 'You are in a call' : `Call ${other.name}`} aria-label={`Call ${other.name}`}><Phone size={18} /></button>}
+      {!conv.left && (conv.type === 'group' ? others.length > 0 : !isBlocked && other?.fp) && <button className="mx-icon mx-call" disabled={inCall} onClick={onCall} title={inCall ? 'You are in a call' : conv.type === 'group' ? running ? 'Join the call' : 'Start a group call' : `Call ${other?.name}`} aria-label={conv.type === 'group' ? 'Group call' : `Call ${other?.name}`}><Phone size={18} /></button>}
       <button className={`mx-icon${searching ? ' on' : ''}`} onClick={() => { setSearching(v => !v); setQ('') }} title="Search in this chat"><Search size={18} /></button>
       <button className="mx-icon" onClick={openMedia} title="Photos, files and links of this chat" aria-label="Media center"><Images size={18} /></button>
       <button className="mx-icon" onClick={openInfo} title="Chat info"><Info size={18} /></button>
     </header>
+    {running && <div className="mx-running"><Phone size={16} /><span><strong>Group call</strong> {running.people.length} {running.people.length === 1 ? 'person' : 'people'} in it: {running.people.slice(0, 3).map(id => nameOf(id).split(' ')[0]).join(', ')}</span><button className="btn primary sm" disabled={inCall} onClick={onCall}>Join</button></div>}
     {pinned.length > 0 && <div className="mx-pins"><PushPin size={15} />
       {pinsOpen ? <ul>{pinned.map(m => <li key={m.id}><button onClick={() => { setPinsOpen(false); void goTo(m.id) }}><strong>{nameOf(m.sender)}</strong> {m.payload ? edits.get(m.id) ?? previewOf(m.payload) : '🔒'}</button><button className="mx-icon" title="Unpin" aria-label="Unpin" onClick={() => void pin(m, false)}><X size={14} /></button></li>)}</ul>
         : <button className="mx-pin-one" onClick={() => pinned.length > 1 ? setPinsOpen(true) : void goTo(pinned[0].id)}><strong>{pinned.length > 1 ? `${pinned.length} pinned` : 'Pinned'}</strong> {pinned[0].payload ? edits.get(pinned[0].id) ?? previewOf(pinned[0].payload) : '🔒'}</button>}
