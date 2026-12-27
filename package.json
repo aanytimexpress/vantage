@@ -10,11 +10,12 @@
     "start": "next start"
   },
   "dependencies": {
-    "@vercel/blob": "2.9.0",
     "@base-ui/react": "^1.5.0",
     "@neondatabase/serverless": "1.1.0",
     "@vercel/analytics": "1.6.1",
+    "@vercel/blob": "2.9.0",
     "ag-psd": "34.2.8",
+    "aws4fetch": "1.0.20",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "fzstd": "0.1.1",

@@ -1,4 +1,5 @@
 import { sql } from './db'
+import { later, pushNote } from './push'
 import { GUIDES } from './guides'
 import { getTools } from './tool-store'
 import type { User } from './users'
@@ -77,7 +78,10 @@ export async function addNote(note: { audience: Audience; userId?: number | null
     INSERT INTO notifications (audience, user_id, kind, category, title, body, link, data, created_by, publish_at)
     VALUES (${note.audience}, ${note.userId ?? null}, ${note.kind}, ${note.category ?? null}, ${note.title.slice(0, 160)}, ${(note.body ?? '').slice(0, 1000)}, ${(note.link ?? '').slice(0, 400)}, ${JSON.stringify(note.data ?? {})}::jsonb, ${note.createdBy ?? null}, ${note.publishAt ? note.publishAt.toISOString() : null})
     RETURNING id`
-  return rows[0].id as number
+  const id = rows[0].id as number
+  // also to the PCs that turned on browser notifications (scheduled ones are not pushed)
+  if (!note.publishAt || note.publishAt.getTime() <= Date.now()) later(() => pushNote({ ...note, id }))
+  return id
 }
 
 // Never let a notification failure break the action that caused it.
