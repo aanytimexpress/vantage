@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
+import { ArrowLeft } from '@/components/icons/ArrowLeft'
 import { Maximize2 } from '@/components/icons/Maximize2'
 import { Settings2 } from '@/components/icons/Settings2'
 import { MessageCircle } from '@/components/icons/MessageCircle'
@@ -25,6 +26,7 @@ export default function MessagesDock() {
   const [loaded, setLoaded] = useState(false)
   const [left, setLeft] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
+  const before = useRef<View>('open') // what the chat was before it went full screen: Back returns to that
   const hidden = HIDDEN.some(p => path === p || path.startsWith(p + '/'))
 
   useEffect(() => {
@@ -60,18 +62,35 @@ export default function MessagesDock() {
   useEffect(() => {
     const w = window as unknown as { __alpha12Dock?: boolean }
     w.__alpha12Dock = ready && signedIn && !hidden
-    const open = () => { setView('full'); try { sessionStorage.removeItem(KEY) } catch { /* private mode */ } }
+    const open = () => { setView(v => { if (v !== 'full') before.current = v; return 'full' }); try { sessionStorage.removeItem(KEY) } catch { /* private mode */ } }
     window.addEventListener('alpha12:open', open)
     return () => { window.removeEventListener('alpha12:open', open); w.__alpha12Dock = false }
   }, [ready, signedIn, hidden])
   useEffect(() => {
     if (view !== 'full') return
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setView('open') }
+    // Full screen covers the site, so every usual way out works: the Back button, Esc (also from inside the chat's
+    // frame) and the browser's own back button, which gets one history entry of its own here.
+    const leave = () => setView(before.current)
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') leave() }
+    const fromChat = (e: MessageEvent) => { if (e.origin === window.location.origin && e.source === frame.current?.contentWindow && (e.data as { type?: string })?.type === 'alpha12:back') leave() }
+    let popped = false
+    const pop = () => { popped = true; leave() }
+    window.history.pushState({ ...window.history.state, alpha12: true }, '')
     window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    window.addEventListener('message', fromChat)
+    window.addEventListener('popstate', pop)
+    const root = document.documentElement, scroll = root.style.overflow
+    root.style.overflow = 'hidden' // no second scrollbar from the page behind
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('message', fromChat)
+      window.removeEventListener('popstate', pop)
+      root.style.overflow = scroll
+      if (!popped && window.history.state?.alpha12) window.history.back()
+    }
   }, [view])
 
-  const go = (v: View) => { setView(v); try { if (v === 'closed' || v === 'min') sessionStorage.setItem(KEY, v); else sessionStorage.removeItem(KEY) } catch { /* private mode */ } }
+  const go = (v: View) => { if (v === 'full' && view !== 'full') before.current = view; setView(v); try { if (v === 'closed' || v === 'min') sessionStorage.setItem(KEY, v); else sessionStorage.removeItem(KEY) } catch { /* private mode */ } }
 
   if (hidden || !ready || (view === 'closed' && !loaded)) return null
   const showPanel = view === 'open' || view === 'full'
@@ -84,6 +103,7 @@ export default function MessagesDock() {
     </div>}
     {(showPanel || loaded) && <section className={`md-panel${view === 'full' ? ' full' : ''}${left ? ' left' : ''}`} hidden={!showPanel} aria-label="ALPHA 12">
       <header className="md-head">
+        {view === 'full' && <button className="md-back" onClick={() => go(before.current)} title="Back to the site (Esc)"><ArrowLeft size={17} />Back to site</button>}
         <button className="md-gear" onClick={() => { if (signedIn) { if (!loaded) setLoaded(true); frame.current?.contentWindow?.postMessage({ type: 'alpha12:settings' }, window.location.origin) } else window.location.href = '/login?next=/messages' }} aria-label="ALPHA 12 settings" title="Settings"><Settings2 size={17} /></button>
         <strong>ALPHA 12</strong>
         <span className="md-lock">encrypted</span>
