@@ -33,6 +33,7 @@ export class AudioCall {
   constructor(private engine: Engine, private conv: Conv, id: string, out: boolean, private onChange: (v: CallView) => void, private onSound: (s: MediaStream) => void) {
     this.view = { id, convId: conv.id, out, phase: out ? 'calling' : 'connecting', muted: false, since: null, note: '' }
     onChange(this.view)
+    window.addEventListener('alpha12:callnote', this.hurry)
   }
   private set(change: Partial<CallView>) { this.view = { ...this.view, ...change }; this.onChange(this.view) }
   private aad(side: 'offer' | 'answer') { return `call|${this.conv.id}|${this.view.id}|${side}` }
@@ -95,8 +96,11 @@ export class AudioCall {
   private connecting() { if (this.limit) clearTimeout(this.limit); this.limit = setTimeout(() => { if (!this.view.since) void this.fail() }, CONNECT_MS) }
   private fail() { return this.close(this.view.since ? 'The connection was lost' : 'Could not connect. One of the two networks blocks calls. Try another network, for example a phone hotspot.', !this.view.since) }
 
-  private poll() {
+  // An instant note about a call (answered, hung up): look now instead of at the next check.
+  private hurry = () => { if (!this.over && this.timer) { clearTimeout(this.timer); this.poll(0) } }
+  private poll(wait = this.view.since ? 4000 : 1500) {
     this.timer = setTimeout(async () => {
+      this.timer = null
       if (this.over) return
       try {
         const s = await post<{ status: string; result: string | null; answer: Incoming['offer'] | null }>({ do: 'poll', id: this.view.id })
@@ -112,7 +116,7 @@ export class AudioCall {
         if (!(e instanceof ApiError) && !(e instanceof TypeError)) return void this.close('The call could not be opened safely.')
       }
       if (!this.over) this.poll()
-    }, this.view.since ? 4000 : 1500)
+    }, wait)
   }
 
   mute() { const muted = !this.view.muted; this.mic?.getAudioTracks().forEach(t => { t.enabled = !muted }); this.set({ muted }) }
@@ -120,6 +124,7 @@ export class AudioCall {
   async close(note = 'Call ended', failed = false) {
     if (this.over) return
     this.over = true
+    window.removeEventListener('alpha12:callnote', this.hurry)
     if (this.timer) clearTimeout(this.timer)
     if (this.limit) clearTimeout(this.limit)
     this.mic?.getTracks().forEach(t => t.stop())

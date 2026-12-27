@@ -1,6 +1,7 @@
 import { createCipheriv, createECDH, createHmac, createPrivateKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import { after } from 'next/server'
 import { sql } from './db'
+import { setupOnce } from './schema'
 
 // Browser push notifications (Web Push, RFC 8030/8291/8292), so a PC shows "New message from X" even with the site
 // closed. The keys that sign our pushes (VAPID) are made once and kept in the database, so no secret is typed or
@@ -10,12 +11,12 @@ const fromB64u = (s: string) => Buffer.from(s, 'base64url')
 
 let ready: Promise<unknown> | null = null
 async function ensure() {
-  ready ??= (async () => {
+  ready ??= setupOnce('push', async () => {
     const db = sql()
     await db`CREATE TABLE IF NOT EXISTS push_subs (endpoint text PRIMARY KEY, user_id int, p256dh text NOT NULL, auth text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), last_ok timestamptz)`
     await db`CREATE INDEX IF NOT EXISTS push_subs_user_idx ON push_subs (user_id)`
     await db`CREATE TABLE IF NOT EXISTS push_vapid (id int PRIMARY KEY, pub text NOT NULL, d text NOT NULL)`
-  })().catch(e => { ready = null; throw e })
+  }).catch(e => { ready = null; throw e })
   await ready
 }
 

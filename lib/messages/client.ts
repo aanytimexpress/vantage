@@ -2,22 +2,25 @@
 // The browser side of Messages: talks to /api/messages, keeps conversation keys in memory, encrypts before anything
 // is sent and decrypts what comes back. Nothing readable is ever sent to the server.
 import { upload } from '@vercel/blob/client'
+import { ChatLog } from './log'
 import {
   aesKey, decryptFile, decryptPiece, encryptFile, encryptPiece, newFileKey, fingerprintOf, messageText, newConversationKey, open, randomId, seal, sign, unwrap, verify, wrapFor,
   type Identity, type PublicKeys, type Sealed, type Wrap,
 } from './crypto'
 
-export type Member = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: PublicKeys | null; status?: string; online?: boolean }
+export type Member = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: PublicKeys | null; status?: string; online?: boolean; lastSeen?: string | null }
 export type RawMessage = { id: number; sender: number; senderFp: string | null; keyVersion: number | null; kind: string; iv: string | null; ct: string | null; sig: string | null; system: Record<string, unknown> | null; at: string }
 export type Conv = {
   id: string; type: 'direct' | 'group'; keyVersion: number; membersVersion: number; rotateNeeded: boolean; encMeta: Sealed | null; metaVersion: number | null
   lastMessageAt: string; lastMessageId: number; myRole: string; left: boolean; lastReadId: number; unread: number; members: Member[]; last: RawMessage | null; wraps: Record<string, Wrap>
   missingWraps?: { userId: number; fp: string; versions: { version: number; wrap: Wrap }[] }[] | null
 }
-export type FileInfo = { id: string; name: string; type: string; size: number; key: string; iv: string; chunk?: number } // chunk: big file in encrypted pieces (on R2)
+export type FileInfo = { id: string; name: string; type: string; size: number; key: string; iv: string; chunk?: number; voice?: { secs: number; wave: number[] } } // chunk: big file in encrypted pieces (on R2)
 export type Payload =
-  | { t: 'text'; body: string; reply?: number; n?: string }
-  | { t: 'file'; file: FileInfo; body?: string; reply?: number; n?: string }
+  // m: people mentioned (@name), fwd: forwarded from another chat
+  | { t: 'text'; body: string; reply?: number; n?: string; m?: number[]; fwd?: boolean }
+  | { t: 'file'; file: FileInfo; body?: string; reply?: number; n?: string; fwd?: boolean }
+  | { t: 'edit'; target: number; body: string; m?: number[] }
   | { t: 'react'; target: number; e: string; on: boolean }
 export type GroupMeta = { name: string; photo?: string }
 export type Shown = RawMessage & { payload?: Payload; verified?: boolean; error?: string }
@@ -31,6 +34,8 @@ export async function api<T = Record<string, unknown>>(path: string, init?: Requ
 }
 
 export class Engine {
+  private logs = new Map<string, ChatLog>()
+  log(convId: string) { let l = this.logs.get(convId); if (!l) { l = new ChatLog(this, convId); this.logs.set(convId, l) } return l }
   private keys = new Map<string, Promise<CryptoKey>>() // `${conv}:${version}`
   private pubs = new Map<string, PublicKeys>() // `${user}:${fp}`, checked against fp
   constructor(public me: { id: number; name: string }, public fp: string, public identity: Identity, public pub: PublicKeys) {

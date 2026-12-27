@@ -1,9 +1,10 @@
 import { sql } from './db'
+import { setupOnce } from './schema'
 
 // Extra tables for live presence, the activity log, report fixes and profile links.
 let ready: Promise<unknown> | null = null
 export async function ensureExtras() {
-  ready ??= (async () => {
+  ready ??= setupOnce('extras', async () => {
     await sql()`CREATE TABLE IF NOT EXISTS presence (key text PRIMARY KEY, user_id int, last_seen timestamptz NOT NULL DEFAULT now(), page text)`
     await sql()`CREATE TABLE IF NOT EXISTS activity_log (id serial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), actor_id int, actor_name text, action text NOT NULL, detail text)`
     await sql()`CREATE TABLE IF NOT EXISTS report_fixes (
@@ -12,7 +13,7 @@ export async function ensureExtras() {
       PRIMARY KEY (channel_id, year, month, employee, message_id))`
     await sql()`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS avatar_url text`
     await sql()`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS member_name text`
-  })().catch(error => { ready = null; throw error })
+  }).catch(error => { ready = null; throw error })
   await ready
 }
 

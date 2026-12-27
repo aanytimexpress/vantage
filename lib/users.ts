@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { sql } from './db'
+import { setupOnce } from './schema'
 
 const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>
 
@@ -26,7 +27,7 @@ export class AuthError extends Error {
 
 let ready: Promise<unknown> | null = null
 export async function ensureUserTables() {
-  ready ??= (async () => {
+  ready ??= setupOnce('users', async () => {
     await sql()`CREATE TABLE IF NOT EXISTS app_users (
       id serial PRIMARY KEY,
       email text NOT NULL UNIQUE,
@@ -53,7 +54,7 @@ export async function ensureUserTables() {
     )`
     await sql()`ALTER TABLE login_codes ADD COLUMN IF NOT EXISTS password_hash text`
     await sql()`CREATE INDEX IF NOT EXISTS login_codes_email_idx ON login_codes (email, created_at DESC)`
-  })().catch(error => { ready = null; throw error })
+  }).catch(error => { ready = null; throw error })
   await ready
 }
 

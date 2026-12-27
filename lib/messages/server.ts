@@ -2,13 +2,15 @@ import { NextResponse } from 'next/server'
 import { sql } from '../db'
 import { later, pushNewMessage } from '../push'
 import { ensureExtras } from '../extras'
+import { setupOnce } from '../schema'
+import { poke, type Note } from './live'
 import { currentUser, isAdmin } from '../session'
 import type { User } from '../users'
 
 // Messages: what the server keeps. Everything a person writes (text, emoji, reactions, file names, files, group names
 // and photos) arrives already encrypted in their browser (lib/messages/crypto.ts) and is stored as ciphertext. The
-// server only knows who is in which chat, who sent something when, and file sizes. Nothing here logs message content,
-// and there is no way to delete a message.
+// server only knows who is in which chat, who sent something when, and file sizes. Nothing here logs message content.
+// A message can only be deleted by the person who sent it (deleteMessage).
 
 export const MAX_FILE = 25 * 1024 * 1024
 export const MAX_CT = 120_000 // one encrypted message (text up to ~80k characters)
@@ -29,8 +31,7 @@ export const noStore = (body: unknown, status = 200) => NextResponse.json(body, 
 
 let ready: Promise<unknown> | null = null
 export async function ensureMessages() {
-  ready ??= (async () => {
-    await ensureExtras() // app_users.avatar_url
+  ready ??= Promise.all([ensureExtras(), setupOnce('messages', async () => {
     const db = sql()
     await db`CREATE TABLE IF NOT EXISTS msg_pubkeys (user_id int NOT NULL, fp text NOT NULL, ecdh jsonb NOT NULL, ecdsa jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, fp))`
     await db`CREATE TABLE IF NOT EXISTS msg_keys (user_id int PRIMARY KEY, fp text NOT NULL, backup jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`
@@ -69,7 +70,11 @@ export async function ensureMessages() {
     await db`CREATE INDEX IF NOT EXISTS msg_calls_caller_idx ON msg_calls (caller_id, created_at)`
     await db`CREATE TABLE IF NOT EXISTS msg_prefs (user_id int PRIMARY KEY, prefs jsonb NOT NULL DEFAULT '{}', updated_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_chat_prefs (user_id int NOT NULL, conv_id text NOT NULL, prefs jsonb NOT NULL DEFAULT '{}', PRIMARY KEY (user_id, conv_id))`
-  })().catch(error => { ready = null; throw error })
+    await db`CREATE TABLE IF NOT EXISTS msg_pins (conv_id text NOT NULL, message_id bigint NOT NULL, by_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (conv_id, message_id))`
+    // a file forwarded to another chat: the people there may open it too
+    await db`CREATE TABLE IF NOT EXISTS msg_file_links (file_id text NOT NULL, conv_id text NOT NULL, by_id int NOT NULL, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (file_id, conv_id))`
+    await db`ALTER TABLE msg_files ALTER COLUMN size TYPE bigint`
+  })]).catch(error => { ready = null; throw error })
   await ready
 }
 
@@ -229,12 +234,13 @@ export async function searchUsers(me: number, q: string) {
 export async function friends(me: number) {
   const rows = await sql()`SELECT u.id, u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa, pr.prefs->>'status' AS status,
       EXISTS (SELECT 1 FROM msg_unfriends f WHERE f.user_id = ${me} AND f.other_id = u.id) AS removed,
-      (ps.seen_at > now() - interval '2 minutes' AND coalesce((pr.prefs->>'online')::boolean, true)) AS online
+      (ps.seen_at > now() - interval '2 minutes' AND coalesce((pr.prefs->>'online')::boolean, true)) AS online,
+      CASE WHEN coalesce((pr.prefs->>'online')::boolean, true) THEN ps.seen_at END AS last_seen
     FROM app_users u LEFT JOIN msg_keys k ON k.user_id = u.id LEFT JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp LEFT JOIN msg_prefs pr ON pr.user_id = u.id
     LEFT JOIN msg_presence ps ON ps.user_id = u.id
     WHERE u.status = 'active' AND u.id <> ${me} AND u.id NOT IN (SELECT user_id FROM msg_bans)
     ORDER BY lower(u.name) LIMIT 1000`
-  return rows.map(r => ({ id: num(r.id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, removed: !!r.removed, fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: (r.status as string) ?? '', online: !!r.online }))
+  return rows.map(r => ({ id: num(r.id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, removed: !!r.removed, fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: (r.status as string) ?? '', online: !!r.online, lastSeen: iso(r.last_seen) }))
 }
 export async function setFriend(me: number, other: number, friend: boolean) {
   if (!Number.isInteger(other) || other === me) throw new MsgError(400, 'Pick someone else.')
@@ -319,13 +325,14 @@ export async function createConversation(me: User, body: Record<string, unknown>
 
 export async function touch(convId: string) {
   await sql()`UPDATE msg_conversations SET last_message_id = COALESCE((SELECT max(id) FROM msg_messages WHERE conv_id = ${convId}), 0), last_message_at = now() WHERE id = ${convId}`
+  later(() => note(convId, { k: 'msg', c: convId }))
 }
 
-type MemberRow = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: unknown; status: string; online?: boolean }
+type MemberRow = { id: number; name: string; avatarUrl: string | null; role: string; active: boolean; lastReadId: number; typing: boolean; fp: string | null; pub: unknown; status: string; online?: boolean; lastSeen?: string | null }
 async function membersOf(convIds: string[], viewer = 0) {
   if (!convIds.length) return new Map<string, MemberRow[]>()
   const rows = await sql()`SELECT m.conv_id, m.user_id, m.role, m.left_at, m.last_read_id, (m.typing_at > now() - interval '6 seconds') AS typing,
-      u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa, pr.prefs, (ps.seen_at > now() - interval '2 minutes') AS online
+      u.name, u.avatar_url, k.fp, p.ecdh, p.ecdsa, pr.prefs, (ps.seen_at > now() - interval '2 minutes') AS online, ps.seen_at
     FROM msg_members m JOIN app_users u ON u.id = m.user_id LEFT JOIN msg_keys k ON k.user_id = m.user_id LEFT JOIN msg_pubkeys p ON p.user_id = k.user_id AND p.fp = k.fp
     LEFT JOIN msg_prefs pr ON pr.user_id = m.user_id LEFT JOIN msg_presence ps ON ps.user_id = m.user_id
     WHERE m.conv_id = ANY(${convIds}) ORDER BY m.joined_at`
@@ -335,7 +342,7 @@ async function membersOf(convIds: string[], viewer = 0) {
     const pf = (r.prefs ?? {}) as Prefs
     // read receipts and typing turned off: others don't see them (the person still sees their own)
     const hide = num(r.user_id) !== viewer
-    list.push({ id: num(r.user_id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, role: r.role as string, active: !r.left_at, lastReadId: hide && pf.receipts === false ? 0 : num(r.last_read_id), typing: !!r.typing && !r.left_at && !(hide && pf.typing === false), fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: typeof pf.status === 'string' ? pf.status : '', online: !!r.online && !r.left_at && !(hide && pf.online === false) })
+    list.push({ id: num(r.user_id), name: r.name as string, avatarUrl: (r.avatar_url as string) ?? null, role: r.role as string, active: !r.left_at, lastReadId: hide && pf.receipts === false ? 0 : num(r.last_read_id), typing: !!r.typing && !r.left_at && !(hide && pf.typing === false), fp: (r.fp as string) ?? null, pub: r.ecdh ? { ecdh: r.ecdh, ecdsa: r.ecdsa } : null, status: typeof pf.status === 'string' ? pf.status : '', online: !!r.online && !r.left_at && !(hide && pf.online === false), lastSeen: pf.online === false ? null : iso(r.seen_at) })
     map.set(r.conv_id as string, list)
   }
   return map
@@ -345,31 +352,30 @@ async function membersOf(convIds: string[], viewer = 0) {
 // the last message (still encrypted) and my key wraps for the versions needed to show it.
 export async function state(me: number) {
   const db = sql()
-  await touchPresence(me).catch(() => {})
-  const convs = await db`SELECT c.*, m.role AS my_role, m.left_at, m.left_message_id, m.join_message_id, m.last_read_id,
-      (SELECT count(*) FROM msg_messages x WHERE x.conv_id = c.id AND x.kind = 'msg' AND x.sender_id <> ${me} AND x.id > m.last_read_id AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)) AS unread
-    FROM msg_members m JOIN msg_conversations c ON c.id = m.conv_id WHERE m.user_id = ${me} ORDER BY c.last_message_at DESC NULLS LAST LIMIT 300`
+  const [convs, blocks] = await Promise.all([db`SELECT c.*, m.role AS my_role, m.left_at, m.left_message_id, m.join_message_id, m.last_read_id,
+      (SELECT count(*) FROM msg_messages x WHERE x.conv_id = c.id AND x.kind = 'msg' AND x.ct IS NOT NULL AND x.sender_id <> ${me} AND x.id > m.last_read_id AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)) AS unread
+    FROM msg_members m JOIN msg_conversations c ON c.id = m.conv_id WHERE m.user_id = ${me} ORDER BY c.last_message_at DESC NULLS LAST LIMIT 300`,
+    db`SELECT blocked_id FROM msg_blocks WHERE blocker_id = ${me}`, touchPresence(me).catch(() => {})])
   const ids = convs.map(c => c.id as string)
-  const members = await membersOf(ids, me)
-  const last = ids.length ? await db`SELECT DISTINCT ON (x.conv_id) x.id, x.conv_id, x.sender_id, x.sender_fp, x.key_version, x.kind, x.iv, x.ct, x.sig, x.system, x.created_at
+  const openIds = convs.filter(c => !c.left_at).map(c => c.id as string)
+  const none: Record<string, unknown>[] = []
+  const [members, last, wraps, missing] = await Promise.all([membersOf(ids, me), ids.length ? db`SELECT DISTINCT ON (x.conv_id) x.id, x.conv_id, x.sender_id, x.sender_fp, x.key_version, x.kind, x.iv, x.ct, x.sig, x.system, x.created_at
     FROM msg_messages x JOIN msg_members m ON m.conv_id = x.conv_id AND m.user_id = ${me}
     WHERE x.conv_id = ANY(${ids}) AND x.kind IN ('msg', 'system') AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)
-    ORDER BY x.conv_id, x.id DESC` : []
-  const lastBy = new Map(last.map(l => [l.conv_id as string, l]))
-  const wraps = ids.length ? await db`SELECT conv_id, version, wrap FROM msg_wraps WHERE user_id = ${me} AND conv_id = ANY(${ids})` : []
-  const wrapsBy = new Map<string, Record<number, unknown>>()
-  for (const w of wraps) { const m = wrapsBy.get(w.conv_id as string) ?? {}; m[num(w.version)] = w.wrap; wrapsBy.set(w.conv_id as string, m) }
-  const blocks = await db`SELECT blocked_id FROM msg_blocks WHERE blocker_id = ${me}`
+    ORDER BY x.conv_id, x.id DESC` : none,
+  ids.length ? db`SELECT conv_id, version, wrap FROM msg_wraps WHERE user_id = ${me} AND conv_id = ANY(${ids})` : none,
   // Direct chats where the other person turned ALPHA 12 on after it started: the key versions I hold that they
   // don't, so my browser can wrap them (fillWraps). Only for direct chats, so nobody gets a group's older messages.
   // In a group, only versions after the one they joined at, so nobody gets messages from before they were added.
-  const openIds = convs.filter(c => !c.left_at).map(c => c.id as string)
-  const missing = openIds.length ? await db`SELECT w.conv_id, w.version, w.wrap, m.user_id, k.fp
+  openIds.length ? db`SELECT w.conv_id, w.version, w.wrap, m.user_id, k.fp
     FROM msg_wraps w JOIN msg_members m ON m.conv_id = w.conv_id AND m.user_id <> ${me} AND m.left_at IS NULL AND w.version > m.join_key_version
     JOIN msg_keys k ON k.user_id = m.user_id
     WHERE w.user_id = ${me} AND w.conv_id = ANY(${openIds})
       AND NOT EXISTS (SELECT 1 FROM msg_wraps o WHERE o.conv_id = w.conv_id AND o.version = w.version AND o.user_id = m.user_id)
-    ORDER BY m.user_id, w.version LIMIT 400` : []
+    ORDER BY m.user_id, w.version LIMIT 400` : none])
+  const lastBy = new Map(last.map(l => [l.conv_id as string, l]))
+  const wrapsBy = new Map<string, Record<number, unknown>>()
+  for (const w of wraps) { const m = wrapsBy.get(w.conv_id as string) ?? {}; m[num(w.version)] = w.wrap; wrapsBy.set(w.conv_id as string, m) }
   const missingBy = new Map<string, { userId: number; fp: string; versions: { version: number; wrap: unknown }[] }[]>()
   for (const r of missing) {
     const list = missingBy.get(r.conv_id as string) ?? []
@@ -406,7 +412,7 @@ export async function touchPresence(me: number) {
 
 export async function unreadTotal(me: number) {
   const rows = await sql()`SELECT count(*) AS n FROM msg_members m JOIN msg_messages x ON x.conv_id = m.conv_id
-    WHERE m.user_id = ${me} AND x.kind = 'msg' AND x.sender_id <> ${me} AND x.id > m.last_read_id AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)`
+    WHERE m.user_id = ${me} AND x.kind = 'msg' AND x.ct IS NOT NULL AND x.sender_id <> ${me} AND x.id > m.last_read_id AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id)`
   return num(rows[0]?.n)
 }
 
@@ -419,34 +425,88 @@ export async function conversation(me: number, convId: string) {
 }
 
 // Messages I can see: after I joined, and up to when I left. Newest 60 by default; `before` pages back, `after` polls.
-export async function messages(me: number, convId: string, opts: { after?: number; before?: number }) {
-  const m = await membership(convId, me)
-  const db = sql()
-  const low = Math.max(m.joinId, opts.after ?? 0)
-  const high = Math.min(m.leftId ?? Number.MAX_SAFE_INTEGER, opts.before ? opts.before - 1 : Number.MAX_SAFE_INTEGER)
-  const rows = opts.after != null
-    ? await db`SELECT * FROM msg_messages WHERE conv_id = ${convId} AND id > ${low} AND id <= ${high} ORDER BY id LIMIT 300`
-    : (await db`SELECT * FROM msg_messages WHERE conv_id = ${convId} AND id > ${low} AND id <= ${high} ORDER BY id DESC LIMIT 60`).reverse()
-  const versions = Array.from(new Set(rows.map(r => r.key_version).filter(v => v != null).map(num)))
-  const wraps = versions.length ? await db`SELECT version, wrap FROM msg_wraps WHERE conv_id = ${convId} AND user_id = ${me} AND version = ANY(${versions})` : []
-  return { messages: rows.map(toMessage), wraps: Object.fromEntries(wraps.map(w => [num(w.version), w.wrap])), more: opts.after == null && rows.length === 60 }
+export async function messages(me: number, convId: string, opts: { after?: number; before?: number; n?: number }) {
+  if (!validId(convId)) throw new MsgError(404, 'That chat was not found.')
+  const db = sql(), limit = Math.min(200, Math.max(1, opts.n ?? 60)), high = opts.before ? opts.before : Number.MAX_SAFE_INTEGER
+  const [, rows, mine, pinned] = await Promise.all([
+    membership(convId, me), // throws when it is not my chat
+    opts.after != null
+      ? db`SELECT x.* FROM msg_messages x JOIN msg_members m ON m.conv_id = x.conv_id AND m.user_id = ${me} WHERE x.conv_id = ${convId} AND x.id > ${opts.after}
+          AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id) ORDER BY x.id LIMIT 300`
+      : db`SELECT x.* FROM msg_messages x JOIN msg_members m ON m.conv_id = x.conv_id AND m.user_id = ${me} WHERE x.conv_id = ${convId} AND x.id < ${high}
+          AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id) ORDER BY x.id DESC LIMIT ${limit}`.then(r => r.reverse()),
+    db`SELECT version, wrap FROM msg_wraps WHERE conv_id = ${convId} AND user_id = ${me}`,
+    opts.after == null && !opts.before ? pins(me, convId) : null,
+  ])
+  const used = new Set([...rows, ...(pinned ?? []).map(p => ({ key_version: p.keyVersion }))].map(r => r.key_version).filter(v => v != null).map(num))
+  return { messages: rows.map(toMessage), wraps: Object.fromEntries(mine.filter(w => used.has(num(w.version))).map(w => [num(w.version), w.wrap])), more: opts.after == null ? rows.length === limit : rows.length === 300, ...(pinned ? { pins: pinned } : {}) }
 }
 
-export async function send(me: User, convId: string, body: Record<string, unknown>) {
+// Pinned messages (the server knows which ones, not what they say). Anyone in the chat can pin and unpin.
+export async function pins(me: number, convId: string) {
+  const rows = await sql()`SELECT x.* FROM msg_pins p JOIN msg_messages x ON x.id = p.message_id JOIN msg_members m ON m.conv_id = p.conv_id AND m.user_id = ${me}
+    WHERE p.conv_id = ${convId} AND x.ct IS NOT NULL AND x.id > m.join_message_id AND (m.left_message_id IS NULL OR x.id <= m.left_message_id) ORDER BY p.at DESC LIMIT 30`
+  return rows.map(toMessage)
+}
+export async function setPin(me: User, convId: string, messageId: unknown, on: boolean) {
   const m = await membership(convId, me.id)
   if (!m.active) throw new MsgError(403, 'You are no longer in this chat.')
+  if (!Number.isInteger(messageId)) throw new MsgError(400, 'That message is not valid.')
+  const db = sql(), id = messageId as number
+  const done = on
+    ? await db`INSERT INTO msg_pins (conv_id, message_id, by_id) SELECT conv_id, id, ${me.id} FROM msg_messages WHERE id = ${id} AND conv_id = ${convId} AND kind = 'msg' AND ct IS NOT NULL
+        AND (SELECT count(*) FROM msg_pins WHERE conv_id = ${convId}) < 30 ON CONFLICT DO NOTHING RETURNING message_id`
+    : await db`DELETE FROM msg_pins WHERE conv_id = ${convId} AND message_id = ${id} RETURNING message_id`
+  if (!done.length) return
+  await db`INSERT INTO msg_messages (conv_id, sender_id, kind, system) VALUES (${convId}, ${me.id}, 'system', ${JSON.stringify({ e: 'pin', on, target: id })}::jsonb)`
+  await touch(convId)
+}
+
+// Delete for everyone: only my own message. Its text is wiped here for good (with the edits of it, which my browser
+// names), and so is its file unless it was forwarded somewhere. The others' browsers get a note to drop their copy.
+export async function deleteMessage(me: User, convId: string, body: Record<string, unknown>) {
+  const m = await membership(convId, me.id)
+  if (!m.active) throw new MsgError(403, 'You are no longer in this chat.')
+  const id = body.messageId, edits = (Array.isArray(body.edits) ? body.edits : []).filter(Number.isInteger).slice(0, 200) as number[]
+  if (!Number.isInteger(id)) throw new MsgError(400, 'That message is not valid.')
+  const db = sql()
+  const gone = await db`UPDATE msg_messages SET iv = NULL, ct = NULL, sig = NULL, system = '{"e":"deleted"}'::jsonb WHERE id = ${id as number} AND conv_id = ${convId} AND sender_id = ${me.id} AND kind = 'msg' AND ct IS NOT NULL RETURNING id`
+  if (!gone.length) throw new MsgError(404, 'You can only delete your own messages.')
+  await db.transaction([
+    db`UPDATE msg_messages SET iv = NULL, ct = NULL, sig = NULL WHERE id = ANY(${edits}::bigint[]) AND conv_id = ${convId} AND sender_id = ${me.id} AND kind = 'meta'`,
+    db`DELETE FROM msg_pins WHERE conv_id = ${convId} AND message_id = ${id as number}`,
+    db`INSERT INTO msg_messages (conv_id, sender_id, kind, system) VALUES (${convId}, ${me.id}, 'meta', ${JSON.stringify({ e: 'del', target: id })}::jsonb)`,
+  ])
+  if (validId(body.fileId)) await dropFile(me.id, convId, body.fileId).catch(e => console.error('Deleting a file failed', e instanceof Error ? e.message : ''))
+  later(() => note(convId, { k: 'msg', c: convId }))
+}
+async function dropFile(me: number, convId: string, fileId: string) {
+  const f = (await sql()`DELETE FROM msg_files f WHERE f.id = ${fileId} AND f.conv_id = ${convId} AND f.uploader_id = ${me} AND NOT EXISTS (SELECT 1 FROM msg_file_links l WHERE l.file_id = f.id) RETURNING pathname, storage`)[0]
+  if (!f) return
+  if (f.storage === 'r2') await (await import('./r2')).removeObject(f.pathname as string)
+  else await (await import('@vercel/blob')).del(f.pathname as string)
+}
+// Forwarding a file: the new chat may open the same stored file (its key travels inside the encrypted message).
+export async function linkFile(me: number, fileId: string, convId: unknown) {
+  await fileFor(me, fileId)
+  if (!validId(convId) || !(await membership(convId, me)).active) throw new MsgError(403, 'You can’t send to this chat.')
+  await sql()`INSERT INTO msg_file_links (file_id, conv_id, by_id) SELECT ${fileId}, ${convId}, ${me} WHERE NOT EXISTS (SELECT 1 FROM msg_files WHERE id = ${fileId} AND conv_id = ${convId}) ON CONFLICT DO NOTHING`
+}
+
+// Tell the browsers of everyone in a chat that something happened (lib/messages/live.ts).
+export async function note(convId: string, n: Note, except = 0) { await poke((await activeMembers(convId)).filter(u => u !== except), n) }
+
+export async function send(me: User, convId: string, body: Record<string, unknown>) {
   const kind = body.kind === 'meta' ? 'meta' : 'msg'
   if (!b64(body.iv, 40) || !b64(body.ct, MAX_CT) || !b64(body.sig, 200) || !isFp(body.senderFp)) throw new MsgError(400, 'That message is not valid.')
+  const db = sql()
+  const [m, keys, blocked] = await Promise.all([membership(convId, me.id), myKeys(me.id),
+    db`SELECT 1 FROM msg_blocks b JOIN msg_members o ON o.conv_id = ${convId} AND o.user_id <> ${me.id} WHERE (b.blocker_id = ${me.id} AND b.blocked_id = o.user_id) OR (b.blocker_id = o.user_id AND b.blocked_id = ${me.id}) LIMIT 1`, rateCheck('send', me.id)])
+  if (!m.active) throw new MsgError(403, 'You are no longer in this chat.')
+  if (m.type === 'direct' && blocked.length) throw new MsgError(403, 'You can’t message this person.')
   if (m.rotateNeeded) throw new MsgError(409, 'rotate')
   if (body.keyVersion !== m.keyVersion) throw new MsgError(409, 'stale-key')
-  const keys = await myKeys(me.id)
   if (!keys || keys.fp !== body.senderFp) throw new MsgError(409, 'stale-identity')
-  if (m.type === 'direct') {
-    const others = (await activeMembers(convId)).filter(u => u !== me.id)
-    if (others.length && (await blockedBetween(me.id, others[0])).length) throw new MsgError(403, 'You can’t message this person.')
-  }
-  await rateCheck('send', me.id)
-  const db = sql()
   // The key version is checked again inside the insert, so a message can't slip in with an old key during a rotation.
   const rows = await db`INSERT INTO msg_messages (conv_id, sender_id, sender_fp, key_version, kind, iv, ct, sig)
     SELECT ${convId}, ${me.id}, ${body.senderFp as string}, ${m.keyVersion}, ${kind}, ${body.iv as string}, ${body.ct as string}, ${body.sig as string}
@@ -461,6 +521,7 @@ export async function send(me: User, convId: string, body: Record<string, unknow
     ])
     later(() => pushNewMessage(convId, me.id))
   }
+  later(() => note(convId, { k: 'msg', c: convId, u: me.id }))
   return { id, at: iso(rows[0].created_at) }
 }
 
@@ -571,8 +632,14 @@ export async function markRead(me: number, convId: string, body: Record<string, 
   const m = await membership(convId, me)
   if (!m.active) return
   const db = sql()
-  if (Number.isInteger(body.lastId)) await db`UPDATE msg_members SET last_read_id = GREATEST(last_read_id, LEAST(${body.lastId as number}, (SELECT last_message_id FROM msg_conversations WHERE id = ${convId}))) WHERE conv_id = ${convId} AND user_id = ${me}`
-  if (body.typing === true) await db`UPDATE msg_members SET typing_at = now() WHERE conv_id = ${convId} AND user_id = ${me}`
+  if (Number.isInteger(body.lastId)) {
+    const [r, p] = await Promise.all([db`UPDATE msg_members SET last_read_id = GREATEST(last_read_id, LEAST(${body.lastId as number}, (SELECT last_message_id FROM msg_conversations WHERE id = ${convId}))) WHERE conv_id = ${convId} AND user_id = ${me} RETURNING last_read_id`,
+      db`SELECT 1 FROM msg_prefs WHERE user_id = ${me} AND (prefs->>'receipts')::boolean = false`])
+    // with seen ticks off, only my own other tabs hear about it
+    const n: Note = { k: 'read', c: convId, u: me, id: num(r[0]?.last_read_id) }
+    later(() => p.length ? poke([me], n) : note(convId, n))
+  }
+  if (body.typing === true) { await db`UPDATE msg_members SET typing_at = now() WHERE conv_id = ${convId} AND user_id = ${me}`; later(() => note(convId, { k: 'typing', c: convId, u: me }, me)) }
   if (body.typing === false) await db`UPDATE msg_members SET typing_at = NULL WHERE conv_id = ${convId} AND user_id = ${me}`
 }
 
@@ -595,8 +662,8 @@ export async function registerFile(me: number, body: Record<string, unknown>) {
 }
 export async function fileFor(me: number, fileId: string) {
   if (!validId(fileId)) throw new MsgError(404, 'That file was not found.')
-  const rows = await sql()`SELECT f.pathname, f.size, f.storage FROM msg_files f JOIN msg_members m ON m.conv_id = f.conv_id AND m.user_id = ${me} WHERE f.id = ${fileId}`
-  if (!rows.length) throw new MsgError(404, 'That file was not found.')
+  const rows = await sql()`SELECT f.pathname, f.size, f.storage FROM msg_files f WHERE f.id = ${fileId} AND EXISTS (SELECT 1 FROM msg_members m WHERE m.user_id = ${me} AND (m.conv_id = f.conv_id OR m.conv_id IN (SELECT l.conv_id FROM msg_file_links l WHERE l.file_id = f.id)))`
+  if (!rows.length) throw new MsgError(404, 'That file was deleted.')
   return { pathname: rows[0].pathname as string, size: num(rows[0].size), storage: rows[0].storage as string }
 }
 
@@ -737,7 +804,7 @@ export async function popupPrefs(me: number) {
 export async function waitingFor(me: number) {
   const rows = await sql()`SELECT u.name, count(*) AS n FROM msg_members m JOIN msg_messages x ON x.conv_id = m.conv_id
     JOIN app_users u ON u.id = x.sender_id
-    WHERE m.user_id = ${me} AND m.left_at IS NULL AND x.kind = 'msg' AND x.sender_id <> ${me} AND x.id > m.last_read_id
+    WHERE m.user_id = ${me} AND m.left_at IS NULL AND x.kind = 'msg' AND x.ct IS NOT NULL AND x.sender_id <> ${me} AND x.id > m.last_read_id
     GROUP BY u.name ORDER BY max(x.id) DESC LIMIT 5`
   return rows.map(r => ({ name: r.name as string, count: num(r.n) }))
 }
