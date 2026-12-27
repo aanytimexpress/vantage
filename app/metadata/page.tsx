@@ -388,6 +388,7 @@ export default function AdobeMetadataGenerator() {
   const [showSettings, setShowSettings] = useState(false) // the settings panel under the empty drop box
   const [history, setHistory] = useState<Saved[] | null>(null)
   const [toast, setToast] = useState('')
+  const [finished, setFinished] = useState<{ ids: string[]; stopped: boolean } | null>(null) // the popup after Generate
   const [filter, setFilter] = useState<'all' | 'attention' | 'ready' | 'waiting'>('all')
   const [openKw, setOpenKw] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState('')
@@ -592,6 +593,7 @@ export default function AdobeMetadataGenerator() {
     }
   }, [hint, aiMade, aiLast, avoid, reuse])
 
+  const markUnsaved = (ids: string[]) => itemsRef.current.filter(i => ids.includes(i.id) && !i.error && needsSave(i)).forEach(i => update(i.id, { error: 'Not saved in your folder: permission was not given. Press Generate and choose Allow.' }))
   const run = async (ids?: string[]) => {
     if (running) return
     const queue = itemsRef.current.filter(i => ids ? ids.includes(i.id) : i.status === 'pending' || i.status === 'failed').map(i => i.id)
@@ -599,7 +601,8 @@ export default function AdobeMetadataGenerator() {
     if (!queue.length && !unsaved.length) return
     // Folders opened for editing in place: write access is asked for now, while the click still counts as the user's own action.
     const canWrite = await askWrite(itemsRef.current.filter(i => queue.includes(i.id) || unsaved.includes(i.id)))
-    if (!queue.length) { await saveItems(unsaved); return }
+    setFinished(null)
+    if (!queue.length) { await saveItems(unsaved); markUnsaved(unsaved); setFinished({ ids: unsaved, stopped: false }); return }
     stop.current = false; setRunning(true)
     queue.forEach(id => update(id, { status: 'pending', error: undefined }))
     let next = 0, ok = 0, bad = 0
@@ -622,7 +625,7 @@ export default function AdobeMetadataGenerator() {
     setRunning(false)
     if (ok) track(TOOL, 'complete', ok)
     if (bad) track(TOOL, 'fail', bad)
-    say(stop.current ? 'Stopped. Finished images are kept.' : `Done: ${ok} ready${bad ? `, ${bad} failed` : ''}`)
+    markUnsaved([...queue, ...unsaved]); setFinished({ ids: [...queue, ...unsaved], stopped: stop.current })
     setHistory(null)
     void loadConfig()
   }
@@ -931,6 +934,9 @@ export default function AdobeMetadataGenerator() {
   }
 
   const c = { total: items.length, done: ready.length, working: items.filter(i => i.status === 'processing').length, waiting: items.filter(i => i.status === 'pending').length, failed: items.filter(i => i.status === 'failed').length }
+  // What is wrong with a template after Generate: null when it is done (and saved, where it can be saved).
+  const troubleOf = (i: Item) => i.status === 'failed' ? i.error || 'The AI gave no answer.' : i.status === 'pending' ? 'Not generated: stopped before its turn.' : i.status === 'done' && needsSave(i) ? i.error || 'Not saved in your folder yet.' : null
+  const goTo = (id: string) => { setFinished(null); setFilter('all'); setTimeout(() => document.getElementById(`md-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }
   const pct = c.total ? Math.round(((c.done + c.failed) / c.total) * 100) : 0
 
   const unsavedCount = items.filter(needsSave).length
@@ -1074,7 +1080,7 @@ export default function AdobeMetadataGenerator() {
               {visible.map(item => {
                 const dup = dupOf(item), checks = checksOf(item), issues = checks.filter(x => x.level !== 'info'), open = openKw.has(item.id)
                 const b = item.bundle, ext = b?.ait ? b.ait.split('.').pop()!.toUpperCase() : ''
-                return <article key={item.id} className={`md2-item ${item.status}${item.selected && item.status === 'done' ? ' sel' : ''}`}>
+                return <article key={item.id} id={`md-${item.id}`} className={`md2-item ${item.status}${!running && item.status === 'done' && item.error && needsSave(item) ? ' unsaved' : ''}${item.selected && item.status === 'done' ? ' sel' : ''}`}>
                   <div className="md2-thumb">
                     <img src={item.thumb} alt="" />
                     {item.status === 'done' && <input type="checkbox" className="md2-select" checked={item.selected} onChange={e => update(item.id, { selected: e.target.checked })} aria-label={`Select ${b?.folder ?? item.file.name}`} />}
@@ -1142,7 +1148,26 @@ export default function AdobeMetadataGenerator() {
               })}
             </div>
       </section>}
+      {finished && !running && <Finished items={items.filter(i => finished.ids.includes(i.id))} stopped={finished.stopped} troubleOf={troubleOf} onClose={() => setFinished(null)} onRetry={() => void run()} onShow={goTo} inFolder={!needsDownload} />}
       {toast && <div className="md-toast" role="status"><Check size={15} /> {toast}</div>}
     </div>
   </main>
+}
+
+// The popup when Generate ends: how many are done, and every template that isn't, in red with the reason.
+function Finished({ items, stopped, troubleOf, onClose, onRetry, onShow, inFolder }: { items: Item[]; stopped: boolean; troubleOf: (i: Item) => string | null; onClose: () => void; onRetry: () => void; onShow: (id: string) => void; inFolder: boolean }) {
+  const box = useRef<HTMLDialogElement>(null)
+  useEffect(() => { if (!box.current?.open) box.current?.showModal() }, [])
+  const wrong = items.flatMap(i => { const why = troubleOf(i); return why ? [{ i, why }] : [] })
+  const good = items.length - wrong.length
+  if (!items.length) return null
+  return <dialog ref={box} className="md-fin" aria-labelledby="md-fin-title" onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div>
+      <span className={`md-fin-ic${wrong.length ? good ? ' some' : ' none' : ''}`}>{wrong.length ? <AlertTriangle size={30} aria-hidden="true" /> : <CheckCircle2 size={32} aria-hidden="true" />}</span>
+      <h2 id="md-fin-title">{stopped ? 'Generation stopped' : wrong.length && wrong.every(w => w.i.status === 'done') ? 'Generated, but not saved' : wrong.length ? good ? 'Generation completed, with problems' : 'Generation did not work' : 'Generation completed'}</h2>
+      <p>{good} of {items.length} {inFolder ? 'saved in your folder' : 'ready to download'}{wrong.length ? <>, <b>{wrong.length} not done</b></> : ''}</p>
+      {wrong.length > 0 && <ul>{wrong.map(({ i, why }) => <li key={i.id}><button onClick={() => onShow(i.id)}><img src={i.thumb} alt="" /><span><strong>{i.bundle?.folder ?? i.file.name}</strong>{why}</span></button></li>)}</ul>}
+      <div className="md-fin-go">{wrong.length > 0 && <button className="btn primary" onClick={onRetry}><RotateCcw size={16} aria-hidden="true" /> Try {wrong.length === 1 ? 'it' : `these ${wrong.length}`} again</button>}<button className={`btn ${wrong.length ? 'ghost' : 'primary'}`} onClick={onClose}>{wrong.length ? 'Close' : 'OK'}</button></div>
+    </div>
+  </dialog>
 }
