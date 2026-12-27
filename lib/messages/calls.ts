@@ -1,6 +1,7 @@
 import { sql } from '../db'
 import { later, pushCall } from '../push'
 import type { User } from '../users'
+import { poke } from './live'
 import { MsgError, activeMembers, blockedBetween, membership, num, sealedOk, touch, validId } from './server'
 
 // Audio calls between the two people of a direct chat. The sound never passes through this site: the two browsers
@@ -27,6 +28,7 @@ async function finish(id: string, result: 'ended' | 'missed' | 'declined' | 'fai
   if (!r) return
   await db`INSERT INTO msg_messages (conv_id, sender_id, kind, system) VALUES (${r.conv_id as string}, ${num(r.caller_id)}, 'system', ${JSON.stringify({ e: 'call', result: r.result, secs: Math.max(0, num(r.secs)) })}::jsonb)`
   await touch(r.conv_id as string)
+  later(() => poke([num(r.caller_id), num(r.callee_id)], { k: 'call' }))
   if (r.result === 'missed') later(() => pushCall(id, r.conv_id as string, num(r.caller_id), num(r.callee_id), true))
 }
 
@@ -67,7 +69,7 @@ export async function startCall(me: User, body: Record<string, unknown>) {
   if (mine) throw new MsgError(409, num(mine.callee_id) === me.id && mine.status === 'ringing' ? 'They are calling you right now.' : 'You are already in a call on another tab or device.')
   if (await openCall(other)) throw new MsgError(409, 'They are in another call.')
   await db`INSERT INTO msg_calls (id, conv_id, caller_id, callee_id, offer) VALUES (${id}, ${convId}, ${me.id}, ${other}, ${JSON.stringify(offer)}::jsonb) ON CONFLICT DO NOTHING`
-  later(() => pushCall(id, convId, me.id, other, false))
+  later(() => Promise.all([poke([other], { k: 'call' }), pushCall(id, convId, me.id, other, false)]))
   return { ok: true, ring: RING_SECONDS }
 }
 
@@ -76,8 +78,9 @@ export async function answerCall(me: User, body: Record<string, unknown>) {
   const answer = clean(body.answer)
   if (!validId(body.id) || !answer) throw new MsgError(400, 'That call is not valid.')
   const rows = await sql()`UPDATE msg_calls SET status = 'active', answer = ${JSON.stringify(answer)}::jsonb, answered_at = now(), callee_seen = now()
-    WHERE id = ${body.id} AND callee_id = ${me.id} AND status = 'ringing' RETURNING id`
+    WHERE id = ${body.id} AND callee_id = ${me.id} AND status = 'ringing' RETURNING id, caller_id`
   if (!rows.length) throw new MsgError(410, 'This call has already ended or was answered on another device.')
+  later(() => poke([num(rows[0].caller_id), me.id], { k: 'call' }))
   return { ok: true }
 }
 

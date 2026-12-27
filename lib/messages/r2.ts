@@ -46,6 +46,10 @@ export async function abortUpload(key: string, uploadId: string) {
   await client().fetch(`${objectUrl(key)}?uploadId=${encodeURIComponent(uploadId)}`, { method: 'DELETE' }).catch(() => null)
 }
 
+export async function removeObject(key: string) {
+  const res = await client().fetch(objectUrl(key), { method: 'DELETE' })
+  if (!res.ok && res.status !== 404) throw new Error(`R2 could not delete the file (${res.status}).`)
+}
 export const downloadUrl = (key: string) => presign(objectUrl(key), 'GET', 900)
 
 // A quick check that the keys work and the bucket lets the site's pages upload (CORS). Says only ok or not.

@@ -43,4 +43,16 @@ export async function currentUser(): Promise<User | null> {
   }
 }
 
+// Whose session this is, without asking the database (the signature and the date are still checked). Only for things
+// that need no up-to-date account, such as which remembered chats this browser may show first.
+export async function signedInId() {
+  const [payload, signature] = ((await cookies()).get(COOKIE)?.value ?? '').split('.')
+  try {
+    const a = Buffer.from(sign(payload)), b = Buffer.from(signature)
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return 0
+    const { uid, exp } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { uid: number; exp: number }
+    return uid && exp > Date.now() ? uid : 0
+  } catch { return 0 }
+}
+
 export const isAdmin = (role?: Role) => role === 'admin' || role === 'super_admin'

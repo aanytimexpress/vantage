@@ -1,6 +1,7 @@
 // This device's Messages keys, kept in IndexedDB as non-extractable CryptoKeys: scripts on this page can use them
 // but can't read them out, and they never leave the browser. "Lock on this device" removes them.
 import type { Identity } from './crypto'
+import { forgetAll } from './store'
 
 // `raw` holds the private keys sealed with a non-extractable key of this device, so unlock methods (passkey,
 // 4-digit key, recovery key) can be added later on this device without asking for another one.
@@ -48,5 +49,6 @@ export async function loadDevicePriv(userId: number): Promise<{ ecdh: JsonWebKey
   } catch { return null }
 }
 export async function forgetDeviceKeys(userId: number) {
+  await forgetAll()
   await run('readwrite', st => st.delete(userId))
 }
