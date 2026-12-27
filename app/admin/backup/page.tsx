@@ -6,6 +6,7 @@ import { CheckCircle2 } from '@/components/icons/CheckCircle2'
 import { ChevronDown } from '@/components/icons/ChevronDown'
 import { Cloud } from '@/components/icons/Cloud'
 import { Download } from '@/components/icons/Download'
+import { ExternalLink } from '@/components/icons/ExternalLink'
 import { FolderOpen } from '@/components/icons/FolderOpen'
 import { HardDriveDownload } from '@/components/icons/HardDriveDownload'
 import { Loader2 } from 'lucide-react'
@@ -22,6 +23,8 @@ type Cloudy = { path: string; size: number }
 type Step = { text: string; state: 'run' | 'ok' | 'bad' }
 
 const API = '/api/admin/backup'
+// The private store on Vercel that holds the online copies.
+const STORE = 'https://vercel.com/shahadat-hossains-projects-7d622de1/~/stores/blob/store_LYWoK79eqKiaNQml/manage-blobs'
 const size = (b: number) => b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`
 const when = (d: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka' }).format(d)
 const cloudTime = (path: string) => new Date(path.slice(3, 27).replace(/T(\d\d)-(\d\d)-(\d\d)/, 'T$1:$2:$3'))
@@ -147,8 +150,10 @@ export default function BackupPage() {
       </section>
       <section className="bk-cards">
         <div><MonitorCheck size={18} aria-hidden="true" /><span>This button</span><strong>{last || 'Not yet'}</strong></div>
-        <div className={pcAt && Date.now() - Date.parse(pcAt) < 2 * 86400000 ? '' : 'warn'}><HardDriveDownload size={18} aria-hidden="true" /><span>PC automatic</span><strong>{pcAt ? when(new Date(pcAt)) : 'Not set up yet'}</strong></div>
-        <div><Cloud size={18} aria-hidden="true" /><span>Online, every hour</span><strong>{cloud[0] ? when(cloudTime(cloud[0].path)) : 'None yet'}</strong></div>
+        <div className={pcAt && Date.now() - Date.parse(pcAt) < 2 * 86400000 ? '' : 'warn'}><HardDriveDownload size={18} aria-hidden="true" /><span>PC automatic, every 10 minutes</span><strong>{pcAt ? when(new Date(pcAt)) : 'Not set up yet'}</strong></div>
+        <div><Cloud size={18} aria-hidden="true" /><span>Online, every hour</span><strong>{cloud[0] ? when(cloudTime(cloud[0].path)) : 'None yet'}</strong>
+          <span className="bk-where">Saved in Vercel Blob, <b>bappi-backups</b></span>
+          <a className="btn ghost sm" href={STORE} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> Open the backups</a></div>
       </section>
       {cloud.length > 0 && <details className="md3-help bk-list"><summary><Cloud size={18} aria-hidden="true" /> Online copies ({cloud.length}) <ChevronDown size={18} aria-hidden="true" /></summary>
         <ul>{cloud.slice(0, 60).map(b => <li key={b.path}><span>{when(cloudTime(b.path))}</span><em>{size(b.size)}</em><a className="btn ghost sm" href={`${API}?file=${encodeURIComponent(b.path)}`} download><Download size={14} aria-hidden="true" /> Download</a></li>)}</ul></details>}

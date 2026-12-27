@@ -11,3 +11,4 @@
 .bk-cards svg { color: #6d78ff; } .bk-cards span { color: var(--muted); font-size: 13px; } .bk-cards strong { color: var(--head); font-size: 15px; } .bk-cards .warn strong { color: #d9910b; }
 .bk-list { margin-top: 18px; } .bk-list ul { display: grid; margin: 0; padding: 0 22px 18px; list-style: none; }
 .bk-list li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; } .bk-list li span { flex: 1; color: var(--text); } .bk-list li em { color: var(--faint); font-style: normal; }
+.bk-cards > div { align-content: start; } .bk-cards .btn { justify-self: start; margin-top: 8px; } .bk-cards .btn svg { color: inherit; } .bk-where b { color: var(--text); font-weight: 600; }
