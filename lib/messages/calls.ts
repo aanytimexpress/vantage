@@ -1,0 +1,124 @@
+import { sql } from '../db'
+import { later, pushCall } from '../push'
+import type { User } from '../users'
+import { MsgError, activeMembers, blockedBetween, membership, num, sealedOk, touch, validId } from './server'
+
+// Audio calls between the two people of a direct chat. The sound never passes through this site: the two browsers
+// connect to each other (WebRTC, always encrypted). The server only passes on their connection details, which arrive
+// sealed with the chat's own key, so nobody here can put themselves in the middle of a call.
+export const RING_SECONDS = 45
+const LOST_SECONDS = 50 // both sides check in every few seconds; silence this long means the browser is gone
+const CALLS_PER_10_MIN = 20
+
+type Sealed = { v: number; iv: string; ct: string }
+const clean = (s: unknown): Sealed | null => {
+  const x = s as Sealed
+  return x && Number.isInteger(x.v) && sealedOk(x, 40_000) ? { v: x.v, iv: x.iv, ct: x.ct } : null
+}
+
+// Ends a call once, whoever asks first, and leaves a line in the chat ("Audio call · 3:05", "Missed audio call").
+async function finish(id: string, result: 'ended' | 'missed' | 'declined' | 'failed') {
+  const db = sql()
+  const rows = await db`UPDATE msg_calls SET status = 'ended', ended_at = now(), offer = NULL, answer = NULL,
+      result = CASE WHEN answered_at IS NULL THEN ${result === 'declined' ? 'declined' : 'missed'} ELSE ${result === 'failed' ? 'failed' : 'ended'} END
+    WHERE id = ${id} AND status <> 'ended'
+    RETURNING conv_id, caller_id, callee_id, result, COALESCE(round(extract(epoch FROM LEAST(now(), COALESCE(GREATEST(caller_seen, callee_seen), now()) + interval '10 seconds') - answered_at)), 0) AS secs`
+  const r = rows[0]
+  if (!r) return
+  await db`INSERT INTO msg_messages (conv_id, sender_id, kind, system) VALUES (${r.conv_id as string}, ${num(r.caller_id)}, 'system', ${JSON.stringify({ e: 'call', result: r.result, secs: Math.max(0, num(r.secs)) })}::jsonb)`
+  await touch(r.conv_id as string)
+  if (r.result === 'missed') later(() => pushCall(id, r.conv_id as string, num(r.caller_id), num(r.callee_id), true))
+}
+
+// My open call, if any. Calls nobody ended (a closed browser, a dead connection) are ended here.
+async function openCall(me: number) {
+  const rows = await sql()`SELECT c.*, u.name AS caller_name, u.avatar_url AS caller_avatar,
+      (c.status = 'ringing' AND c.created_at < now() - make_interval(secs => ${RING_SECONDS + 5})) AS unanswered,
+      (c.status = 'ringing' AND c.caller_seen < now() - interval '20 seconds') AS caller_gone,
+      (c.status = 'active' AND LEAST(c.caller_seen, c.callee_seen) < now() - make_interval(secs => ${LOST_SECONDS})) AS lost
+    FROM msg_calls c JOIN app_users u ON u.id = c.caller_id
+    WHERE c.status <> 'ended' AND (c.caller_id = ${me} OR c.callee_id = ${me}) ORDER BY c.created_at DESC`
+  let open: Record<string, unknown> | null = null
+  for (const r of rows) {
+    if (r.unanswered || r.caller_gone || r.lost) await finish(r.id as string, r.lost ? 'ended' : 'missed')
+    else open ??= r
+  }
+  return open
+}
+
+// A call ringing for me right now, for the chat page (with the sealed offer).
+export async function incoming(me: number) {
+  const c = await openCall(me)
+  if (!c || num(c.callee_id) !== me || c.status !== 'ringing') return null
+  return { id: c.id as string, convId: c.conv_id as string, from: num(c.caller_id), name: c.caller_name as string, avatarUrl: (c.caller_avatar as string) ?? null, offer: c.offer }
+}
+
+export async function startCall(me: User, body: Record<string, unknown>) {
+  const { id, convId } = body, offer = clean(body.offer)
+  if (!validId(id) || !validId(convId) || !offer) throw new MsgError(400, 'That call is not valid.')
+  const m = await membership(convId, me.id)
+  if (m.type !== 'direct' || !m.active) throw new MsgError(400, 'Calls work in chats between two people.')
+  if (offer.v !== m.keyVersion) throw new MsgError(409, 'The chat key just changed. Call again.')
+  const other = (await activeMembers(convId)).find(u => u !== me.id)
+  if (!other || (await blockedBetween(me.id, other)).length) throw new MsgError(403, 'You can’t call this person.')
+  const db = sql()
+  if (num((await db`SELECT count(*) AS n FROM msg_calls WHERE caller_id = ${me.id} AND created_at > now() - interval '10 minutes'`)[0].n) >= CALLS_PER_10_MIN) throw new MsgError(429, 'Too many calls in a short time. Try again in a few minutes.')
+  const mine = await openCall(me.id)
+  if (mine) throw new MsgError(409, num(mine.callee_id) === me.id && mine.status === 'ringing' ? 'They are calling you right now.' : 'You are already in a call on another tab or device.')
+  if (await openCall(other)) throw new MsgError(409, 'They are in another call.')
+  await db`INSERT INTO msg_calls (id, conv_id, caller_id, callee_id, offer) VALUES (${id}, ${convId}, ${me.id}, ${other}, ${JSON.stringify(offer)}::jsonb) ON CONFLICT DO NOTHING`
+  later(() => pushCall(id, convId, me.id, other, false))
+  return { ok: true, ring: RING_SECONDS }
+}
+
+// The first device to accept gets the call.
+export async function answerCall(me: User, body: Record<string, unknown>) {
+  const answer = clean(body.answer)
+  if (!validId(body.id) || !answer) throw new MsgError(400, 'That call is not valid.')
+  const rows = await sql()`UPDATE msg_calls SET status = 'active', answer = ${JSON.stringify(answer)}::jsonb, answered_at = now(), callee_seen = now()
+    WHERE id = ${body.id} AND callee_id = ${me.id} AND status = 'ringing' RETURNING id`
+  if (!rows.length) throw new MsgError(410, 'This call has already ended or was answered on another device.')
+  return { ok: true }
+}
+
+// Each side of a call checks in: am I still in it, did they answer, did they hang up?
+export async function pollCall(me: User, body: Record<string, unknown>) {
+  if (!validId(body.id)) throw new MsgError(400, 'That call is not valid.')
+  const db = sql()
+  const rows = await db`UPDATE msg_calls SET caller_seen = CASE WHEN caller_id = ${me.id} THEN now() ELSE caller_seen END, callee_seen = CASE WHEN callee_id = ${me.id} THEN now() ELSE callee_seen END
+    WHERE id = ${body.id} AND (caller_id = ${me.id} OR callee_id = ${me.id}) RETURNING status, result, caller_id, answer,
+      (status = 'active' AND LEAST(caller_seen, callee_seen) < now() - make_interval(secs => ${LOST_SECONDS})) AS lost`
+  const r = rows[0]
+  if (!r) throw new MsgError(404, 'That call was not found.')
+  if (r.lost) { await finish(body.id, 'ended'); return { status: 'ended', result: 'ended' } }
+  return { status: r.status as string, result: (r.result as string) ?? null, answer: num(r.caller_id) === me.id ? r.answer ?? null : null }
+}
+
+export async function endCall(me: User, body: Record<string, unknown>) {
+  if (!validId(body.id)) throw new MsgError(400, 'That call is not valid.')
+  const c = (await sql()`SELECT caller_id, callee_id FROM msg_calls WHERE id = ${body.id} AND (caller_id = ${me.id} OR callee_id = ${me.id})`)[0]
+  if (!c) throw new MsgError(404, 'That call was not found.')
+  await finish(body.id, body.failed ? 'failed' : num(c.callee_id) === me.id ? 'declined' : 'missed')
+  return { ok: true }
+}
+
+// Where the browsers find each other. STUN is enough on most home connections. Some mobile and office networks need
+// a relay (TURN): it is used when CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN are set in Vercel. The relay
+// only forwards encrypted sound.
+export async function iceServers(me: User) {
+  const stun = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }]
+  const key = process.env.CLOUDFLARE_TURN_KEY_ID?.trim(), token = process.env.CLOUDFLARE_TURN_API_TOKEN?.trim()
+  if (!key || !token) return { iceServers: stun, relay: false }
+  try {
+    const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(key)}/credentials/generate-ice-servers`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: 6 * 3600 }), signal: AbortSignal.timeout(4000), cache: 'no-store',
+    })
+    const data = await res.json() as { iceServers?: unknown }
+    if (!res.ok || !data.iceServers) throw new Error(`status ${res.status}`)
+    return { iceServers: Array.isArray(data.iceServers) ? data.iceServers : [data.iceServers], relay: true }
+  } catch (e) {
+    console.error('Call relay unavailable for user', me.id, e instanceof Error ? e.message : '')
+    return { iceServers: stun, relay: false }
+  }
+}

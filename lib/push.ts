@@ -80,12 +80,12 @@ async function vapidHeader(endpoint: string) {
   return `vapid t=${head}.${claims}.${b64u(sig)}, k=${k.pub}`
 }
 
-export type PushPayload = { title: string; body: string; url: string; tag?: string }
+export type PushPayload = { title: string; body: string; url: string; tag?: string; call?: 'ringing' | 'missed' }
 async function sendOne(sub: { endpoint: string; p256dh: string; auth: string }, payload: PushPayload) {
   try {
     const res = await fetch(sub.endpoint, {
       method: 'POST',
-      headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high', Authorization: await vapidHeader(sub.endpoint) },
+      headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: payload.call === 'ringing' ? '40' : '86400', Urgency: 'high', Authorization: await vapidHeader(sub.endpoint) },
       body: new Uint8Array(encrypt(sub.p256dh, sub.auth, Buffer.from(JSON.stringify(payload)))),
       signal: AbortSignal.timeout(8000),
     })
@@ -126,6 +126,24 @@ export async function pushNewMessage(convId: string, senderId: number) {
     title: info[0].type === 'group' ? `${name} · group chat` : name,
     body: info[0].type === 'group' ? `${name} sent a message in a group on ALPHA 12` : `New message from ${name} on ALPHA 12`,
     url: `/messages?c=${encodeURIComponent(convId)}`, tag: `c-${convId}`,
+  })
+}
+
+// Someone is calling (or called and got no answer). Sent even when the person was just on the site: their tab may be
+// in the background, where browsers slow pages down too much to ring in time. The browser decides what to show.
+export async function pushCall(callId: string, convId: string, callerId: number, calleeId: number, missed: boolean) {
+  await ensure()
+  const db = sql()
+  const subs = await db`SELECT s.endpoint, s.p256dh, s.auth FROM push_subs s
+    LEFT JOIN msg_prefs p ON p.user_id = s.user_id
+    LEFT JOIN msg_chat_prefs cp ON cp.user_id = s.user_id AND cp.conv_id = ${convId}
+    WHERE s.user_id = ${calleeId} AND coalesce((p.prefs->>'notify')::boolean, true) AND NOT coalesce((cp.prefs->>'muted')::boolean, false)`
+  if (!subs.length) return
+  const u = await db`SELECT name FROM app_users WHERE id = ${callerId}`
+  const name = (u[0]?.name as string) ?? 'Someone'
+  await sendAll(subs, {
+    title: missed ? name : `📞 ${name}`, body: missed ? 'Missed audio call on ALPHA 12' : 'is calling you on ALPHA 12. Click to answer.',
+    url: `/messages?c=${encodeURIComponent(convId)}`, tag: `call-${callId}`, call: missed ? 'missed' : 'ringing',
   })
 }
 

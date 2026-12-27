@@ -62,13 +62,18 @@ export async function ensureMessages() {
     await db`CREATE TABLE IF NOT EXISTS msg_pin4 (user_id int PRIMARY KEY, salt text NOT NULL, auth_hash text NOT NULL, share_enc text NOT NULL, blob jsonb NOT NULL, fails int NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_bans (user_id int PRIMARY KEY, by_id int, reason text, at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_presence (user_id int PRIMARY KEY, seen_at timestamptz NOT NULL DEFAULT now())`
+    // audio calls (lib/messages/calls.ts): who called whom and when. offer/answer are encrypted, and cleared when it ends
+    await db`CREATE TABLE IF NOT EXISTS msg_calls (id text PRIMARY KEY, conv_id text NOT NULL, caller_id int NOT NULL, callee_id int NOT NULL, status text NOT NULL DEFAULT 'ringing', result text,
+      offer jsonb, answer jsonb, created_at timestamptz NOT NULL DEFAULT now(), answered_at timestamptz, ended_at timestamptz, caller_seen timestamptz NOT NULL DEFAULT now(), callee_seen timestamptz)`
+    await db`CREATE INDEX IF NOT EXISTS msg_calls_open_idx ON msg_calls (status) WHERE status <> 'ended'`
+    await db`CREATE INDEX IF NOT EXISTS msg_calls_caller_idx ON msg_calls (caller_id, created_at)`
     await db`CREATE TABLE IF NOT EXISTS msg_prefs (user_id int PRIMARY KEY, prefs jsonb NOT NULL DEFAULT '{}', updated_at timestamptz NOT NULL DEFAULT now())`
     await db`CREATE TABLE IF NOT EXISTS msg_chat_prefs (user_id int NOT NULL, conv_id text NOT NULL, prefs jsonb NOT NULL DEFAULT '{}', PRIMARY KEY (user_id, conv_id))`
   })().catch(error => { ready = null; throw error })
   await ready
 }
 
-const num = (v: unknown) => Number(v ?? 0)
+export const num = (v: unknown) => Number(v ?? 0)
 const iso = (v: unknown) => v ? new Date(v as string).toISOString() : null
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const validId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id)
@@ -84,7 +89,7 @@ const wrapOk = (w: unknown) => {
   return !!x && Number.isInteger(x.by) && isFp(x.byFp) && pubOk(x.epk) && b64(x.iv, 40) && b64(x.ct, 200) && b64(x.sig, 200)
 }
 const cleanWrap = (x: Record<string, unknown>) => ({ by: x.by, byFp: x.byFp, epk: cleanPub(x.epk as Record<string, string>), iv: x.iv, ct: x.ct, sig: x.sig })
-const sealedOk = (s: unknown, max: number) => { const x = s as Record<string, unknown>; return !!x && b64(x.iv, 40) && b64(x.ct, max) }
+export const sealedOk = (s: unknown, max: number) => { const x = s as Record<string, unknown>; return !!x && b64(x.iv, 40) && b64(x.ct, max) }
 
 // The signed-in person, if they may use Messages.
 export async function msgUser(): Promise<User> {
@@ -237,7 +242,7 @@ export async function setFriend(me: number, other: number, friend: boolean) {
   else await sql()`INSERT INTO msg_unfriends (user_id, other_id) VALUES (${me}, ${other}) ON CONFLICT DO NOTHING`
 }
 
-async function blockedBetween(a: number, b: number) {
+export async function blockedBetween(a: number, b: number) {
   const rows = await sql()`SELECT blocker_id FROM msg_blocks WHERE (blocker_id = ${a} AND blocked_id = ${b}) OR (blocker_id = ${b} AND blocked_id = ${a})`
   return rows.map(r => num(r.blocker_id))
 }
@@ -248,14 +253,14 @@ export async function setBlock(me: number, other: number, block: boolean) {
 }
 
 // ---------- conversations ----------
-async function membership(convId: string, userId: number) {
+export async function membership(convId: string, userId: number) {
   if (!validId(convId)) throw new MsgError(404, 'That chat was not found.')
   const rows = await sql()`SELECT m.*, c.type, c.key_version, c.members_version, c.rotate_needed, c.last_message_id FROM msg_members m JOIN msg_conversations c ON c.id = m.conv_id WHERE m.conv_id = ${convId} AND m.user_id = ${userId}`
   if (!rows.length) throw new MsgError(404, 'That chat was not found.')
   const r = rows[0]
   return { role: r.role as string, active: !r.left_at, joinId: num(r.join_message_id), leftId: r.left_message_id == null ? null : num(r.left_message_id), type: r.type as string, keyVersion: num(r.key_version), membersVersion: num(r.members_version), rotateNeeded: !!r.rotate_needed }
 }
-const activeMembers = async (convId: string) => (await sql()`SELECT user_id FROM msg_members WHERE conv_id = ${convId} AND left_at IS NULL`).map(r => num(r.user_id))
+export const activeMembers = async (convId: string) => (await sql()`SELECT user_id FROM msg_members WHERE conv_id = ${convId} AND left_at IS NULL`).map(r => num(r.user_id))
 
 async function rateCheck(what: 'send' | 'file' | 'chat', userId: number) {
   const db = sql()
@@ -312,7 +317,7 @@ export async function createConversation(me: User, body: Record<string, unknown>
   return { id, existing: false }
 }
 
-async function touch(convId: string) {
+export async function touch(convId: string) {
   await sql()`UPDATE msg_conversations SET last_message_id = COALESCE((SELECT max(id) FROM msg_messages WHERE conv_id = ${convId}), 0), last_message_at = now() WHERE id = ${convId}`
 }
 

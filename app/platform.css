@@ -238,3 +238,5 @@ html, body { overflow-x: hidden; }
 /* full screen chat: a clear way back to the site */
 .md-head .md-back { display: inline-flex; align-items: center; gap: 6px; width: auto; height: 32px; margin-right: 4px; padding: 0 14px 0 10px; border-radius: 99px; background: #1c1a2b; color: #fff; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .md-head .md-back:hover { background: #2b2840; }
+.md-bubble-wrap.in-call .md-bubble { background: #15803d; }
+.md-bubble-wrap.in-call .md-bubble-label { opacity: 1; }
