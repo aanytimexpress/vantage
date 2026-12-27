@@ -649,6 +649,8 @@ export default function AdobeMetadataGenerator() {
   const exportTxt = () => download(`BAPPI-AdobeStock-Metadata-${stamp}.txt`, exportRows.map(i => `${nameOf(i)}\nTitle: ${i.title}\nKeywords: ${i.keywords.join(', ')}${i.category ? `\nCategory: ${i.category} ${categoryName(i.category)}` : ''}${i.bundle?.comment ? `\nComments: ${i.bundle.comment}` : ''}`).join('\n\n'), 'text/plain;charset=utf-8')
 
   const bundles = exportRows.filter(i => i.bundle)
+  // Downloads are only for templates that can't be saved into their own folder (Firefox and Safari).
+  const needsDownload = items.some(i => !i.bundle || !folders.current.has(i.bundle.zipId))
   const inPlace = bundles.filter(i => folders.current.has(i.bundle!.zipId))
   const groupBySource = (list: Item[]) => {
     const byZip = new Map<string, Item[]>()
@@ -860,7 +862,7 @@ export default function AdobeMetadataGenerator() {
         const want = kind === 'thumbnail' ? `${ADOBE.thumbnail.w} x ${ADOBE.thumbnail.h} px` : `${ADOBE.preview.w} px wide, ${ADOBE.preview.minH}–${ADOBE.preview.maxH} px tall`
         if (sizeOk(d, kind)) continue
         const problem = d ? `${r.name} is ${d[0]} x ${d[1]} px` : `${r.name} is missing`
-        out.push(makeImages ? { level: 'info', text: `${problem}: a ${want} one is made in the download` } : { level: 'warn', text: `${problem} (Adobe asks for ${want}, exact name)` })
+        out.push(makeImages ? { level: 'info', text: `${problem}: a ${want} one is made for you` } : { level: 'warn', text: `${problem} (Adobe asks for ${want}, exact name)` })
       }
     }
     if (i.status === 'done') {
@@ -1037,15 +1039,15 @@ export default function AdobeMetadataGenerator() {
                   : toRun > 0 && signedOut ? <Link className="btn primary" href={`/login?next=${encodeURIComponent('/metadata')}`}><LogIn size={15} /> Sign in to generate</Link>
                   : toRun > 0 && <button className="btn primary" disabled={!!zipBusy || (c.waiting + c.failed > 0 && !config?.configured)} onClick={() => void run()} title={items.some(i => i.bundle && folders.current.has(i.bundle.zipId)) ? 'Writes the metadata straight into your files as each one is ready' : undefined}><Sparkles size={15} /> Generate {toRun}</button>}
                 {c.failed > 0 && !running && <button className="btn ghost" onClick={() => run(items.filter(i => i.status === 'failed').map(i => i.id))}><RotateCcw size={15} /> Retry failed</button>}
-                {ready.length > 0 && <button className={`btn ${step === 3 && !inPlace.length && !unsavedCount ? 'primary' : 'ghost'}`} disabled={!exportRows.length || !!zipBusy || running} onClick={exportZip} title="One ZIP with all your files, metadata written in">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <FolderArchive size={15} />} Download ZIP</button>}
-                <details className="md-menu md2-menu">
+                {needsDownload && ready.length > 0 && <button className={`btn ${step === 3 && !inPlace.length && !unsavedCount ? 'primary' : 'ghost'}`} disabled={!exportRows.length || !!zipBusy || running} onClick={exportZip} title="One ZIP with all your files, metadata written in">{zipBusy && !running ? <Loader2 className="spin" size={15} /> : <FolderArchive size={15} />} Download ZIP</button>}
+                {needsDownload && <details className="md-menu md2-menu">
                   <summary className={`btn ghost${!ready.length ? ' disabled' : ''}`} onClick={e => { if (!ready.length) e.preventDefault() }} title="More downloads"><Download size={15} /> <ChevronDown size={14} /></summary>
                   <div onClick={e => (e.currentTarget.parentElement as HTMLDetailsElement).open = false}>
                     <button onClick={exportCsv}><b>Adobe Stock CSV</b><span>Filename, Title, Keywords, Category</span></button>
                     <button onClick={exportJson}><b>JSON</b><span>Everything, with comments</span></button>
                     <button onClick={exportTxt}><b>TXT</b><span>Easy to read and copy</span></button>
                   </div>
-                </details>
+                </details>}
                 <button className="btn ghost" disabled={running} onClick={clear} title="Remove everything" aria-label="Remove everything"><Trash2 size={15} /></button>
               </div>
             </div>
@@ -1075,7 +1077,7 @@ export default function AdobeMetadataGenerator() {
                 return <article key={item.id} className={`md2-item ${item.status}${item.selected && item.status === 'done' ? ' sel' : ''}`}>
                   <div className="md2-thumb">
                     <img src={item.thumb} alt="" />
-                    {item.status === 'done' && <input type="checkbox" className="md2-select" checked={item.selected} onChange={e => update(item.id, { selected: e.target.checked })} aria-label={`Select ${b?.folder ?? item.file.name} for download`} />}
+                    {item.status === 'done' && <input type="checkbox" className="md2-select" checked={item.selected} onChange={e => update(item.id, { selected: e.target.checked })} aria-label={`Select ${b?.folder ?? item.file.name}`} />}
                     <span className={`md2-status ${item.status}`}>{item.status === 'processing' ? <><Loader2 className="spin" size={12} /> Working</> : item.status === 'done' ? <><CheckCircle2 size={12} /> Ready</> : item.status === 'failed' ? <><XCircle size={12} /> Failed</> : 'Waiting'}</span>
                   </div>
                   <div className="md2-body">
