@@ -24,19 +24,19 @@ const enc = (t: string) => new TextEncoder().encode(t)
 const pdf = (boxes: string[]) => enc('%PDF-1.6\n' + boxes.map((b, i) => `${i + 3} 0 obj\n<< /Type /Page /MediaBox [${b}] >>\nendobj\n`).join(''))
 describe('readArtInfo', () => {
   it('A4 pdf page is mm', async () => {
-    expect(describeArt((await readArtInfo(pdf(['0 0 595.276 841.89']), 'a.pdf'))!)).toBe('210 x 297 mm, 1 Page')
-    expect(describeSync(readSync(enc('3 0 obj<</Type/Page/MediaBox[0 0 595.276 841.89]>>endobj'))!)).toBe('210 x 297 mm, 1 Page')
+    expect(describeArt((await readArtInfo(pdf(['0 0 595.276 841.89']), 'a.pdf'))!)).toBe('A4, 1 Page')
+    expect(describeSync(readSync(enc('3 0 obj<</Type/Page/MediaBox[0 0 595.276 841.89]>>endobj'))!)).toBe('A4, 1 Page')
   })
   it('web pdf pages stay px', async () => {
     expect(describeArt((await readArtInfo(pdf(['0 0 1080 1080', '0 0 1080 1080']), 'a.pdf'))!)).toBe('1080 x 1080 px, 2 Pages')
   })
   it('mixed A4 + A5', async () => {
-    expect(describeArt((await readArtInfo(pdf(['0 0 595.276 841.89', '0 0 419.528 595.276']), 'a.pdf'))!)).toBe('210 x 297 / 148 x 210 mm, 2 Pages')
+    expect(describeArt((await readArtInfo(pdf(['0 0 595.276 841.89', '0 0 419.528 595.276']), 'a.pdf'))!)).toBe('A4 / 148 x 210 mm, 2 Pages')
   })
   it('XMP in points', async () => {
     const x = '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><xmpTPg:NPages>1</xmpTPg:NPages><xmpTPg:MaxPageSize><stDim:w>595.275591</stDim:w><stDim:h>841.889764</stDim:h><stDim:unit>Points</stDim:unit></xmpTPg:MaxPageSize></x:xmpmeta><?xpacket end="w"?>'
-    expect(describeSync(readSync(enc(x))!)).toBe('210 x 297 mm, 1 Page')
-    expect(describeArt((await readArtInfo(enc(x), 'a.indt'))!)).toBe('210 x 297 mm, 1 Page')
+    expect(describeSync(readSync(enc(x))!)).toBe('A4, 1 Page')
+    expect(describeArt((await readArtInfo(enc(x), 'a.indt'))!)).toBe('A4, 1 Page')
   })
 })
 

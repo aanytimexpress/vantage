@@ -53,7 +53,7 @@ type Status = 'pending' | 'processing' | 'done' | 'failed'
 // A template folder from a ZIP: the template file, its JPG previews, and the size/pages line for Comments.
 // fileMb, thumb and prev feed the Adobe Stock checks: template size, and the Thumbnail.jpg / Preview1.jpg sizes (null = missing).
 // dir: where Thumbnail.jpg / Preview1.jpg belong (the template's folder). autoComment: what was read from the file.
-type Bundle = { zipId: string; folder: string; dir: string; ait: string | null; images: string[]; comment: string; autoComment: string; written?: string; fileMb?: number; thumb?: [number, number] | null; prev?: [number, number] | null; thumbPath?: string; prevPath?: string }
+type Bundle = { zipId: string; folder: string; dir: string; ait: string | null; images: string[]; comment: string; autoComment: string; pagesUnsure?: boolean; written?: string; fileMb?: number; thumb?: [number, number] | null; prev?: [number, number] | null; thumbPath?: string; prevPath?: string }
 type Item = { id: string; file: File; thumb: string; image?: string; hash?: string; category?: number; reused?: 'server' | 'local'; manual?: boolean; status: Status; title: string; keywords: string[]; templateType: string; error?: string; note?: string; busy?: '' | 'all' | 'title' | 'keywords'; selected: boolean; bundle?: Bundle; savedSig?: string }
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const dirOf = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
@@ -503,14 +503,15 @@ export default function AdobeMetadataGenerator() {
       // Prefer the template formats Adobe Stock asks for (.ait, .indt, .psdt) over a working copy of the same design.
       const ait = unit.templates.find(p => /\.(ait|indt|psdt)$/i.test(p)) ?? unit.templates[0] ?? null
       setZipBusy(`Reading ${folder}…`)
-      let comment = '', fileMb: number | undefined
+      let comment = '', fileMb: number | undefined, pagesUnsure = false
       if (ait) {
         const bytes = await zip.file(ait)!.async('uint8array')
         fileMb = bytes.length / 1048576
         const info = await readArtInfo(bytes, ait).catch(() => null)
         comment = info ? describeArt(info) : ''
+        pagesUnsure = !!info?.unsure
       }
-      // No page count in the template (InDesign keeps none we can read): use the size and pages already written
+      // No page count found in the template: use the size and pages already written
       // in the preview's Comments, e.g. "A4, 16 Pages" typed earlier. The size read from the template wins.
       if (!PAGES_RE.test(comment)) {
         for (const p of [preview, ...pics.filter(x => x !== preview)]) {
@@ -527,7 +528,7 @@ export default function AdobeMetadataGenerator() {
       const blob = await zip.file(preview)!.async('blob')
       const img = new File([blob], baseName(preview), { type: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg' })
       accepted.push({ id: crypto.randomUUID(), file: img, thumb: URL.createObjectURL(img), status: 'pending', title: '', keywords: [], templateType: '', selected: true,
-        bundle: { zipId, folder, dir: dirOf(ait ?? preview), ait, images: pics.filter(p => /\.jpe?g$/i.test(p)), comment, autoComment: comment, fileMb, thumb, prev, thumbPath: pics.find(x => baseName(x) === ADOBE.thumbnail.name), prevPath: pics.find(x => baseName(x) === ADOBE.preview.name) } })
+        bundle: { zipId, folder, dir: dirOf(ait ?? preview), ait, images: pics.filter(p => /\.jpe?g$/i.test(p)), comment, autoComment: comment, pagesUnsure, fileMb, thumb, prev, thumbPath: pics.find(x => baseName(x) === ADOBE.thumbnail.name), prevPath: pics.find(x => baseName(x) === ADOBE.preview.name) } })
     }
     setItems(c => [...c, ...accepted])
     void identify(accepted)
@@ -891,6 +892,7 @@ export default function AdobeMetadataGenerator() {
       else if (!ADOBE.formats.test(b.ait)) out.push({ level: 'bad', text: `Adobe Stock only accepts .ait, .psdt or .indt. Save ${baseName(b.ait)} as a template` })
       if (b.fileMb && b.fileMb > ADOBE.maxFileMb) out.push({ level: 'bad', text: `Template file is ${Math.round(b.fileMb)} MB; the limit is ${ADOBE.maxFileMb} MB` })
       if (b.ait && !b.comment) out.push({ level: 'warn', text: 'Size and page count not found: type them in Comments' })
+      else if (b.pagesUnsure && b.comment === b.autoComment) out.push({ level: 'warn', text: 'The page count could not be read for certain: check it in Size & pages' })
       else if (b.ait && !/\d+\s*(pages?|options?)\b/i.test(b.comment)) out.push({ level: 'warn', text: 'Page count not found in the file: add it after the size, e.g. "210 x 297 mm, 20 Pages"' })
       for (const kind of ['thumbnail', 'preview'] as const) {
         const d = kind === 'thumbnail' ? b.thumb : b.prev, r = ADOBE[kind]
