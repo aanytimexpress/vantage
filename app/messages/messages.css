@@ -394,3 +394,17 @@ span.mx-av.mx-av-xs { width: 16px; height: 16px; font-size: 7px; box-shadow: 0 0
 .mx-compose textarea { border-radius: 20px; background: var(--mx-card); box-shadow: 0 1px 2px rgba(20, 10, 50, .05), inset 0 0 0 1px var(--mx-line); }
 .mx-typing-bubble { background: var(--mx-card); box-shadow: inset 0 0 0 1px var(--mx-line); }
 .mx-foot { border-top-color: var(--mx-line); }
+
+/* Files waiting for Send, and the drop area over the chat */
+.mx-chat { position: relative; }
+.mx-files { display: flex; flex-wrap: wrap; gap: 8px; max-height: 176px; margin: 0 0 8px; padding: 2px; overflow-y: auto; list-style: none; }
+.mx-files li { display: flex; align-items: center; gap: 9px; flex: 1 1 168px; max-width: 270px; min-width: 0; padding: 7px 5px 7px 7px; border-radius: 13px; background: var(--mx-card, var(--bg-3)); box-shadow: inset 0 0 0 1px var(--mx-line, var(--line)); }
+.mx-files li.bad { box-shadow: inset 0 0 0 1.5px #ef4444; } .mx-files li.bad em { color: #ef4444; white-space: normal; }
+.mx-files img, .mx-file-ic { flex: none; width: 42px; height: 42px; border-radius: 9px; object-fit: cover; } .mx-file-ic { display: grid; place-items: center; background: color-mix(in srgb, var(--mx-b1, #7c5cff) 18%, transparent); color: var(--mx-b1, #7c5cff); }
+.mx-file-tx { position: relative; display: grid; flex: 1; gap: 1px; min-width: 0; } .mx-file-tx strong { overflow: hidden; color: var(--head); font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; } .mx-file-tx em { overflow: hidden; color: var(--muted); font-size: 12px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.mx-file-tx > i { display: block; height: 3px; margin-top: 2px; border-radius: 3px; background: var(--mx-b1, #7c5cff); transition: width .2s; }
+.mx-files .mx-icon { flex: none; width: 30px; height: 30px; }
+.mx-drop { position: absolute; inset: 10px; z-index: 30; display: grid; place-items: center; border: 2.5px dashed var(--mx-b1, #7c5cff); border-radius: 20px; background: color-mix(in srgb, var(--mx-bg, var(--bg-2)) 88%, transparent); color: var(--mx-b1, #7c5cff); pointer-events: none; }
+.mx-drop span { display: grid; justify-items: center; gap: 8px; } .mx-drop strong { color: var(--head); font-size: 19px; }
+.mx-drop em { color: var(--muted); font-size: 14px; font-style: normal; }
+.mx-max { margin: 6px 4px 0; color: var(--muted); font-size: 11.5px; line-height: 1.3; text-align: center; }

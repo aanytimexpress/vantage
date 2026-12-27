@@ -27,6 +27,8 @@ import { Lock } from '@/components/icons/Lock'
 import { LogOut } from '@/components/icons/LogOut'
 import { MessageSquarePlus } from '@/components/icons/MessageSquarePlus'
 import { Paperclip } from '@/components/icons/Paperclip'
+import { File as FileIcon } from '@/components/icons/File'
+import { UploadCloud } from '@/components/icons/UploadCloud'
 import { Reply } from '@/components/icons/Reply'
 import { Search } from '@/components/icons/Search'
 import { Send } from '@/components/icons/Send'
@@ -522,6 +524,9 @@ function systemText(s: Record<string, unknown> | null, members: Member[], meId: 
 }
 
 // ---------- one chat ----------
+// A file waiting above the message box. Nothing leaves the computer until Send is pressed: ready > queued > sending.
+type Attached = { id: string; file: File; pic: string | null; state: 'ready' | 'queued' | 'sending'; pct: number; err?: string }
+const sizeText = (n: number) => n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
 function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInfo, prefs, chat }: { engine: Engine; conv: Conv; title: string; meta: GroupMeta | null; blocked: number[]; refresh: () => Promise<void>; onBack: () => void; openInfo: () => void; prefs: Prefs; chat: ChatPrefs }) {
   const me = engine.me
   const [searching, setSearching] = useState(false), [q, setQ] = useState('')
@@ -532,7 +537,14 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
   const [emoji, setEmoji] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [upload, setUpload] = useState<{ name: string; pct: number } | null>(null)
+  const [files, setFiles] = useState<Attached[]>([])
+  const filesRef = useRef<Attached[]>([])
+  const pumping = useRef(false)
+  const [dragging, setDragging] = useState(false)
+  const [maxFile, setMaxFile] = useState(0)
+  useEffect(() => { let on = true; void engine.limits().then(l => { if (on) setMaxFile(l.maxFile) }); return () => { on = false } }, [engine])
+  const maxText = maxFile >= 1073741824 ? `${Math.round(maxFile / 1073741824)} GB` : `${Math.round(maxFile / 1048576)} MB`
+  const box = useRef<HTMLTextAreaElement>(null)
   const lastId = useRef(0)
   const scroller = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -606,25 +618,73 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
     void refresh()
   }
 
+  const patchFiles = (fn: (l: Attached[]) => Attached[]) => { filesRef.current = fn(filesRef.current); setFiles(filesRef.current) }
+  const patchFile = (id: string, change: Partial<Attached>) => patchFiles(l => l.map(f => f.id === id ? { ...f, ...change } : f))
+  // Chosen, dropped or pasted files wait above the message box until Send.
+  const attach = (list: File[]) => {
+    if (!list.length) return
+    setErr('')
+    const big = maxFile ? list.filter(f => f.size > maxFile) : []
+    if (big.length) { setErr(`${big.map(f => `${f.name} (${sizeText(f.size)})`).join(', ')}: too big. Files can be up to ${maxText}.`); list = list.filter(f => !big.includes(f)) }
+    const room = 20 - filesRef.current.length
+    if (list.length > room) setErr('Up to 20 files at a time.')
+    patchFiles(l => [...l, ...list.slice(0, Math.max(0, room)).map(file => ({ id: crypto.randomUUID(), file, pic: /^image\/(jpeg|png|webp|gif|avif)$/.test(file.type) ? URL.createObjectURL(file) : null, state: 'ready' as const, pct: 0 }))])
+    box.current?.focus()
+  }
+  const detach = (id: string) => { const f = filesRef.current.find(x => x.id === id); if (f?.pic) URL.revokeObjectURL(f.pic); patchFiles(l => l.filter(x => x.id !== id)) }
+  // One file after the other. A file that fails stays above the box with the reason, ready to be sent again.
+  const pump = async (replyTo?: number) => {
+    if (pumping.current) return
+    pumping.current = true
+    for (let f = filesRef.current.find(x => x.state === 'queued'); f; f = filesRef.current.find(x => x.state === 'queued')) {
+      const id = f.id
+      patchFile(id, { state: 'sending', pct: 0, err: undefined })
+      try {
+        const info = await engine.uploadFile(conv.id, f.file, pct => patchFile(id, { pct }))
+        await sendPayload({ t: 'file', file: info, reply: replyTo, n: crypto.randomUUID() })
+        replyTo = undefined
+        detach(id)
+      } catch (e) { patchFile(id, { state: 'ready', err: e instanceof Error ? e.message : 'Not sent. Try again.' }) }
+    }
+    pumping.current = false
+  }
   const submit = async () => {
-    const body = text.trim()
-    if (!body || busy) return
-    setBusy(true); setErr('')
-    try {
-      await sendPayload({ t: 'text', body: body.slice(0, 20000), reply: reply?.id, n: crypto.randomUUID() })
-      setText(''); setReply(null); setEmoji(false)
-    } catch (e) { setErr(e instanceof Error ? e.message : 'Not sent. Try again.') }
-    setBusy(false)
+    const body = text.trim(), waiting = filesRef.current.some(f => f.state === 'ready')
+    if ((!body && !waiting) || busy) return
+    let replyTo = reply?.id
+    setErr('')
+    if (body) {
+      setBusy(true)
+      try {
+        await sendPayload({ t: 'text', body: body.slice(0, 20000), reply: replyTo, n: crypto.randomUUID() })
+        replyTo = undefined
+        setText(''); setReply(null); setEmoji(false)
+      } catch (e) { setErr(e instanceof Error ? e.message : 'Not sent. Try again.'); setBusy(false); return }
+      setBusy(false)
+    }
+    if (!waiting) return
+    setReply(null)
+    patchFiles(l => l.map(f => f.state === 'ready' ? { ...f, state: 'queued', err: undefined } : f))
+    void pump(replyTo)
   }
-  const sendFile = async (file: File) => {
-    setErr(''); setUpload({ name: file.name, pct: 0 })
-    try {
-      const info = await engine.uploadFile(conv.id, file, pct => setUpload({ name: file.name, pct }))
-      await sendPayload({ t: 'file', file: info, reply: reply?.id, n: crypto.randomUUID() })
-      setReply(null)
-    } catch (e) { setErr(e instanceof Error ? e.message : 'The file was not sent.') }
-    setUpload(null)
+  // Drag and drop anywhere on the chat. A folder can't be sent as it is.
+  const canAttach = !conv.left && !(conv.type === 'direct' && blocked.includes(conv.members.find(m => m.id !== me.id)?.id ?? -1))
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
+  const onDrop = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return
+    e.preventDefault(); setDragging(false)
+    if (!canAttach) return
+    const items = Array.from(e.dataTransfer.items).filter(i => i.kind === 'file')
+    const folder = items.some(i => i.webkitGetAsEntry?.()?.isDirectory)
+    attach(items.filter(i => !i.webkitGetAsEntry?.()?.isDirectory).map(i => i.getAsFile()).filter((f): f is File => !!f))
+    if (folder) setErr('A folder can’t be sent. Make a ZIP of it and drop the ZIP.')
   }
+  // A file dropped beside the chat would make the browser open it and leave the page.
+  useEffect(() => {
+    const stop = (e: DragEvent) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) e.preventDefault() }
+    window.addEventListener('dragover', stop); window.addEventListener('drop', stop)
+    return () => { window.removeEventListener('dragover', stop); window.removeEventListener('drop', stop); filesRef.current.forEach(f => { if (f.pic) URL.revokeObjectURL(f.pic) }) }
+  }, [])
   const react = async (target: Shown, e: string) => {
     const mine = reactionsFor(target.id).find(r => r.e === e)?.mine ?? false
     try { await sendPayload({ t: 'react', target: target.id, e, on: !mine }, 'meta') } catch (er) { setErr(er instanceof Error ? er.message : 'Could not react.') }
@@ -684,7 +744,10 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
   const nameOf = (id: number) => id === me.id ? 'You' : conv.members.find(m => m.id === id)?.name ?? 'Someone'
   const other = conv.members.find(m => m.id !== me.id)
 
-  return <section className="mx-chat" style={chat.color ? colorVars(chat.color) : undefined}>
+  return <section className="mx-chat" style={chat.color ? colorVars(chat.color) : undefined}
+    onDragEnter={e => { if (hasFiles(e) && canAttach) { e.preventDefault(); setDragging(true) } }} onDragOver={e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = canAttach ? 'copy' : 'none' } }}
+    onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }} onDrop={onDrop}>
+    {dragging && <div className="mx-drop"><span><UploadCloud size={34} /><strong>Drop to add</strong>{maxFile > 0 && <em>Up to {maxText} per file</em>}</span></div>}
     <header className="mx-chat-top">
       <button className="mx-icon mx-back" onClick={onBack} aria-label="Back"><ArrowLeft size={18} /></button>
       <Avatar name={title} url={conv.type === 'direct' ? other?.avatarUrl : null} photo={meta?.photo} group={conv.type === 'group'} />
@@ -749,17 +812,22 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
         : <footer className="mx-compose">
           {err && <p className="mx-err">{err} <button className="mx-link" onClick={() => setErr('')}>Hide</button></p>}
           {reply && <div className="mx-replying"><Reply size={14} /><span>Replying to <strong>{nameOf(reply.sender)}</strong>: {reply.payload ? previewOf(reply.payload as Payload) : ''}</span><button className="mx-icon" onClick={() => setReply(null)}><X size={14} /></button></div>}
-          {upload && <div className="mx-replying"><Loader2 className="spin" size={14} /><span>Encrypting and sending {upload.name}… {Math.round(upload.pct)}%</span></div>}
+          {files.length > 0 && <ul className="mx-files">{files.map(f => <li key={f.id} className={f.err ? 'bad' : ''}>
+            {f.pic ? <img src={f.pic} alt="" /> : <span className="mx-file-ic"><FileIcon size={20} /></span>}
+            <span className="mx-file-tx"><strong title={f.file.name}>{f.file.name}</strong><em>{f.err ?? (f.state === 'sending' ? `Sending… ${Math.round(f.pct)}%` : f.state === 'queued' ? 'Waiting…' : sizeText(f.file.size))}</em>{f.state === 'sending' && <i style={{ width: `${f.pct}%` }} />}</span>
+            {f.state !== 'sending' && <button className="mx-icon" onClick={() => detach(f.id)} aria-label={`Remove ${f.file.name}`}><X size={15} /></button>}
+          </li>)}</ul>}
           {emoji && <div className="mx-emoji">{EMOJI.map(e => <button key={e} onClick={() => setText(t => t + e)}>{e}</button>)}</div>}
           <div className="mx-compose-row">
             <button className="mx-icon" title="Emoji" onClick={() => setEmoji(v => !v)}><Smile size={20} /></button>
-            <button className="mx-icon" title="Send a file" disabled={!!upload} onClick={() => fileInput.current?.click()}><Paperclip size={20} /></button>
-            <input ref={fileInput} type="file" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void sendFile(f) }} />
-            <textarea rows={1} placeholder="Write a message" value={text} maxLength={20000} onChange={e => { setText(e.target.value); typing() }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && prefs.enter !== false) { e.preventDefault(); void submit() } }} onPaste={e => { const f = e.clipboardData.files?.[0]; if (f) { e.preventDefault(); void sendFile(f) } }} />
-            {text.trim() || busy
-              ? <button className="mx-send" disabled={busy || !text.trim()} onClick={submit} aria-label="Send">{busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}</button>
+            <button className="mx-icon" title={maxFile ? `Add files (up to ${maxText} each)` : 'Add files'} onClick={() => fileInput.current?.click()}><Paperclip size={20} /></button>
+            <input ref={fileInput} type="file" multiple hidden onChange={e => { const l = Array.from(e.target.files ?? []); e.target.value = ''; attach(l) }} />
+            <textarea ref={box} rows={1} placeholder="Write a message" value={text} maxLength={20000} onChange={e => { setText(e.target.value); typing() }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && prefs.enter !== false) { e.preventDefault(); void submit() } }} onPaste={e => { const l = Array.from(e.clipboardData.files ?? []); if (l.length) { e.preventDefault(); attach(l) } }} />
+            {text.trim() || busy || files.some(f => f.state === 'ready')
+              ? <button className="mx-send" disabled={busy} onClick={submit} aria-label="Send">{busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}</button>
               : <button className="mx-quick" onClick={sendQuick} title={`Send ${quick}`} aria-label={`Send ${quick}`}>{quick}</button>}
           </div>
+          {maxFile > 0 && <p className="mx-max">Files up to {maxText}. Drop them here or press the clip.</p>}
         </footer>}
   </section>
 }
