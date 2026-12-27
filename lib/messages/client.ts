@@ -172,6 +172,18 @@ export class Engine {
     return api<{ id: number; at: string }>(`/api/messages/conversations/${conv.id}/messages`, { method: 'POST', json: { keyVersion: conv.keyVersion, kind, iv: sealed.iv, ct: sealed.ct, sig, senderFp: this.fp } })
   }
 
+  // Call details, sealed with the chat's key and tied to this one call and direction (lib/messages/call.ts).
+  async sealCall(conv: Conv, value: unknown, aad: string) {
+    const key = this.key(conv.id, conv.keyVersion, conv.wraps[String(conv.keyVersion)])
+    if (!key) throw new Error('This device doesn’t have the key for this chat yet. Send a message first.')
+    return { v: conv.keyVersion, ...await seal(await key, value, aad) }
+  }
+  async openCall<T>(conv: Conv, sealed: { v: number; iv: string; ct: string }, aad: string): Promise<T> {
+    const key = this.key(conv.id, sealed.v, conv.wraps[String(sealed.v)])
+    if (!key) throw new Error('This device doesn’t have the key for this chat yet.')
+    return open<T>(await key, sealed, aad)
+  }
+
   private config: Promise<{ r2: boolean; maxFile: number }> | null = null
   limits() { this.config ??= api<{ r2: boolean; maxFile: number }>('/api/messages/config').catch(() => ({ r2: false, maxFile: 25 * 1024 * 1024 })); return this.config }
 

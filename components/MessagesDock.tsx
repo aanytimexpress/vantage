@@ -7,6 +7,7 @@ import { Maximize2 } from '@/components/icons/Maximize2'
 import { Settings2 } from '@/components/icons/Settings2'
 import { MessageCircle } from '@/components/icons/MessageCircle'
 import { Minimize2 } from '@/components/icons/Minimize2'
+import { Phone } from '@/components/icons/Phone'
 import { Minus } from '@/components/icons/Minus'
 
 // ALPHA 12 as a chat popup at the bottom right of every page, like Messenger on Facebook. It opens again each
@@ -25,6 +26,7 @@ export default function MessagesDock() {
   const [view, setView] = useState<View>('min')
   const [loaded, setLoaded] = useState(false)
   const [left, setLeft] = useState(false)
+  const [inCall, setInCall] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   const before = useRef<View>('open') // what the chat was before it went full screen: Back returns to that
   const hidden = HIDDEN.some(p => path === p || path.startsWith(p + '/'))
@@ -36,16 +38,21 @@ export default function MessagesDock() {
       if (stop) return
       setSignedIn(!!d.signedIn); setUnread(Number(d.unread) || 0); setLeft(d.side === 'left')
       window.dispatchEvent(new CustomEvent('alpha12:unread', { detail: Number(d.unread) || 0 }))
+      // someone is calling and the chat isn't loaded yet: open it, it rings by itself
+      if (d.ringing) { setLoaded(true); setView(v => v === 'full' ? v : 'open') }
       if (first) {
         let saved: string | null = null
         try { saved = sessionStorage.getItem(KEY) } catch { /* private mode */ }
-        setView(saved === 'closed' || saved === 'min' ? 'min' : d.signedIn && d.popup !== false ? 'open' : 'min')
+        if (!d.ringing) setView(saved === 'closed' || saved === 'min' ? 'min' : d.signedIn && d.popup !== false ? 'open' : 'min')
         setReady(true)
       }
     }).catch(() => {})
     load(true)
     const t = setInterval(() => { if (!document.hidden) load(false) }, 30_000)
-    return () => { stop = true; clearInterval(t) }
+    // a call's push reached this browser (public/push-sw.js): look right away
+    const pushed = (e: MessageEvent) => { const d = e.data as { type?: string; open?: boolean } | null; if (d?.type === 'alpha12:call') { if (d.open) { setLoaded(true); setView(v => v === 'full' ? v : 'open') } load(false) } }
+    navigator.serviceWorker?.addEventListener('message', pushed)
+    return () => { stop = true; clearInterval(t); navigator.serviceWorker?.removeEventListener('message', pushed) }
   }, [hidden])
 
   // the chat loads after the page itself has finished loading, so the page shows first
@@ -58,6 +65,19 @@ export default function MessagesDock() {
     if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true })
     return () => { done = true; window.removeEventListener('load', later) }
   }, [view])
+  // The chat inside the frame says when it rings (open the popup, say so in the tab's title) and when a call is running.
+  useEffect(() => {
+    let title = ''
+    const back = () => { if (title) { document.title = title; title = '' } }
+    const on = (e: MessageEvent) => {
+      const d = e.data as { type?: string; state?: string; name?: string } | null
+      if (e.origin !== window.location.origin || !frame.current || e.source !== frame.current.contentWindow || d?.type !== 'alpha12:callstate') return
+      setInCall(d.state === 'busy')
+      if (d.state === 'ringing') { setView(v => v === 'full' ? v : 'open'); if (!title) { title = document.title; document.title = `📞 ${d.name} is calling` } } else back()
+    }
+    window.addEventListener('message', on)
+    return () => { window.removeEventListener('message', on); back() }
+  }, [])
   // the header's ALPHA 12 link opens this popup full screen instead of loading another page
   useEffect(() => {
     const w = window as unknown as { __alpha12Dock?: boolean }
@@ -95,10 +115,10 @@ export default function MessagesDock() {
   if (hidden || !ready || (view === 'closed' && !loaded)) return null
   const showPanel = view === 'open' || view === 'full'
   return <>
-    {!showPanel && view !== 'closed' && <div className={`md-bubble-wrap${left ? ' left' : ''}${unread ? ' has-unread' : ''}`}>
-      <span className="md-bubble-label">ALPHA 12</span>
+    {!showPanel && view !== 'closed' && <div className={`md-bubble-wrap${left ? ' left' : ''}${unread ? ' has-unread' : ''}${inCall ? ' in-call' : ''}`}>
+      <span className="md-bubble-label">{inCall ? 'In a call' : 'ALPHA 12'}</span>
       <button className="md-bubble" onClick={() => go('open')} aria-label={unread ? `ALPHA 12, ${unread} unread` : 'Open ALPHA 12'} title="ALPHA 12">
-        <MessageCircle size={26} />{unread > 0 && <b>{unread > 99 ? '99+' : unread}</b>}
+        {inCall ? <Phone size={26} /> : <MessageCircle size={26} />}{unread > 0 && <b>{unread > 99 ? '99+' : unread}</b>}
       </button>
     </div>}
     {(showPanel || loaded) && <section className={`md-panel${view === 'full' ? ' full' : ''}${left ? ' left' : ''}`} hidden={!showPanel} aria-label="ALPHA 12">
@@ -111,7 +131,7 @@ export default function MessagesDock() {
         <button onClick={() => go('min')} aria-label="Minimise" title="Minimise"><Minus size={17} /></button>
       </header>
       {signedIn
-        ? !loaded ? <div className="md-guest"><span className="md-loading" /></div> : <iframe ref={frame} className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="publickey-credentials-get; publickey-credentials-create; clipboard-write" />
+        ? !loaded ? <div className="md-guest"><span className="md-loading" /></div> : <iframe ref={frame} className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="microphone; autoplay; publickey-credentials-get; publickey-credentials-create; clipboard-write" />
         : <div className="md-guest" lang="bn">
             <MessageCircle size={40} />
             <h3>ALPHA 12</h3>

@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Archive } from '@/components/icons/Archive'
-import { ArrowLeft } from '@/components/icons/ArrowLeft'
 import { Bell } from '@/components/icons/Bell'
 import { BellOff } from '@/components/icons/BellOff'
 import { Ban } from '@/components/icons/Ban'
 import { ChevronDown } from '@/components/icons/ChevronDown'
 import { Palette } from '@/components/icons/Palette'
+import { Phone } from '@/components/icons/Phone'
 import { Pin } from '@/components/icons/Pin'
 import { User } from '@/components/icons/User'
 import { Volume2 } from '@/components/icons/Volume2'
@@ -16,36 +16,27 @@ import { Fingerprint } from '@/components/icons/Fingerprint'
 import { KeyRound } from '@/components/icons/KeyRound'
 import { UserCheck } from '@/components/icons/UserCheck'
 import { UserX } from '@/components/icons/UserX'
-import { Check } from '@/components/icons/Check'
-import { CheckCheck } from '@/components/icons/CheckCheck'
 import { Download } from '@/components/icons/Download'
 import { FileText } from '@/components/icons/FileText'
 import { Flag } from '@/components/icons/Flag'
-import { Info } from '@/components/icons/Info'
+import { Search, Info, Smile, Paperclip, MessageSquarePlus, Users, Settings2, Send, ArrowLeft, X, Check, CheckCheck, Reply, ThumbsUp } from '@/components/icons/chat'
 import { Loader2 } from 'lucide-react'
 import { Lock } from '@/components/icons/Lock'
 import { LogOut } from '@/components/icons/LogOut'
-import { MessageSquarePlus } from '@/components/icons/MessageSquarePlus'
-import { Paperclip } from '@/components/icons/Paperclip'
 import { File as FileIcon } from '@/components/icons/File'
 import { UploadCloud } from '@/components/icons/UploadCloud'
-import { Reply } from '@/components/icons/Reply'
-import { Search } from '@/components/icons/Search'
-import { Send } from '@/components/icons/Send'
 import { Shield } from '@/components/icons/Shield'
-import { Settings2 } from '@/components/icons/Settings2'
 import { ShieldAlert } from '@/components/icons/ShieldAlert'
-import { Smile } from '@/components/icons/Smile'
 import { UserMinus } from '@/components/icons/UserMinus'
 import { UserPlus } from '@/components/icons/UserPlus'
-import { Users } from '@/components/icons/Users'
 import { Camera } from '@/components/icons/Camera'
 import { turnOnPush } from '@/components/PushPrompt'
-import { X } from '@/components/icons/X'
 import { importIdentity, newIdentity, openBackupRaw, safetyCode, fingerprintOf, type Backup, type PublicKeys } from '@/lib/messages/crypto'
 import { NoPrf, addPasskey, addRecovery, makePin4, newRecoveryKey, openPin4, openWithPasskey, openWithRecovery, passkeysPossible, pin4Auth, pin4Problem, type BackupV2, type Entry } from '@/lib/messages/unlock'
 import { forgetDeviceKeys, loadDeviceKeys, loadDevicePriv, saveDeviceKeys } from '@/lib/messages/keystore'
 import { ApiError, Engine, api, isPreviewImage, type Conv, type FileInfo, type GroupMeta, type Member, type Payload, type Shown } from '@/lib/messages/client'
+import type { Incoming } from '@/lib/messages/call'
+import { CallLayer, clock, useCalls } from './Call'
 import './messages.css'
 
 type Keys = { fp: string; backup: Backup | BackupV2; pub: PublicKeys; pin4?: { exists: boolean; salt?: string; triesLeft?: number } } | null
@@ -304,10 +295,11 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   const filling = useRef(new Set<string>())
   const unreadRef = useRef(-1)
 
+  const [incoming, setIncoming] = useState<Incoming | null>(null)
   const refresh = useCallback(async () => {
-    const st = await api<{ conversations: Conv[]; blocked: number[] }>('/api/messages/state')
+    const st = await api<{ conversations: Conv[]; blocked: number[]; call?: Incoming | null }>('/api/messages/state')
     for (const c of st.conversations) { await engine.learn(c.members); await engine.learnWraps(c.id, c.wraps) }
-    setConvs(st.conversations); setBlocked(st.blocked); setLoaded(true)
+    setConvs(st.conversations); setBlocked(st.blocked); setLoaded(true); setIncoming(st.call ?? null)
     // group names and last-message previews, decrypted here
     const nextMeta: Record<string, GroupMeta | null> = {}, nextPrev: Record<string, string> = {}
     await Promise.all(st.conversations.map(async c => {
@@ -354,8 +346,15 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
     void loop()
     const wake = () => { if (!document.hidden) { clearTimeout(timer); void loop() } }
     document.addEventListener('visibilitychange', wake)
-    return () => { stop = true; clearTimeout(timer); document.removeEventListener('visibilitychange', wake) }
+    // a call's push reached this browser (public/push-sw.js): look at once, also in a background tab
+    const pushed = (e: MessageEvent) => { if ((e.data as { type?: string })?.type === 'alpha12:call') { clearTimeout(timer); void loop() } }
+    navigator.serviceWorker?.addEventListener('message', pushed)
+    return () => { stop = true; clearTimeout(timer); document.removeEventListener('visibilitychange', wake); navigator.serviceWorker?.removeEventListener('message', pushed) }
   }, [refresh])
+  const calls = useCalls({ engine, convs, incoming, quiet: id => !!pfRef.current.chats[id]?.muted })
+  const callConv = convs.find(c => c.id === (calls.ringing?.convId ?? calls.view?.convId))
+  // the line about a finished call shows up right away
+  useEffect(() => { if (calls.view?.phase === 'over') void refresh().catch(() => {}) }, [calls.view?.phase, refresh])
 
   const title = (c: Conv) => c.type === 'group' ? metas[c.id]?.name ?? 'Encrypted group' : pf.chats[c.id]?.nickname || (c.members.find(m => m.id !== me.id)?.name ?? 'Chat')
   const matching = convs.filter(c => !filter || title(c).toLowerCase().includes(filter.toLowerCase()))
@@ -400,7 +399,10 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
     await refresh(); setOpenId(res.id); setDialog(null)
   }
 
-  return <div className={`mx${current ? ' has-open' : ''} mx-font-${pf.prefs.font ?? 'm'}`} style={colorVars(pf.prefs.color)}>
+  const callOther = callConv?.members.find(m => m.id !== me.id)
+  const callName = callConv ? title(callConv) : calls.ringing?.name ?? ''
+  return <div className={`mx${current ? ' has-open' : ''}${!calls.ringing && calls.view && calls.view.phase !== 'calling' ? ' in-call' : ''} mx-font-${pf.prefs.font ?? 'm'}`} style={colorVars(pf.prefs.color)}>
+    <CallLayer calls={calls} name={callName} photo={<Avatar name={callName} url={callOther?.avatarUrl ?? calls.ringing?.avatarUrl ?? null} />} />
     <aside className="mx-side">
       {embed
         // in the popup the name and the gear are already in its top bar: one compact row with the tabs and two buttons
@@ -469,7 +471,7 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
     </aside>
     <main className="mx-main">
       {current
-        ? <ChatView key={current.id} engine={engine} conv={current} title={title(current)} meta={metas[current.id] ?? null} blocked={blocked} refresh={refresh} onBack={() => setOpenId(null)} openInfo={() => setDialog('info')} prefs={pf.prefs} chat={pf.chats[current.id] ?? {}} />
+        ? <ChatView key={current.id} engine={engine} conv={current} title={title(current)} meta={metas[current.id] ?? null} blocked={blocked} refresh={refresh} onBack={() => setOpenId(null)} openInfo={() => setDialog('info')} onCall={() => calls.start(current)} inCall={calls.busy} prefs={pf.prefs} chat={pf.chats[current.id] ?? {}} />
         : <div className="mx-blank"><Lock size={34} /><h2>Your messages are private</h2><p>Only the people in a chat can read it. The server sees who talks to whom and when, but never what you write or send.</p></div>}
     </main>
     {dialog === 'new' && <PeoplePicker engine={engine} title="New chat" onClose={() => setDialog(null)} onPick={async p => { await startDirect(p[0]) }} />}
@@ -525,6 +527,7 @@ function systemText(s: Record<string, unknown> | null, members: Member[], meId: 
     case 'added': return `Added ${users}`
     case 'removed': return `Removed ${users}`
     case 'left': return 'Left the group'
+    case 'call': return s.result === 'missed' ? '📞 Missed audio call' : s.result === 'declined' ? '📞 Audio call declined' : s.result === 'failed' ? '📞 Audio call could not connect' : `📞 Audio call, ${clock(Number(s.secs) || 0)}`
     case 'meta': return 'Changed the group name or photo'
     default: return ''
   }
@@ -534,7 +537,7 @@ function systemText(s: Record<string, unknown> | null, members: Member[], meId: 
 // A file waiting above the message box. Nothing leaves the computer until Send is pressed: ready > queued > sending.
 type Attached = { id: string; file: File; pic: string | null; state: 'ready' | 'queued' | 'sending'; pct: number; err?: string }
 const sizeText = (n: number) => n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
-function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInfo, prefs, chat }: { engine: Engine; conv: Conv; title: string; meta: GroupMeta | null; blocked: number[]; refresh: () => Promise<void>; onBack: () => void; openInfo: () => void; prefs: Prefs; chat: ChatPrefs }) {
+function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInfo, onCall, inCall, prefs, chat }: { engine: Engine; conv: Conv; title: string; meta: GroupMeta | null; blocked: number[]; refresh: () => Promise<void>; onBack: () => void; openInfo: () => void; onCall: () => void; inCall: boolean; prefs: Prefs; chat: ChatPrefs }) {
   const me = engine.me
   const [searching, setSearching] = useState(false), [q, setQ] = useState('')
   const [msgs, setMsgs] = useState<Shown[]>([])
@@ -765,6 +768,7 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
             : other?.online ? <><i className="mx-dot" /> Active now{other.status ? ` · ${other.status}` : ''}</>
               : other?.status ? other.status : <><Lock size={11} /> End-to-end encrypted</>}</em>
       </div>
+      {conv.type === 'direct' && !conv.left && !isBlocked && other?.fp && <button className="mx-icon mx-call" disabled={inCall} onClick={onCall} title={inCall ? 'You are in a call' : `Call ${other.name}`} aria-label={`Call ${other.name}`}><Phone size={18} /></button>}
       <button className={`mx-icon${searching ? ' on' : ''}`} onClick={() => { setSearching(v => !v); setQ('') }} title="Search in this chat"><Search size={18} /></button>
       <button className="mx-icon" onClick={openInfo} title="Chat info"><Info size={18} /></button>
     </header>
@@ -832,7 +836,7 @@ function ChatView({ engine, conv, title, meta, blocked, refresh, onBack, openInf
             <textarea ref={box} rows={1} placeholder="Write a message" value={text} maxLength={20000} onChange={e => { setText(e.target.value); typing() }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && prefs.enter !== false) { e.preventDefault(); void submit() } }} onPaste={e => { const l = Array.from(e.clipboardData.files ?? []); if (l.length) { e.preventDefault(); attach(l) } }} />
             {text.trim() || busy || files.some(f => f.state === 'ready')
               ? <button className="mx-send" disabled={busy} onClick={submit} aria-label="Send">{busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}</button>
-              : <button className="mx-quick" onClick={sendQuick} title={`Send ${quick}`} aria-label={`Send ${quick}`}>{quick}</button>}
+              : <button className="mx-quick" onClick={sendQuick} title={`Send ${quick}`} aria-label={`Send ${quick}`}>{quick === '👍' ? <ThumbsUp size={26} /> : quick}</button>}
           </div>
           {maxFile > 0 && <p className="mx-max">Files up to {maxText}. Drop them here or press the clip.</p>}
         </footer>}
