@@ -131,7 +131,7 @@ export default function MessagesDock() {
         <button onClick={() => go('min')} aria-label="Minimise" title="Minimise"><Minus size={17} /></button>
       </header>
       {signedIn
-        ? !loaded ? <div className="md-guest"><span className="md-loading" /></div> : <iframe ref={frame} className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="microphone; autoplay; publickey-credentials-get; publickey-credentials-create; clipboard-write" />
+        ? !loaded ? <div className="md-guest"><span className="md-loading" /></div> : <iframe ref={frame} className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="microphone; autoplay; display-capture; fullscreen; publickey-credentials-get; publickey-credentials-create; clipboard-write" />
         : <div className="md-guest" lang="bn">
             <MessageCircle size={40} />
             <h3>ALPHA 12</h3>

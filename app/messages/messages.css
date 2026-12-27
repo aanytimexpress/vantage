@@ -428,7 +428,7 @@ span.mx-av.mx-av-xs { width: 16px; height: 16px; font-size: 7px; box-shadow: 0 0
 .mx-ring-btns .no i { background: #dc2626; } .mx-ring-btns .yes i { background: #15803d; }
 .mx-ring-btns button:hover i { filter: brightness(1.15); }
 .mx-ring-card small { display: flex; align-items: center; gap: 5px; color: var(--faint); font-size: 12px; }
-.mx-callbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 14px; background: #14532d; color: #fff; }
+.mx-callbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; padding: 8px 14px; background: #14532d; color: #fff; }
 .mx-callbar.over, .mx-callbar.weak { background: #7c2d12; }
 .mx-callbar-name { flex: 1; min-width: 0; display: grid; }
 .mx-callbar-name strong { overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
@@ -519,3 +519,17 @@ span.mx-av.mx-av-xs { width: 16px; height: 16px; font-size: 7px; box-shadow: 0 0
   .mx-chat-top { gap: 6px; padding: 10px; } .mx-chat-top .mx-icon { width: 32px; }
   .mx-hover { max-width: calc(100vw - 40px); }
 }
+
+/* group calls and shared screens */
+.mx-running { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #14532d; color: #fff; font-size: 13.5px; }
+.mx-running > svg { flex: none; } .mx-running span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-running .btn { background: #fff; color: #14532d; }
+.mx-stage { display: grid; flex: 1 0 100%; gap: 10px; min-width: 0; padding: 4px 0 6px; }
+.mx-stage ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mx-stage li { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px 0 6px; border-radius: 99px; background: rgba(255, 255, 255, .14); font-size: 13px; transition: box-shadow .15s; }
+.mx-stage li.talking { box-shadow: 0 0 0 2px #4ade80; }
+.mx-stage li em { color: #d3f1dc; font-size: 12px; font-style: normal; }
+.mx-stage .mx-av { background: rgba(0, 0, 0, .35); }
+.mx-screen { margin: 0; } .mx-screen video { display: block; width: 100%; max-height: min(42dvh, 560px); border-radius: 12px; background: #000; object-fit: contain; }
+.mx-screen figcaption { display: flex; align-items: center; justify-content: space-between; padding: 6px 2px 0; font-size: 13px; }
+.mx-callbar .mx-screen button { display: inline-flex; align-items: center; gap: 6px; width: auto; height: 32px; padding: 0 12px; border-radius: 99px; font-size: 13px; font-weight: 600; }
