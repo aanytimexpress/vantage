@@ -1,20 +1,89 @@
-// InDesign (.indd / .indt) page size, read from the file itself.
+// InDesign (.indd / .indt) pages, read from the file itself.
 //
-// InDesign does not write the page size or page count into its XMP (only an exported PDF has
-// xmpTPg:MaxPageSize / xmpTPg:NPages), so readers that only look at the XMP find nothing. Inside the
-// file every page keeps its bounds as a small record: tag 0x05DD, length 32, then four little-endian
-// doubles [top, left, width, height] in points, with top and left 0. An A4 page reads
-// 0, 0, 595.276, 841.89. The file also keeps older copies of these records, so the size that most
-// records agree on is the page size. The page count can't be read this way (old copies make the
-// records unreliable to count), so it is left for the designer to fill in.
+// InDesign writes neither the page size nor the page count into its XMP (only an exported PDF has
+// xmpTPg:MaxPageSize / xmpTPg:NPages), so they come from the document's own objects. Every object is a chain of
+// parts: tag (4 bytes), length (4 bytes), data. The parts used here (worked out on real files from InDesign 15, 17
+// and 21, Dec 2026):
+//   0x0501  the document's list of spreads: how many, then the id of each spread. Master spreads are not in it.
+//   0x015B  length 12: which spread an object sits on (first number).
+//   0x05DD  length 32: the bounds of a page, as doubles [left, top, right, bottom] in points. The corner is
+//           usually 0, but not on a page whose size was changed later (-302, -479, 898, 1321 is 1200 x 1800).
+//           Only pages have this part, and it stands near the page's 0x015B.
+//   0x050F  the type number of a page in the file's table of objects (id, type, 0, 0), master pages included.
+// So the pages of the document are the page objects whose spread is in the list. The table is counted as well: when
+// the two counts don't agree, the answer is marked as not sure and the designer is asked to check it.
 
 const MAGIC = [0x06, 0x06, 0xed, 0xf5, 0xd8, 0x1d, 0x46, 0xe5, 0xbd, 0x31, 0xef, 0xe7, 0xfe, 0x74, 0xb7, 0x1d]
 
 /** True for InDesign documents and templates (they start with InDesign's own 16-byte GUID). */
 export const isIndesignFile = (b: Uint8Array) => b.length > 16 && MAGIC.every((v, i) => b[i] === v)
 
-/** Page width and height in points, or null when no page record is found. */
+export type IndesignPages = { count: number; sizes: [number, number][]; sure: boolean }
+
+/** The pages of an InDesign file, or null when they can't be found. sizes: one per page, in points. */
+export function indesignPages(b: Uint8Array): IndesignPages | null {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), end = b.length
+  const u32 = (i: number) => i + 4 <= end ? dv.getUint32(i, true) : 0
+  const lists: number[][] = [], owners: number[] = [], bounds: { at: number; w: number; h: number }[] = []
+  const typed = new Set<number>() // ids of every page, master pages too
+  for (let i = 0; i + 12 <= end; i++) {
+    if (b[i + 2] || b[i + 3]) continue
+    const lo = b[i], hi = b[i + 1]
+    if (lo === 0xdd && hi === 0x05 && u32(i + 4) === 32 && i + 40 <= end) {
+      const x = dv.getFloat64(i + 8, true), y = dv.getFloat64(i + 16, true), w = dv.getFloat64(i + 24, true) - x, h = dv.getFloat64(i + 32, true) - y
+      if (Math.abs(x) < 15552 && Math.abs(y) < 15552 && w >= 9 && w <= 15552 && h >= 9 && h <= 15552) bounds.push({ at: i, w, h })
+    } else if (lo === 0x5b && hi === 0x01 && u32(i + 4) === 12) owners.push(i)
+    else if (lo === 0x01 && hi === 0x05) {
+      const len = u32(i + 4), n = u32(i + 8)
+      if (len < 8 || len > 40_000 || len !== 4 + 4 * n || i + 8 + len > end) continue
+      const ids = Array.from({ length: n }, (_, k) => u32(i + 12 + 4 * k))
+      if (ids.every(id => id > 0 && id < 0x1000000) && new Set(ids).size === n) lists.push(ids)
+    } else if (lo === 0x0f && hi === 0x05 && i >= 4 && !u32(i + 4) && !u32(i + 8)) {
+      // A row of the table: the rows before and after it have a lower and a higher id.
+      const id = u32(i - 4), next = u32(i + 12), last = i >= 20 ? u32(i - 20) : 0
+      if (id > 0 && id < 0x1000000 && i % 4 === 0 && ((next > id && next < id + 4096) || (last > 0 && last < id && last > id - 4096))) typed.add(id)
+    }
+  }
+  if (!bounds.length) return null
+  // Follows the chain of parts from one part until the wanted one (they are a few parts apart in the same object).
+  const follow = (from: number, tag: number, len: number) => {
+    for (let at = from, k = 0; k < 8; k++) {
+      const t = u32(at), l = u32(at + 4)
+      if (t === tag && l === len) return at
+      if (!t || l > 1024) return -1
+      at += 8 + l
+    }
+    return -1
+  }
+  const ownerOf = new Map<number, number>()
+  for (const o of owners) { const at = follow(o, 0x5dd, 32); if (at > 0) ownerOf.set(at, u32(o + 8)) }
+  const pages = bounds.map(p => { const o = ownerOf.get(p.at) ?? (() => { const at = follow(p.at, 0x15b, 12); return at > 0 ? u32(at + 8) : 0 })(); return { ...p, spread: o } }).filter(p => p.spread)
+  // A file saved many times may keep an old list too: the one that fits the table of objects is the right one.
+  let best: IndesignPages | null = null
+  for (const list of lists) {
+    const on = new Set(list), mine = pages.filter(p => on.has(p.spread)), masters = pages.length - mine.length
+    if (!mine.length) continue
+    const every = list.every(id => mine.some(p => p.spread === id))
+    const order = new Map(list.map((id, n) => [id, n]))
+    const sizes = [...mine].sort((a, z) => order.get(a.spread)! - order.get(z.spread)! || a.at - z.at).map(p => [p.w, p.h] as [number, number])
+    const found: IndesignPages = { count: Math.max(mine.length, list.length), sizes, sure: every && mine.length + masters === typed.size }
+    if (!best || (found.sure && !best.sure) || (found.sure === best.sure && found.count > best.count)) best = found
+  }
+  return best
+}
+
+/** Page width and height in points, or null when no page is found: the size most pages have. */
 export function indesignPageSize(b: Uint8Array): [number, number] | null {
+  const read = indesignPages(b)
+  const sizes = read?.sizes ?? []
+  if (!sizes.length) return looseSize(b)
+  const votes = new Map<string, number>()
+  for (const s of sizes) { const k = s.map(n => n.toFixed(1)).join('x'); votes.set(k, (votes.get(k) ?? 0) + 1) }
+  const top = [...votes].sort((a, z) => z[1] - a[1])[0][0]
+  return sizes.find(s => s.map(n => n.toFixed(1)).join('x') === top)!
+}
+// Without a readable list of spreads: the size that most page bounds in the file agree on.
+function looseSize(b: Uint8Array): [number, number] | null {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
   const votes = new Map<string, { size: [number, number]; n: number }>()
   for (let i = 0; i + 40 <= b.length; i++) {
@@ -22,7 +91,7 @@ export function indesignPageSize(b: Uint8Array): [number, number] | null {
     if (b[i] !== 0xdd || b[i + 1] !== 0x05 || b[i + 2] || b[i + 3] || b[i + 4] !== 0x20 || b[i + 5] || b[i + 6] || b[i + 7]) continue
     const top = dv.getFloat64(i + 8, true), left = dv.getFloat64(i + 16, true)
     const w = dv.getFloat64(i + 24, true), h = dv.getFloat64(i + 32, true)
-    if (top !== 0 || left !== 0 || !(w >= 9 && w <= 15552) || !(h >= 9 && h <= 15552)) continue
+    if (Math.abs(top) > 0.01 || Math.abs(left) > 0.01 || !(w >= 9 && w <= 15552) || !(h >= 9 && h <= 15552)) continue
     const key = `${w.toFixed(2)}x${h.toFixed(2)}`
     const v = votes.get(key)
     if (v) v.n++; else votes.set(key, { size: [w, h], n: 1 })

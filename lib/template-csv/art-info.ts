@@ -3,7 +3,7 @@
 // what the generator writes into the preview's Comments: "4500 x 3000 px, 1 Page".
 
 import { fromPoints, unitForPoints, sizeText } from "../print-size";
-import { indesignPageSize, isIndesignFile } from "../indesign";
+import { indesignPages, indesignPageSize, isIndesignFile } from "../indesign";
 
 export type ArtInfo = { width: number; height: number; unit: string; pages: number };
 
@@ -63,12 +63,13 @@ export function readArtInfo(bytes: Uint8Array): ArtInfo | null {
     if (pages && w && h) return { width: w, height: h, unit: UNITS[unitName] ?? "px", pages };
   }
   // InDesign: no size in its XMP and no PDF part (PDF boxes in it belong to placed graphics), so the page size
-  // comes from the file's own page records. The page count isn't readable there: pages 0, left out of the text.
+  // and count come from the document's own pages. A count that isn't certain is left out (pages 0), so it is asked for.
   if (indesign) {
+    const doc = indesignPages(bytes);
     const page = indesignPageSize(bytes);
     if (!page) return null;
     const unit = unitForPoints(page[0], page[1]);
-    return { width: fromPoints(page[0], unit), height: fromPoints(page[1], unit), unit, pages: 0 };
+    return { width: fromPoints(page[0], unit), height: fromPoints(page[1], unit), unit, pages: doc?.sure ? doc.count : 0 };
   }
   const text = latin1.decode(bytes);
   const pages = (text.match(/\/Type\s*\/Page(?![\s\w])/g) ?? []).length;
@@ -88,7 +89,8 @@ export const describeArt = (a: ArtInfo) => {
 export async function artInfoFromBlob(blob: Blob): Promise<string> {
   try {
     const head = new Uint8Array(await blob.slice(0, 8 * 1024 * 1024).arrayBuffer());
-    let info = readArtInfo(head);
+    // An InDesign file keeps its pages anywhere in the file, so it is always read whole.
+    let info = isIndesignFile(head) && blob.size > head.length ? null : readArtInfo(head);
     if (!info && blob.size > head.length && blob.size <= 600 * 1024 * 1024) {
       info = readArtInfo(new Uint8Array(await blob.arrayBuffer()));
     }

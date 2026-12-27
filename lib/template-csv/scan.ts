@@ -109,10 +109,14 @@ export async function scanSources(
       } catch { /* unreadable JPG: the checker will flag the empty cells */ }
     }
     // No size in the preview: read it from the template file, the way the generator does.
-    if (!size && anchor) {
+    // An InDesign file is always read: its own page count is right, a count typed in the preview may not be.
+    const indesign = !!anchor && /\.(indt|indd)$/i.test(anchor.path);
+    if ((!size || indesign) && anchor) {
       const tf = g.files.find((f) => f.path.replace(/\//g, "\\") === anchor.path);
-      if (tf) [size, pages] = splitComment(await artInfoFromBlob(await tf.blob()));
-      // Size found but no page count (InDesign keeps none we can read): leave Pages empty so the sheet asks
+      const [fileSize, filePages] = tf ? splitComment(await artInfoFromBlob(await tf.blob())) : ["", ""];
+      if (!size) [size, pages] = [fileSize, filePages];
+      else if (filePages) pages = filePages;
+      // Size found but no page count (it could not be counted for certain): leave Pages empty so the sheet asks
       // for it, instead of quietly filling in the default "01 Page".
       if (size && !pages) pagesUnknown = true;
     }

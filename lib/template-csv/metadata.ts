@@ -1,4 +1,5 @@
 import { isA4 } from "../print-size";
+import { findBrand } from "../adobe-metadata";
 // Shared rules for Adobe Stock Templates metadata (columns A-H).
 
 export const CATEGORIES: { code: string; name: string }[] = [
@@ -168,7 +169,7 @@ export function cleanKeywords(list: string[], remove: string[] = []): string[] {
     for (const part of String(raw).split(/[;,]/)) {
       const k = part.replace(/\u0000/g, "").trim();
       const low = k.toLowerCase();
-      if (!k || seen.has(low) || drop.has(low)) continue;
+      if (!k || seen.has(low) || drop.has(low) || findBrand(k)) continue; // no software or brand names
       seen.add(low);
       out.push(k);
     }

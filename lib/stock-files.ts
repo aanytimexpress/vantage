@@ -5,7 +5,7 @@
 export const TEMPLATE_EXT = /\.(ait|ai|indt|indd|psdt|psd|psb)$/i
 import { Decompress as Zstd } from 'fzstd' // Illustrator 2024+ keeps its document data Zstandard-compressed
 import { fromPoints, isA4, sizeText, unitForPoints } from './print-size'
-import { indesignPageSize, isIndesignFile } from './indesign'
+import { indesignPages, indesignPageSize, isIndesignFile } from './indesign'
 
 const enc = new TextEncoder()
 const utf8 = new TextDecoder('utf-8')
@@ -62,7 +62,7 @@ const mainPacket = (bytes: Uint8Array, name = '') => {
   })
 }
 
-export type ArtInfo = { width: number; height: number; unit: string; pages: number; sizes?: string[] }
+export type ArtInfo = { width: number; height: number; unit: string; pages: number; sizes?: string[]; unsure?: boolean } // unsure: the page count should be looked at by a person
 // Photoshop files start with 8BPS and carry the canvas size in the header: height then width, big-endian.
 function readPsdHeader(b: Uint8Array): ArtInfo | null {
   if (b.length < 26 || b[0] !== 0x38 || b[1] !== 0x42 || b[2] !== 0x50 || b[3] !== 0x53) return null
@@ -292,8 +292,9 @@ export async function readArtInfo(bytes: Uint8Array, name = ''): Promise<ArtInfo
   }
   if (isIndesign) {
     if (fromXmp) return fromXmp
-    // Not in the XMP (the usual case for .indt/.indd): the page size from the file's own page records.
-    // The page count is not readable this way, so pages is 0 and describeArt leaves it out.
+    // Not in the XMP (the usual case for .indt/.indd): the pages of the document itself, counted and measured.
+    const doc = indesignPages(bytes)
+    if (doc) return { ...pointsInfo(doc.sizes, undefined, doc.count), ...(doc.sure ? {} : { unsure: true }) }
     const page = indesignPageSize(bytes)
     return page ? pointsInfo([page], undefined, 0) : null
   }

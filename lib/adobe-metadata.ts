@@ -10,7 +10,7 @@ export const SYSTEM = `You write Adobe Stock metadata for original graphic desig
 Look carefully at the image and work out what it really is: the template type (for example social media post, social media story, business flyer, poster, brochure, business card, presentation slide, landing page, email signature, menu, resume, certificate, invitation, banner, infographic, packaging, t-shirt design, or another kind), its purpose, business niche or industry, main subject, visual elements, layout, colors, typography style, design style and intended use.
 Rules that always apply:
 - English only. Describe only what the design actually shows or clearly conveys. Never invent details.
-- NEVER use a brand, company, product, app, platform or trademark name, in the title or in a keyword. This includes social networks and software (say "social media", "story", "post", "editable", not the app or program name), and celebrity or copyrighted character names. Describe what the design is for in plain words instead.
+- NEVER use a brand, company, product, app, platform or trademark name, in the title or in a keyword. This includes social networks and software (say "social media", "story", "post", "editable", not the app or program name). Never name design software or its file formats (Adobe, Photoshop, Illustrator, InDesign, Canva, Figma, PowerPoint, Word, Excel, PSD, AI, AIT, INDT and the like): use only words about the template itself, its type, subject, style, colors and use. The same goes for celebrity and copyrighted character names. Describe what the design is for in plain words instead.
 - No promotional filler ("best", "amazing", "premium quality", "free"), no trending words unrelated to the design.
 - Do not add "AI", "generative AI", "AI generated" or similar unless the instructions say the asset was made with generative AI; when they do, those two tags are added automatically, so do not repeat them.
 - Answer with JSON only, no markdown, no commentary.`
@@ -50,12 +50,23 @@ const BRANDS = [
   'disney', 'pixar', 'marvel', 'dc comics', 'star wars', 'pokemon', 'nintendo', 'playstation', 'xbox', 'minecraft', 'fortnite', 'barbie', 'lego', 'hello kitty', 'mickey mouse', 'batman', 'superman', 'spiderman', 'spider-man', 'harry potter',
   'chatgpt', 'openai', 'claude ai', 'anthropic', 'gemini ai', 'copilot', 'midjourney', 'dall-e', 'dalle', 'stable diffusion', 'firefly adobe', 'shutterstock', 'freepik', 'envato', 'getty images', 'istock', 'vecteezy', 'dribbble', 'behance', 'wordpress', 'wix', 'squarespace', 'uber', 'airbnb', 'zoom meeting', 'slack', 'notion app', 'dropbox', 'paypal',
 ]
+// Design software and its file formats (owner's rule, and Adobe's: no product names in titles or keywords). SOFTWARE
+// is found inside a word too ("photoshoptemplate"), FORMATS only as a whole word. Ordinary design words that are also
+// a program's name (sketch, word, publisher, illustration, canvas) stay.
+const SOFTWARE = /photo-?shop|illustrators?\b|in-?design(?!e)|adobe|light-?room|after-?effects|premiere-?pro|dreamweaver|corel-?draw|\bcorel\b|\bcanva\b|canva-?(?:template|pro|design)|figma|power-?point|procreate|inkscape|\bgimp\b|quark-?xpress|scribus|microsoft|ms-?(?:word|office|excel)\b|\bexcel\b|google-?(?:docs?|slides?|sheets?)|libre-?office|open-?office|cap-?cut|cinema-?4d|autocad|sketch-?up|affinity-?(?:designer|photo|publisher)|vista-?create|\bcrello\b|adobe-?express|photopea|pixlr|elementor|webflow|\bframer\b|filmora|davinci-?resolve|midjourney|chat-?gpt/i
+const FORMATS = /^(?:psdt?|psb|ait|indt|indd|idml|pptx?|docx?|xlsx?|cdr|afdesign|afphoto|afpub)$/i
+const softwareIn = (word: string) => SOFTWARE.test(word) || FORMATS.test(word)
 const brandPatterns = BRANDS.map(b => new RegExp(`(^|[^\\p{L}\\p{N}])${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\s-]+/g, '[\\s-]+')}($|[^\\p{L}\\p{N}])`, 'iu'))
-export const findBrand = (text: string) => BRANDS.find((_, i) => brandPatterns[i].test(text)) ?? null
+export const findBrand = (text: string): string | null => BRANDS.find((_, i) => brandPatterns[i].test(text)) ?? text.match(SOFTWARE)?.[0].toLowerCase() ?? text.split(/[^\p{L}\p{N}]+/u).find(w => FORMATS.test(w))?.toLowerCase() ?? null
 // Takes brand names out of a title and tidies up the spacing left behind.
 export function stripBrands(title: string) {
   let out = title
   brandPatterns.forEach((re, i) => { for (let n = 0; n < 4 && re.test(out); n++) out = out.replace(re, (m, a: string, b: string) => `${a}${b}`) })
+  // Program names of more than one word first ("after effects"), then any word that holds one or is a file format.
+  out = out.replace(/\b(?:after effects|google (?:docs|slides|sheets)|ms (?:word|office|excel)|premiere pro|cinema 4d|affinity (?:designer|photo|publisher)|power point|corel draw)\b/gi, ' ')
+    .split(/\s+/).filter(w => !softwareIn(w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))).join(' ')
+  // What is left hanging: "Flyer Template for", "and Flyer", "()" .
+  if (out !== title) out = out.replace(/\(\s*\)|\[\s*\]/g, ' ').replace(/(?:[\s,&+|/-]+|\b(?:for|in|with|and|or|by|on|using|made|editable in)\s*)+$/i, '').replace(/^(?:[\s,&+|/-]+|(?:and|or|for|with|in)\s+)+/i, '').replace(/\b(for|in|with|by)\s+(?:and|or|&)\s+/gi, '$1 ')
   return out.replace(/\s{2,}/g, ' ').replace(/\s+([,.])/g, '$1').replace(/^[\s,.-]+|[\s,.-]+$/g, '').trim()
 }
 // Title Case for the title: every word starts with a capital, except short joining words, which stay
@@ -102,7 +113,7 @@ const kwForms = (k: string) => { const b = k.toLowerCase().replace(/-/g, ''); re
 // Last line of defence before anything is shown, saved or written into a file: every keyword exactly once.
 export function uniqueKeywords(list: string[]) {
   const seen = new Set<string>()
-  return list.filter(k => { const t = k.trim(); if (!t) return false; const forms = t.includes(' ') ? [t.toLowerCase()] : kwForms(t); if (forms.some(f => seen.has(f))) return false; forms.forEach(f => seen.add(f)); return true })
+  return list.filter(k => { const t = k.trim(); if (!t || findBrand(t)) return false; const forms = t.includes(' ') ? [t.toLowerCase()] : kwForms(t); if (forms.some(f => seen.has(f))) return false; forms.forEach(f => seen.add(f)); return true })
 }
 // With aiLast the two AI tags go at the end instead of taking the first, most valuable places.
 export function cleanKeywords(input: string[], aiMade: boolean, max = MAX_KEYWORDS, aiLast = false) {
