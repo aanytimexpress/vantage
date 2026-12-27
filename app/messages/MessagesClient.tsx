@@ -378,6 +378,13 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
     setStarting(null)
   }
 
+  // Esc in the popup's frame leaves full screen, unless it is closing a window inside the chat.
+  useEffect(() => {
+    if (!embed) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.mx-modal, .mx-lock')) window.parent.postMessage({ type: 'alpha12:back' }, window.location.origin) }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [embed])
   // the gear in the chat popup's top bar (outside this frame) opens Settings here; only this site may ask
   useEffect(() => {
     const onMsg = (e: MessageEvent) => { if (e.origin === window.location.origin && e.source === window.parent && (e.data as { type?: string })?.type === 'alpha12:settings') setDialog('settings') }
