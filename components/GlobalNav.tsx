@@ -19,6 +19,7 @@ import NotificationBell from './Notifications'
 import { Presence } from './LiveUsers'
 import MessagesLink from './MessagesLink'
 import InstallApp from './InstallApp'
+import AppBack from './AppBack'
 import ToolIcon from './ToolIcon'
 import { useTools } from './useTools'
 
@@ -54,7 +55,7 @@ export default function GlobalNav() {
 
   return <header className="gnav">
     <div className="gnav-in">
-      <div className="gnav-left"><button className="gnav-burger" onClick={() => setDrawer(d => !d)} aria-label={drawer ? 'Close menu' : 'Open menu'} aria-expanded={drawer}>{drawer ? <X size={20} /> : <Menu size={20} />}</button>
+      <div className="gnav-left"><AppBack /><button className="gnav-burger" onClick={() => setDrawer(d => !d)} aria-label={drawer ? 'Close menu' : 'Open menu'} aria-expanded={drawer}>{drawer ? <X size={20} /> : <Menu size={20} />}</button>
       <Link href="/" className="gnav-brand"><img src="/logo-112.webp" alt="" width={34} height={34} /><span><strong>BAPPI</strong></span></Link></div>
       {/* Black & White (the image converter; every other tool is on the All tools page, linked in the footer), Metadata (the Adobe Stock generator), Batch (Template CSV, approved accounts only), Scripts and Extensions (two lists of the same library), and Team hours (signed-in members only). */}
       <nav className="gnav-links" aria-label="Main">
