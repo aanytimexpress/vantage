@@ -283,6 +283,7 @@ html.pwa .md-bubble-wrap:not(.in-call) { display: none; }
 /* app home: no big website headline, straight to the tools */
 html.pwa .lp2-hero h1, html.pwa .lp2-hero .hero-cta, html.pwa .lp2-dev { display: none !important; }
 html.pwa .lp2-hero { min-height: 0 !important; padding-top: 22px !important; padding-bottom: 10px !important; }
+@media (min-width: 900px) { html.pwa .lp2-hero { display: none !important; } html.pwa .home-wrap { padding-top: 24px; } }
 html.pwa .push-ask { bottom: calc(var(--app-tabs) + 12px + env(safe-area-inset-bottom)); }
 /* ALPHA 12 page fills the screen above the tab bar */
 html.pwa .mx { height: calc(100dvh - 64px - var(--app-tabs)); }
