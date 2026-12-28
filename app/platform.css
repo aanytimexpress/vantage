@@ -278,6 +278,11 @@ html.pwa .gnav-drawer { max-height: calc(100dvh - 66px - var(--app-tabs)); }
 html.pwa .site-foot, html.pwa ins.adsbygoogle, html.pwa .google-auto-placed, html.pwa .adsbygoogle-noablate { display: none !important; }
 /* floating chat button and the notification card sit above the tab bar */
 html.pwa .md-bubble-wrap { bottom: calc(var(--app-tabs) + 14px + env(safe-area-inset-bottom)); }
+/* ALPHA 12 has its own tab (with the unread count), so the round chat button shows only during a call */
+html.pwa .md-bubble-wrap:not(.in-call) { display: none; }
+/* app home: no big website headline, straight to the tools */
+html.pwa .lp2-hero h1, html.pwa .lp2-hero .hero-cta, html.pwa .lp2-dev { display: none !important; }
+html.pwa .lp2-hero { min-height: 0 !important; padding-top: 22px !important; padding-bottom: 10px !important; }
 html.pwa .push-ask { bottom: calc(var(--app-tabs) + 12px + env(safe-area-inset-bottom)); }
 /* ALPHA 12 page fills the screen above the tab bar */
 html.pwa .mx { height: calc(100dvh - 64px - var(--app-tabs)); }
