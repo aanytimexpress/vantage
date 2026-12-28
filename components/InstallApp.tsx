@@ -10,7 +10,7 @@ import { X } from '@/components/icons/X'
 // (or when already installed) the button is hidden. Also registers the site's one service worker (public/push-sw.js,
 // the same file and scope ALPHA 12 notifications use) so the app has an offline screen.
 type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
-const APK = '/download/bappi.apk'
+const APK = '/download/bappi.apk', DONE = 'bappi-app-installed'
 
 const standalone = () => typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: minimal-ui)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true || document.referrer.startsWith('android-app://'))
 const isIOS = () => typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
@@ -18,7 +18,7 @@ const isAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navi
 
 export default function InstallApp() {
   const ev = useRef<BIPEvent | null>(null)
-  const [mode, setMode] = useState<'' | 'prompt' | 'ios' | 'android'>('')
+  const [mode, setMode] = useState<'' | 'prompt' | 'ios' | 'android' | 'desktop'>('')
   const [open, setOpen] = useState(false)
   const [apk, setApk] = useState(false)
 
@@ -28,12 +28,17 @@ export default function InstallApp() {
       const reg = () => { void navigator.serviceWorker.register('/push-sw.js', { scope: '/' }).catch(() => {}) }
       if (document.readyState === 'complete') setTimeout(reg, 1500); else window.addEventListener('load', () => setTimeout(reg, 1500), { once: true })
     }
-    const onPrompt = (e: Event) => { e.preventDefault(); ev.current = e as BIPEvent; setMode('prompt') }
-    const onInstalled = () => { ev.current = null; setMode(''); setOpen(false) }
+    const onPrompt = (e: Event) => { e.preventDefault(); ev.current = e as BIPEvent; try { localStorage.removeItem(DONE) } catch {} setMode('prompt') }
+    // already installed on this device (the browser stops offering the box): no button, until it offers it again
+    const installed = (() => { try { return localStorage.getItem(DONE) === '1' } catch { return false } })()
+    const onInstalled = () => { try { localStorage.setItem(DONE, '1') } catch {} ev.current = null; setMode(''); setOpen(false) }
     window.addEventListener('beforeinstallprompt', onPrompt)
     window.addEventListener('appinstalled', onInstalled)
-    if (isIOS()) setMode('ios')
+    // shown at once, also before the browser offers its install box (Chrome waits until the visitor has used the page a little)
+    if (installed) { /* wait for the browser's own offer */ }
+    else if (isIOS()) setMode('ios')
     else if (isAndroid()) setMode(m => m || 'android')
+    else if ('serviceWorker' in navigator) setMode(m => m || 'desktop')
     // the APK link is offered only when the file is on the site
     if (isAndroid()) void fetch(APK, { method: 'HEAD' }).then(r => setApk(r.ok)).catch(() => {})
     return () => { window.removeEventListener('beforeinstallprompt', onPrompt); window.removeEventListener('appinstalled', onInstalled) }
@@ -52,12 +57,12 @@ export default function InstallApp() {
       const e = ev.current
       await e.prompt()
       const { outcome } = await e.userChoice
-      if (outcome === 'accepted') { ev.current = null; setMode('') }
+      if (outcome === 'accepted') { try { localStorage.setItem(DONE, '1') } catch {} ev.current = null; setMode('') }
       return
     }
     setOpen(o => !o)
   }
-  const installNow = async () => { const e = ev.current; if (!e) return; setOpen(false); await e.prompt(); if ((await e.userChoice).outcome === 'accepted') { ev.current = null; setMode('') } }
+  const installNow = async () => { const e = ev.current; if (!e) return; setOpen(false); await e.prompt(); if ((await e.userChoice).outcome === 'accepted') { try { localStorage.setItem(DONE, '1') } catch {} ev.current = null; setMode('') } }
 
   return <div className="app-inst">
     <button className="app-inst-btn" onClick={click} aria-expanded={open} aria-label="Install the BAPPI app" title="Install the BAPPI app"><Download size={16} aria-hidden="true" /><span>App</span></button>
@@ -72,7 +77,9 @@ export default function InstallApp() {
             {ev.current && <button className="app-inst-go" onClick={installNow}>এখনই ইনস্টল</button>}
             {apk && <a className="app-inst-apk" href={APK} download>Android APK</a>}
           </div>
-          {!ev.current && !apk && <span className="app-inst-hint">Chrome মেনু (⋮) থেকে <b>Add to Home screen</b> বা <b>Install app</b> বেছে নিন।</span>}
+          {!ev.current && !apk && (mode === 'android'
+            ? <span className="app-inst-hint">Chrome মেনু (⋮) থেকে <b>Add to Home screen</b> বা <b>Install app</b> বেছে নিন।</span>
+            : <span className="app-inst-hint">Chrome বা Edge-এর ঠিকানা-বারের ডান পাশের <b>Install</b> আইকনে ক্লিক করুন, অথবা মেনু (⋮) থেকে <b>Install BAPPI</b> / <b>Apps → Install this site as an app</b>।</span>)}
         </>}
     </div>}
   </div>
