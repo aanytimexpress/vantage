@@ -12,7 +12,7 @@ import { X } from '@/components/icons/X'
 type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 const APK = '/download/bappi.apk', DONE = 'bappi-app-installed'
 
-const standalone = () => typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: minimal-ui)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true || document.referrer.startsWith('android-app://'))
+const standalone = () => typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: minimal-ui)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true || document.referrer.startsWith('android-app://') || /BappiApp\//.test(navigator.userAgent))
 const isIOS = () => typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
 // The installed app (PC, phone, Android APK) asks for one permission when it is first opened: location (owner's
 // rule). The position itself is not used, kept or sent anywhere. Everything else (notifications, camera and microphone

@@ -11,7 +11,7 @@ import { Clock3 } from '@/components/icons/Clock3'
 
 // Only inside the installed app (PC/phone install and the Android APK; html.pwa is set before the first paint by the
 // script in app/layout.tsx). The normal website never renders any of this. Gives the app its own feel: a bottom tab
-// bar with the main parts, a short fade when the page changes, and pull-to-refresh on iPhone (Android has its own).
+// bar with the main parts, a short fade when the page changes, and pull-to-refresh on iPhone and in the BAPPI Android app (Chrome-installed apps have their own).
 const TABS = [
   { href: '/', label: 'Home', Icon: Home, on: (p: string) => p === '/' },
   // a plain link (full page load) on purpose: no third-party script may come along into the chat (see AdSenseScript)
@@ -49,7 +49,7 @@ export default function AppShell() {
 
   // iPhone/iPad home-screen apps have no pull-to-refresh of their own
   useEffect(() => {
-    if (!app || !(/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) return
+    if (!app || !(/iPad|iPhone|iPod|BappiApp\//.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) return
     if (path.startsWith('/messages')) return
     const dot = document.createElement('div')
     dot.className = 'app-ptr'
