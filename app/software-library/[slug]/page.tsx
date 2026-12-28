@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
 import DetailsClient, { type DetailsData } from './DetailsClient'
 import { GET as readSoftware } from '@/app/api/software/[slug]/route'
 
@@ -18,5 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 // Rendered on the server with the software's details in the HTML, then the browser takes over.
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
-  return <DetailsClient initial={await load((await params).slug)} />
+  const data = await load((await params).slug)
+  if (!data) notFound()
+  return <DetailsClient initial={data} />
 }

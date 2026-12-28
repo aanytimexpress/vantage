@@ -14,7 +14,7 @@ export default async function SiteFooter() {
         <h4>Site</h4>
         <Link href="/tools">All tools</Link>
         <Link href="/guides">Guides</Link>
-        <a href="/software-library?cat=scripts">Scripts</a>
+        <a href="/scripts">Scripts</a>
       </nav>
       <nav aria-label="About">
         <h4>About</h4>

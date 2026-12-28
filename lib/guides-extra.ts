@@ -287,6 +287,7 @@ The Typography Tools on this site build a type scale that fits nicely with a spa
     title: 'How to build editable templates in Illustrator that buyers love',
     description: 'Practical steps for organising layers, text, colours and fonts in Illustrator templates, so buyers can edit them quickly without breaking the design.',
     date: '2026-12-14',
+    updated: '2026-12-28',
     tools: ['adobe-stock-metadata-generator'],
     body: `A good template is not only a good design. It is a file that a buyer can open, understand and change in a few minutes. Most complaints about templates come from messy files: missing fonts, text that turned into shapes, or hundreds of unnamed layers. These habits make your Illustrator templates easy to use.
 
@@ -308,8 +309,8 @@ Buyers want to type their own words. Keep all text as live text, not outlines. U
 
 Fonts are the most common problem. A buyer who does not have your font sees a substitute, and the design falls apart.
 
-- Prefer fonts that buyers can get freely, such as fonts with open licences, or fonts included with the software the buyer uses.
-- List every font used, with a link to where buyers can get it, in a help file or the description.
+- For Adobe Stock, use fonts from Adobe Fonts only. Every Creative Cloud user can switch them on. Arial is the one system font that is accepted, and variable fonts are not.
+- For other shops, choose fonts with an open licence and list every one, with a link, in a help file or the description. An Adobe Stock ZIP may not contain a help file.
 - Do not include font files in the download unless the font licence clearly allows it.
 
 ## Layers and groups
@@ -334,7 +335,7 @@ Save the main colours as global swatches in a named colour group. When a buyer e
 - Check text boxes for overflow, shown as a small red plus sign.
 - Write clear, true titles and keywords for the template.
 
-The Adobe Stock Metadata Generator on this site writes titles and keywords for design templates in batches, and the Batch tool fills the Adobe Stock template CSV from your folder. Together with a clean file, they make submitting a whole set much faster.`,
+The Adobe Stock Metadata Generator on this site writes titles and keywords for design templates in batches, and the Batch tool fills the Adobe Stock template CSV from your folder. Together with a clean file, they make submitting a whole set much faster. For the exact save settings, read [Illustrator templates for Adobe Stock](/guides/illustrator-ait-settings-for-adobe-stock).`,
   },
   {
     slug: 'why-stock-files-get-rejected',

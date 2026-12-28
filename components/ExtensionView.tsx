@@ -43,7 +43,7 @@ export default function ExtensionView({ item, variants, related }: { item: Item;
 
   return <main className="home">
     <div className="ex-wrap">
-      <nav className="sl-crumb" aria-label="Breadcrumb"><a href="/software-library?cat=extensions&all=1"><Puzzle size={14} aria-hidden="true" /> Extensions</a></nav>
+      <nav className="sl-crumb" aria-label="Breadcrumb"><a href="/extensions?all=1"><Puzzle size={14} aria-hidden="true" /> Extensions</a></nav>
       {item.status !== 'published' && <p className="sl-msg" style={{ marginTop: 12 }}>Preview: this listing is a draft and only admins can see it.</p>}
 
       <header className="ex-head">

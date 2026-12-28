@@ -86,6 +86,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideText> = {
     about: [
       'The Image Format Converter switches images between JPG, PNG and WebP. Use it to turn heavy PNG photos into small JPG or WebP files, to make WebP images usable in programs that only accept JPG, or to prepare images for an upload form that asks for one format.',
       `Convert a single image or a whole batch at once. ${PRIVATE}`,
+      'Typical cases from our own week: a client sends WebP pictures that InDesign or an older Photoshop will not place, an upload form only takes JPG, or a folder of PNG screenshots is too heavy for an email.',
     ],
     steps: [
       'Add your images by clicking the drop area or dragging files onto it.',
@@ -96,9 +97,13 @@ export const TOOL_GUIDES: Record<string, ToolGuideText> = {
       'Converting to JPG removes transparency. Transparent areas become a solid background.',
       'Converting a JPG to PNG makes the file larger but does not bring back lost detail.',
       'For images on a website, WebP usually gives the smallest files.',
+      'Do not convert a JPG to another format and back again. Every time it is saved as JPG or WebP a little detail is lost.',
+      'Logos and screenshots with sharp lines look better as PNG. In a JPG you often see grey dots around the letters.',
     ],
     faq: [
       { q: 'Which format should I choose?', a: 'JPG for photos, PNG for logos, screenshots and transparency, and WebP for images on modern websites. Our guide on image formats explains the differences.' },
+      { q: 'Do the pixels change?', a: 'The width and height stay the same. Only the way the picture is stored changes.' },
+      { q: 'Why is my PNG bigger than the JPG it came from?', a: 'PNG keeps every pixel exactly, including the small faults the JPG already had. That takes more space and does not make the picture better.' },
       { q: 'Can I convert many files at once?', a: 'Yes. Add up to 300 images and they are converted together.' },
       { q: 'Are my files uploaded?', a: PRIVATE },
     ],
@@ -107,6 +112,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideText> = {
     about: [
       'The Batch Black and White Converter turns many colour images into grayscale at once and gives you a single ZIP with all of them. It is useful for monochrome layouts, print jobs in one colour, mood boards and consistent product sets.',
       `It uses a luminance formula that weights red, green and blue by how bright they look to the human eye, so the results keep their depth instead of looking flat. Transparent areas stay transparent. ${PRIVATE}`,
+      'We built it for one job: a flyer or brochure set where thirty photos from different sources have to look like one series. Converting them one by one gives every photo a slightly different grey. One batch with one formula does not.',
     ],
     steps: [
       'Add your JPG, PNG or WebP images by clicking the drop area or dragging them onto it.',
@@ -117,10 +123,14 @@ export const TOOL_GUIDES: Record<string, ToolGuideText> = {
       'Check that the main subject still stands out after conversion. Two different colours can become the same grey.',
       'For print, look at the image at the size it will be printed.',
       'Convert a whole set in one batch so every image gets the same treatment.',
+      'Dark blue turns almost black, because the eye sees blue as dark. Lighten a blue logo before you convert it.',
+      'If a photo looks flat afterwards, add a little contrast in your editor. The converter does not change contrast on its own, so nothing is lost.',
     ],
     faq: [
       { q: 'Is the original image changed?', a: 'No. The tool makes new grayscale copies. Your original files stay as they are.' },
       { q: 'Is transparency kept?', a: 'Yes. PNG and WebP images keep their transparent areas.' },
+      { q: 'Is the result a grayscale file or an RGB file?', a: 'The pictures are saved as normal RGB files that only contain grey. They open everywhere. For a print job with black ink only, change the mode to Grayscale in Photoshop as the last step.' },
+      { q: 'Does it work without an internet connection?', a: 'Once the page is open, yes. The work is done by your own computer.' },
       { q: 'How large can the images be?', a: 'Each image can be up to 30 MB, and up to 300 images can be converted in one batch.' },
     ],
   },

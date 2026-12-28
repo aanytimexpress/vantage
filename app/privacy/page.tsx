@@ -8,7 +8,7 @@ export default function Page() {
   return <main className="home">
     <article className="legal">
       <h1>Privacy policy</h1>
-      <p className="legal-date">Last updated: 14 December 2026</p>
+      <p className="legal-date">Last updated: 28 December 2026</p>
       <p>This page explains what BAPPI collects when you use the site, and why.</p>
       <h2>Your account</h2>
       <p>When you sign in with Google or with email, we keep your name, email address, profile picture and the dates you signed in. We use them only to run your account.</p>
@@ -20,11 +20,15 @@ export default function Page() {
       </ul>
       <h2>Team hours</h2>
       <p>For team members, daily work reports from our Discord channel are read to count monthly hours.</p>
+      <h2>Messages and calls</h2>
+      <p>Signed-in members can write to each other in ALPHA 12. Messages and files are encrypted on your device before they are sent, so we can’t read them. We can see who is in a chat, when a message was sent and how large a file is. The sound of a call goes directly between the two devices, which means the other person’s device can see your network address. If you turn on notifications, we keep the address your browser gives us for sending them. No ads or ad scripts run on the chat page.</p>
+      <h2>Contact form</h2>
+      <p>When you write to us, we keep your message and email address so we can answer.</p>
       <h2>Analytics</h2>
       <p>We use Vercel Analytics to count page visits. It gives us totals such as page views and does not show us who you are.</p>
       <h2>Advertising and cookies</h2>
       <ul>
-        <li>This site shows ads from Google AdSense. Third-party vendors, including Google, use cookies to serve ads based on your earlier visits to this website and other websites.</li>
+        <li>This site uses, or may use, Google AdSense to show ads. Third-party vendors, including Google, use cookies to serve ads based on your earlier visits to this website and other websites.</li>
         <li>Google’s advertising cookies let Google and its partners show ads to you based on your visits to this site and other sites on the internet.</li>
         <li>You can turn off personalised advertising in Google’s <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">Ads Settings</a>. You can also opt out of some other vendors’ cookies for personalised advertising at <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer">aboutads.info</a>.</li>
         <li>To learn how Google uses information from sites that use its services, see <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses information from sites or apps that use our services</a>.</li>

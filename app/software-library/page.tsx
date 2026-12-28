@@ -1,12 +1,8 @@
-import { redirect } from 'next/navigation'
-import LibraryClient from './LibraryClient'
+import { permanentRedirect } from 'next/navigation'
 
-export const dynamic = 'force-dynamic'
-
-// Two lists live here, each with its own tab in the menu: ?cat=scripts and ?cat=extensions. There is no general
-// software list any more, so every other address goes to Scripts.
+// Scripts and Extensions have addresses of their own now (/scripts and /extensions). Old links keep working.
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { cat } = await searchParams
-  if (cat !== 'scripts' && cat !== 'extensions') redirect('/software-library?cat=scripts')
-  return <LibraryClient />
+  const { cat, ...rest } = await searchParams
+  const q = new URLSearchParams(Object.entries(rest).filter((e): e is [string, string] => typeof e[1] === 'string'))
+  permanentRedirect(`${cat === 'extensions' ? '/extensions' : '/scripts'}${q.size ? `?${q}` : ''}`)
 }

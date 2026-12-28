@@ -1,14 +1,17 @@
 // Guides: practical articles for designers and stock contributors, shown at /guides.
 // Each body is plain text: "## " starts a heading, "- " a list item, and a blank line a new paragraph.
+// A picture: ![what it shows](/guides/file.webp 1200x675) caption. A link: [text](/address).
 // Add a guide here and it shows up on the guides page, in the sitemap and on the related tool pages.
 
 import { EXTRA_GUIDES } from './guides-extra'
+import { TEMPLATE_GUIDES } from './guides-templates'
 
 export type Guide = {
   slug: string
   title: string
   description: string
   date: string
+  updated?: string // the day the text last really changed
   tools: string[]
   body: string
 }
@@ -69,6 +72,7 @@ The Adobe Stock Metadata Generator on this site follows the same order. It write
     title: 'A checklist before you submit design templates to Adobe Stock',
     description: 'What to check in your files, previews and metadata before uploading templates, so fewer of them come back rejected.',
     date: '2026-12-14',
+    updated: '2026-12-28',
     tools: ['adobe-stock-metadata-generator', 'image-resizer'],
     body: `Templates are reviewed by people, and most rejections come from small, avoidable problems. Going through a short checklist before every upload saves days of waiting for a review that ends in a rejection.
 
@@ -77,16 +81,17 @@ The Adobe Stock Metadata Generator on this site follows the same order. It write
 - Every text layer is live and editable. Text that has been turned into outlines cannot be changed by the buyer.
 - Layers and groups have clear names, such as "Headline", "Photo placeholder" or "Background".
 - Images used in the design are your own or have a licence that allows them in a template. If you are not sure, use a simple grey placeholder instead.
-- Fonts are free for commercial use, or you use Adobe Fonts that the buyer can activate. Note which fonts you used.
+- Every font comes from Adobe Fonts, so the buyer can activate it. Arial is the only system font that is accepted, and variable fonts are not.
 - There are no hidden layers, stray objects outside the artboard or unused swatches.
 - The document size and bleed match what the template claims, for example A4 with 3 mm bleed.
+- Print templates are CMYK with images at 300 ppi, screen templates are RGB with images at 150 ppi.
 
 ## The preview images
 
 - The preview shows the template clearly and is sharp at full size.
 - Placeholder photos in the preview are either your own or allowed for previews.
 - There are no watermarks, logos of other brands or the names of real companies.
-- Thumbnail and extra preview images have the sizes and formats Adobe asks for. A batch resizer helps when you have many of them.
+- Thumbnail.jpg is 2048 x 1424 pixels and Preview1.jpg is 2048 pixels wide, both in RGB. The guide on [thumbnail and preview sizes](/guides/adobe-stock-thumbnail-and-preview-sizes) has the details.
 
 ## The metadata
 
@@ -321,6 +326,7 @@ The Typography Tools on this site build type scales from your base size and rati
     title: 'Better black and white images: tips for converting colour photos',
     description: 'Why some black and white conversions look flat, how luminance works and how to prepare images for monochrome designs in batches.',
     date: '2026-12-14',
+    updated: '2026-12-28',
     tools: ['black-and-white-converter'],
     body: `Black and white images are used everywhere in design: in elegant brochures, newspaper style layouts, mood boards and print jobs that need one colour. A good conversion keeps depth and contrast. A poor one turns a lively photo into a flat grey picture.
 
@@ -331,6 +337,10 @@ The easiest way to make a colour pixel grey is to average its red, green and blu
 ## Luminance: grey the way the eye sees it
 
 Better conversions weight the channels by how bright they look to the eye. A common formula for screens gives green the largest share, red a medium share and blue a small share. Skies stay a natural light grey, leaves keep their detail and skin tones look smooth.
+
+![Six colours in three rows: the original, a plain average and a luminance conversion. In the average row red, green and blue are the same grey.](/guides/average-and-luminance-grey.webp 1600x900) Pure red, green and blue all become the same grey with a plain average. With luminance they stay apart, and yellow stays bright.
+
+For standard screen colours the shares are about 21 percent red, 72 percent green and 7 percent blue. That is why a deep blue turns almost black, and why a green button stays light. If a blue logo disappears after converting, this is the reason, and a lighter blue in the original fixes it.
 
 ## Contrast matters more in monochrome
 
@@ -351,12 +361,20 @@ When a whole set of product photos or previews needs to be monochrome, consisten
 The Batch Black and White Converter on this site converts many images at once in your browser and gives you a single ZIP with all the results. Your images never leave your computer.`,
   },
   ...EXTRA_GUIDES,
+  ...TEMPLATE_GUIDES,
 ]
 
 export const guideBySlug = (slug: string) => GUIDES.find(g => g.slug === slug)
+// Four guides to read next: about the same tools first, then the ones that follow in the list, so every guide is
+// linked from several others.
+export function relatedGuides(guide: Guide): Guide[] {
+  const at = GUIDES.indexOf(guide), rest = [...GUIDES.slice(at + 1), ...GUIDES.slice(0, at)]
+  const near = rest.filter(g => g.tools.some(t => guide.tools.includes(t)))
+  return [...near.slice(0, 2), ...rest.filter(g => !near.slice(0, 2).includes(g))].slice(0, 4)
+}
 export const guidesForTool = (toolId: string) => GUIDES.filter(g => g.tools.includes(toolId))
 
-export type Block = { kind: 'h2'; text: string } | { kind: 'p'; text: string } | { kind: 'ul'; items: string[] }
+export type Block = { kind: 'h2'; text: string } | { kind: 'p'; text: string } | { kind: 'ul'; items: string[] } | { kind: 'img'; src: string; alt: string; width: number; height: number; caption: string }
 
 // Turns a guide body into headings, paragraphs and lists.
 export function parseBody(body: string): Block[] {
@@ -366,6 +384,8 @@ export function parseBody(body: string): Block[] {
     if (!lines.length) continue
     if (lines[0].startsWith('## ')) { blocks.push({ kind: 'h2', text: lines[0].slice(3) }); lines.shift() }
     if (!lines.length) continue
+    const img = lines.length === 1 && lines[0].match(/^!\[([^\]]+)\]\((\S+) (\d+)x(\d+)\)\s*(.*)$/)
+    if (img) { blocks.push({ kind: 'img', alt: img[1], src: img[2], width: Number(img[3]), height: Number(img[4]), caption: img[5] }); continue }
     if (lines.every(l => l.startsWith('- '))) blocks.push({ kind: 'ul', items: lines.map(l => l.slice(2)) })
     else blocks.push({ kind: 'p', text: lines.join(' ') })
   }
