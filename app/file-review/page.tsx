@@ -6,7 +6,6 @@ import FileReviewClient from './FileReviewClient'
 export const metadata: Metadata = {
   title: 'File review for Adobe Stock templates',
   description: 'Check Adobe Stock design templates (AIT, INDT, thumbnail and preview) against Adobe Stock’s template rules before you upload.',
-  robots: { index: false, follow: false },
 }
 
 export default function Page() {
