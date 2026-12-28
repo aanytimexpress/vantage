@@ -19,6 +19,7 @@ export default async function SiteFooter() {
       <nav aria-label="About">
         <h4>About</h4>
         <Link href="/about">About</Link>
+        <Link href="/about-me">About me</Link>
         <Link href="/contact">Contact</Link>
         <Link href="/privacy">Privacy policy</Link>
         <Link href="/terms">Terms of use</Link>
