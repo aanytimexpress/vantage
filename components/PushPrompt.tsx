@@ -46,7 +46,7 @@ export default function PushPrompt() {
     if (Notification.permission === 'denied') return
     if (path.startsWith('/admin') || path.startsWith('/login') || path.startsWith('/register')) return
     // inside the installed app, the notification question comes only in ALPHA 12 (each permission is asked where it is used)
-    if (document.documentElement.classList.contains('pwa') && !path.startsWith('/messages')) return
+    if (document.documentElement.classList.contains('in-app') && !path.startsWith('/messages')) return
     const later = Number(localStorage.getItem(DISMISS) ?? 0)
     if (Date.now() - later < 14 * 24 * 3600_000) return
     const t = setTimeout(() => setShow(true), 7000)

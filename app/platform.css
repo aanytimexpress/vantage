@@ -350,3 +350,6 @@ html.pwa-splash body::after { content: ''; position: fixed; inset: 0; z-index: 9
 :root[data-theme="light"] .appd-card:not(.on) .appd-btn { color: #2a2740; }
 @media (max-width: 640px) { .appd { grid-template-columns: 1fr; } }
 html.pwa .lp2-apps { display: none; }
+
+/* Any BAPPI app (phone or desktop): no App button or download section; the desktop app otherwise looks like the website */
+html.in-app .app-inst, html.in-app .lp2-apps { display: none !important; }

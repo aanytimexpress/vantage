@@ -33,7 +33,9 @@ export default function InstallApp() {
       const reg = () => { void navigator.serviceWorker.register('/push-sw.js', { scope: '/' }).catch(() => {}) }
       if (document.readyState === 'complete') setTimeout(reg, 1500); else window.addEventListener('load', () => setTimeout(reg, 1500), { once: true })
     }
-    if (standalone()) { document.documentElement.classList.add('pwa'); askLocationOnce(); return }
+    // Inside an app: no App button. The phone apps get the app look (html.pwa, set in app/layout.tsx); the desktop
+    // app looks exactly like the website on a PC (owner's ask, 28 Dec 2026).
+    if (standalone()) { if (document.documentElement.classList.contains('pwa')) askLocationOnce(); return }
     setMode('on')
   }, [])
 
