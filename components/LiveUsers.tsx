@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 type Online = { id: number; name: string; role: string; avatarUrl: string | null; page: string | null }
 // The page someone is on, in the words of the menu.
 const PAGES: [string, string][] = [['/messages', 'ALPHA 12'], ['/metadata', 'Metadata'], ['/batch', 'Batch'], ['/file-review', 'File review'], ['/work-hours', 'Team hours'], ['/my-hours', 'My hours'],
-  ['/tools/black-and-white-converter', 'Black & White'], ['/tools', 'Tools'], ['/scripts', 'Scripts'], ['/extensions', 'Extensions'], ['/software-library', 'Scripts and extensions'], ['/guides', 'Guides'], ['/dashboard', 'Dashboard'], ['/admin', 'Admin panel'], ['/profile', 'Profile'], ['/notifications', 'Notifications']]
+  ['/tools/black-and-white-converter', 'Black & White'], ['/tools', 'Tools'], ['/scripts', 'Scripts'], ['/extensions', 'Extensions'], ['/software-library', 'Scripts and extensions'], ['/guides', 'Guides'], ['/about-me', 'About me'], ['/dashboard', 'Dashboard'], ['/admin', 'Admin panel'], ['/profile', 'Profile'], ['/notifications', 'Notifications']]
 const pageName = (page: string | null) => !page || page === '/' ? 'Home' : PAGES.find(([path]) => page === path || page.startsWith(path + '/'))?.[1] ?? 'On the site'
 const COLORS = ['#4f46e5', '#db2777', '#0e7490', '#b45309', '#15803d', '#7c3aed', '#be123c']
 const initialsOf = (name: string) => name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?'

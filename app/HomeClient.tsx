@@ -168,6 +168,7 @@ export default function Home({ initialTools, initialSite, initialStats, guideCou
           {(site.developer.facebook || site.developer.youtube) && <div className="lp-social">
             {site.developer.youtube && <a href={site.developer.youtube} target="_blank" rel="noopener noreferrer" className="lp-yt"><YoutubeIcon /> YouTube</a>}
             {site.developer.facebook && <a href={site.developer.facebook} target="_blank" rel="noopener noreferrer" className="lp-fb"><FacebookIcon /> Facebook</a>}
+            <Link href="/about-me">More about me <ArrowRight size={16} aria-hidden="true" /></Link>
           </div>}
         </div>
       </section>}

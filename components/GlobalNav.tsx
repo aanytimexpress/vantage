@@ -12,6 +12,7 @@ import { LayoutGrid } from '@/components/icons/LayoutGrid'
 import { Menu } from '@/components/icons/Menu'
 import { Puzzle } from '@/components/icons/Puzzle'
 import { Tags } from '@/components/icons/Tags'
+import { UserRound } from '@/components/icons/UserRound'
 import { X } from '@/components/icons/X'
 import AccountButton from './AccountButton'
 import NotificationBell from './Notifications'
@@ -64,6 +65,7 @@ export default function GlobalNav() {
         <a href={SCRIPTS} className={`gnav-all${scriptsOn ? ' on' : ''}`}>Scripts</a>
         <a href={EXTENSIONS} className={`gnav-all${extensionsOn ? ' on' : ''}`}>Extensions</a>
         {data?.signedIn && <Link href="/work-hours" className={`gnav-all${path?.startsWith('/work-hours') ? ' on' : ''}`}>Team hours</Link>}
+        <Link href="/about-me" className={`gnav-all${path === '/about-me' ? ' on' : ''}`}>About me</Link>
       </nav>
       <div className="gnav-right"><Presence /><MessagesLink active={!!path?.startsWith('/messages')} signedIn={!!data?.signedIn} /><NotificationBell /><AccountButton /></div>
     </div>
@@ -76,6 +78,7 @@ export default function GlobalNav() {
       <a href={SCRIPTS} className="gnav-all"><FileCode2 size={15} aria-hidden="true" /> Scripts</a>
       <a href={EXTENSIONS} className="gnav-all"><Puzzle size={15} aria-hidden="true" /> Extensions</a>
       {data?.signedIn && <Link href="/work-hours" className="gnav-all"><Clock3 size={15} aria-hidden="true" /> Team hours</Link>}
+      <Link href="/about-me" className="gnav-all"><UserRound size={15} aria-hidden="true" /> About me</Link>
       {groups.map(({ category, tools }) => <section key={category.id}><h3>{category.name}</h3>{tools.map(item)}</section>)}
     </div>}
   </header>
