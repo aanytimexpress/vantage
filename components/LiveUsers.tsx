@@ -1,25 +1,25 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { useTools } from './useTools'
 
 type Online = { id: number; name: string; role: string; avatarUrl: string | null; page: string | null }
-const roleName: Record<string, string> = { super_admin: 'Super admin', admin: 'Admin', user: 'Member' }
-const pageName = (page: string | null) => page === '/admin' ? 'Admin panel' : page === '/profile' ? 'Profile' : page === '/my-hours' ? 'My hours' : 'Team hours'
+// The page someone is on, in the words of the menu.
+const PAGES: [string, string][] = [['/messages', 'ALPHA 12'], ['/metadata', 'Metadata'], ['/batch', 'Batch'], ['/file-review', 'File review'], ['/work-hours', 'Team hours'], ['/my-hours', 'My hours'],
+  ['/tools/black-and-white-converter', 'Black & White'], ['/tools', 'Tools'], ['/scripts', 'Scripts'], ['/extensions', 'Extensions'], ['/software-library', 'Scripts and extensions'], ['/guides', 'Guides'], ['/dashboard', 'Dashboard'], ['/admin', 'Admin panel'], ['/profile', 'Profile'], ['/notifications', 'Notifications']]
+const pageName = (page: string | null) => !page || page === '/' ? 'Home' : PAGES.find(([path]) => page === path || page.startsWith(path + '/'))?.[1] ?? 'On the site'
+const COLORS = ['#4f46e5', '#db2777', '#0e7490', '#b45309', '#15803d', '#7c3aed', '#be123c']
 const initialsOf = (name: string) => name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?'
 
-export function Face({ name, avatarUrl, size = 28 }: { name: string; avatarUrl: string | null; size?: number }) {
+export function Face({ name, avatarUrl, size = 28, color }: { name: string; avatarUrl: string | null; size?: number; color?: string }) {
   const [broken, setBroken] = useState(false)
   return avatarUrl && !broken
     ? <img className="face" src={avatarUrl} alt="" width={size} height={size} referrerPolicy="no-referrer" onError={() => setBroken(true)} style={{ width: size, height: size }} />
-    : <span className="face" style={{ width: size, height: size, fontSize: size * 0.4 }} aria-hidden="true">{initialsOf(name)}</span>
+    : <span className="face" style={{ width: size, height: size, fontSize: size * 0.4, background: color }} aria-hidden="true">{initialsOf(name)}</span>
 }
 
-// Who is on the site right now. Every tab pings every 25 seconds, but only admins see the widget:
-// for visitors it is noise, and it shows other people's names.
+// Who is on the site right now, in the header. Every tab pings every 25 seconds. Signed-in people see faces and can
+// open the list; visitors only see how many are online (the server never sends them names).
 export default function LiveUsers() {
-  const tools = useTools()
-  const admin = tools?.role === 'admin' || tools?.role === 'super_admin'
   const [users, setUsers] = useState<Online[]>([])
   const [guests, setGuests] = useState(0)
   const [open, setOpen] = useState(false)
@@ -49,20 +49,18 @@ export default function LiveUsers() {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [open])
 
-  const total = users.length + guests
-  if (!total || !admin) return null
+  if (!users.length) return guests ? <span className="live-btn live-plain"><span className="live-dot" aria-hidden="true" /><span className="live-count">{guests}<span className="live-word"> online</span></span></span> : null
+  const color = (id: number) => COLORS[id % COLORS.length]
   return <div className="live" ref={box}>
-    <button className="live-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={`${total} online now. Show who.`}>
+    <button className="live-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="dialog" aria-label={`${users.length} online now. Show who.`}>
       <span className="live-dot" aria-hidden="true" />
-      <span className="live-faces" aria-hidden="true">{users.slice(0, 3).map(u => <Face key={u.id} name={u.name} avatarUrl={u.avatarUrl} size={22} />)}</span>
-      <span className="live-count">{total}<span className="live-word"> online</span></span>
+      <span className="live-faces" aria-hidden="true">{users.slice(0, 3).map(u => <Face key={u.id} name={u.name} avatarUrl={u.avatarUrl} size={26} color={color(u.id)} />)}</span>
+      <span className="live-count">{users.length}<span className="live-word"> online</span></span>
     </button>
     {open && <div className="live-menu" role="dialog" aria-label="Online now">
-      <p className="live-title"><span className="live-dot" aria-hidden="true" /> Online now · {total}</p>
-      <ul>
-        {users.map(u => <li key={u.id}><Face name={u.name} avatarUrl={u.avatarUrl} size={34} /><div><strong>{u.name}</strong><span>{roleName[u.role] ?? 'Member'} · on {pageName(u.page)}</span></div></li>)}
-        {guests > 0 && <li className="guest"><span className="face" style={{ width: 34, height: 34, fontSize: 13 }} aria-hidden="true">?</span><div><strong>{guests} {guests === 1 ? 'guest' : 'guests'}</strong><span>Not signed in</span></div></li>}
-      </ul>
+      <p className="live-title"><span className="live-dot" aria-hidden="true" /> Online now</p>
+      <ul>{users.map(u => <li key={u.id}><span className="live-face"><Face name={u.name} avatarUrl={u.avatarUrl} size={36} color={color(u.id)} /></span><div><strong>{u.name}</strong><span>{pageName(u.page)}</span></div></li>)}</ul>
+      {guests > 0 && <p className="live-guests">{guests} {guests === 1 ? 'guest' : 'guests'}</p>}
     </div>}
   </div>
 }
