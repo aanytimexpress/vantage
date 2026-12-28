@@ -11,7 +11,7 @@ html.pwa .app-back strong { overflow: hidden; color: var(--head, #fff); font-siz
 html.pwa.pwa-sub .gnav-burger, html.pwa.pwa-sub .gnav-brand { display: none !important; }
 html.pwa .gnav-left { min-width: 0; flex: 1; }
 html.pwa .gnav { -webkit-user-select: none; user-select: none; }
-html.pwa body { overflow-x: hidden; }
+html.pwa body { overflow-x: clip; }
 
 /* ---- menu: a full-height sheet instead of a dropdown ---- */
 html.pwa .gnav-drawer { position: fixed; left: 0; right: 0; top: var(--app-top, 64px); bottom: calc(var(--app-tabs) + env(safe-area-inset-bottom)); z-index: 870; max-height: none; padding: 10px 14px 24px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-deep, #0b0a18); animation: appSheet .22s ease-out; }
@@ -86,3 +86,6 @@ html.pwa .home-wrap { padding-top: 14px; }
   html.pwa .ht-grid > a > span:last-child { display: grid; gap: 2px; font-size: 13.5px; }
   html.pwa .ht-grid > a strong { font-size: 16px; }
 }
+/* the top bar always stays at the top, solid like an app bar */
+html.pwa .gnav, :root:root html.pwa .gnav { position: sticky; top: 0; z-index: 860; padding-top: 0; background: color-mix(in srgb, #0d0c1d 94%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 1px 0 rgba(139, 92, 246, .22); }
+:root[data-theme="light"].pwa .gnav { background: color-mix(in srgb, #ffffff 94%, transparent); box-shadow: 0 1px 0 rgba(20, 18, 31, .1); }
