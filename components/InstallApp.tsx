@@ -6,10 +6,13 @@ import { X } from '@/components/icons/X'
 
 // "App" in the header. Hidden inside the installed app. Also registers the site's one service worker (public/push-sw.js,
 // the same file and scope ALPHA 12 notifications use) so the app has an offline screen.
-// Owner's ask (28 Dec 2026): the App button downloads the BAPPI Android app (APK) straight away, on every device but
-// iPhone/iPad (which can't install an APK and get the Add to Home Screen steps). The file name carries the version, so
+// Owner's ask (28 Dec 2026): the App button downloads the BAPPI app straight away: the Windows installer (.exe) on
+// Windows, the Android app (APK) on every other device but iPhone/iPad (which can't install an APK and get the Add to Home Screen steps). The file name carries the version, so
 // no browser or cache hands out an older APK; bump it together with versionCode in the Android project.
 const APK = '/download/bappi-v2.apk'
+// Windows gets the BAPPI desktop app installer instead (same rule: the version is in the file name).
+const EXE = '/download/BAPPI-Setup-1.0.0.exe'
+const isWindows = () => typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
 
 const standalone = () => typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: minimal-ui)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true || document.referrer.startsWith('android-app://') || /BappiApp\//.test(navigator.userAgent))
 const isIOS = () => typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
@@ -28,7 +31,7 @@ function askLocationOnce() {
 }
 
 export default function InstallApp() {
-  const [mode, setMode] = useState<'' | 'ios' | 'apk'>('')
+  const [mode, setMode] = useState<'' | 'ios' | 'apk' | 'exe'>('')
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
@@ -37,7 +40,7 @@ export default function InstallApp() {
       if (document.readyState === 'complete') setTimeout(reg, 1500); else window.addEventListener('load', () => setTimeout(reg, 1500), { once: true })
     }
     if (standalone()) { document.documentElement.classList.add('pwa'); askLocationOnce(); return }
-    setMode(isIOS() ? 'ios' : 'apk')
+    setMode(isIOS() ? 'ios' : isWindows() ? 'exe' : 'apk')
   }, [])
 
   useEffect(() => {
@@ -48,6 +51,9 @@ export default function InstallApp() {
   }, [open])
 
   if (!mode) return null
+  if (mode === 'exe') return <div className="app-inst">
+    <a className="app-inst-btn" href={EXE} download="BAPPI-Setup.exe" aria-label="Download the BAPPI app for Windows" title="Download the BAPPI app for Windows"><Download size={16} aria-hidden="true" /><span>App</span></a>
+  </div>
   if (mode === 'apk') return <div className="app-inst">
     <a className="app-inst-btn" href={APK} download="BAPPI.apk" aria-label="Download the BAPPI Android app" title="Download the BAPPI Android app (APK)"><Download size={16} aria-hidden="true" /><span>App</span></a>
   </div>
