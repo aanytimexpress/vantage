@@ -254,6 +254,15 @@ a.app-inst-btn { text-decoration: none; }
 :root[data-theme="light"] .app-inst-pop strong, :root[data-theme="light"] .app-inst-pop b { color: #14121f; }
 :root[data-theme="light"] .app-inst-pop > span, :root[data-theme="light"] .app-inst-pop .app-inst-hint { color: #5b5874; }
 .app-inst-pop ol { margin: 0; padding-left: 20px; }
+.app-inst-opt { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid rgba(127, 127, 160, .3); border-radius: 12px; color: inherit; text-decoration: none; }
+.app-inst-opt > a { display: grid; color: inherit; text-decoration: none; }
+a.app-inst-opt, .app-inst-opt > a { cursor: pointer; }
+.app-inst-opt span { font-size: 12.5px; color: #b7b3d9; }
+.app-inst-opt ol { font-size: 12.5px; }
+.app-inst-opt:hover { border-color: rgba(139, 92, 246, .6); }
+.app-inst-opt.on { border-color: #7c5cff; background: rgba(124, 92, 255, .14); }
+:root[data-theme="light"] .app-inst-opt span { color: #5b5874; }
+:root[data-theme="light"] .app-inst-opt.on { background: rgba(124, 92, 255, .1); }
 .app-inst-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .app-inst-go, .app-inst-apk { display: inline-flex; align-items: center; padding: 7px 14px; border-radius: 999px; font: inherit; font-size: 13.5px; font-weight: 600; text-decoration: none; cursor: pointer; }
 .app-inst-go { border: 0; background: #6d28d9; color: #fff; }

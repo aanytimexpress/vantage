@@ -51,19 +51,21 @@ export default function InstallApp() {
   }, [open])
 
   if (!mode) return null
-  if (mode === 'exe') return <div className="app-inst">
-    <a className="app-inst-btn" href={EXE} download="BAPPI-Setup.exe" aria-label="Download the BAPPI app for Windows" title="Download the BAPPI app for Windows"><Download size={16} aria-hidden="true" /><span>App</span></a>
+  // Owner's ask (28 Dec 2026, evening): App opens a small menu with both apps, Desktop app and Mobile app;
+  // the one for this device is marked and listed first.
+  const desktop = <a key="d" className={`app-inst-opt${mode === 'exe' ? ' on' : ''}`} href={EXE} download="BAPPI-Setup.exe" onClick={() => setOpen(false)}>
+    <b>Desktop app</b><span>Windows PC (.exe)</span>
+  </a>
+  const mobile = <div key="m" className={`app-inst-opt${mode !== 'exe' ? ' on' : ''}`}>
+    <a href={APK} download="BAPPI.apk" onClick={() => setOpen(false)}><b>Mobile app</b><span>Android (APK)</span></a>
+    {mode === 'ios' && <ol><li>iPhone/iPad: Safari-তে <b>Share</b> বাটনে চাপুন</li><li><b>Add to Home Screen</b> বেছে নিন, তারপর <b>Add</b></li></ol>}
   </div>
-  if (mode === 'apk') return <div className="app-inst">
-    <a className="app-inst-btn" href={APK} download="BAPPI.apk" aria-label="Download the BAPPI Android app" title="Download the BAPPI Android app (APK)"><Download size={16} aria-hidden="true" /><span>App</span></a>
-  </div>
-
   return <div className="app-inst">
-    <button className="app-inst-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label="Install the BAPPI app" title="Install the BAPPI app"><Download size={16} aria-hidden="true" /><span>App</span></button>
-    {open && <div className="app-inst-pop" role="dialog" aria-label="Install the BAPPI app">
+    <button className="app-inst-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label="Get the BAPPI app" title="Get the BAPPI app"><Download size={16} aria-hidden="true" /><span>App</span></button>
+    {open && <div className="app-inst-pop" role="dialog" aria-label="Get the BAPPI app">
       <button className="app-inst-x" aria-label="Close" onClick={() => setOpen(false)}><X size={14} /></button>
-      <strong>BAPPI অ্যাপ ইনস্টল করুন</strong>
-      <ol><li>Safari-তে নিচের <b>Share</b> বাটনে চাপুন</li><li><b>Add to Home Screen</b> বেছে নিন, তারপর <b>Add</b></li></ol>
+      <strong>BAPPI অ্যাপ</strong>
+      {mode === 'exe' ? [desktop, mobile] : [mobile, desktop]}
     </div>}
   </div>
 }
