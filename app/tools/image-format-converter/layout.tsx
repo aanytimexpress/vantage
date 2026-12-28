@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
-import { toolMeta } from '@/lib/page-meta'
+import StructuredData from '@/components/StructuredData'
+import { toolPageMeta } from '@/lib/page-meta'
+import { toolData } from '@/lib/structured-data'
 import ToolGuide from '@/components/ToolGuide'
 
-export const metadata: Metadata = toolMeta('image-format-converter')
+export const metadata: Metadata = toolPageMeta('image-format-converter')
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <>{children}<ToolGuide id="image-format-converter" /></>
+  return <>{children}<ToolGuide id="image-format-converter" /><StructuredData data={toolData('image-format-converter')} /></>
 }

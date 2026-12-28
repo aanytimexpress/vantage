@@ -13,14 +13,14 @@ type Query = { q: string; cat: string; os: string; license: string; type: string
 const EMPTY: Query = { q: '', cat: '', os: '', license: '', type: '', sort: 'updated', page: 1 }
 
 // Reads and writes the filters in the address bar, so a filtered view can be bookmarked or shared.
-const fromUrl = (): Query => {
+const fromUrl = (cat: string): Query => {
   const u = new URLSearchParams(window.location.search)
-  return { q: u.get('q') ?? '', cat: u.get('cat') ?? '', os: u.get('os') ?? '', license: u.get('license') ?? '', type: u.get('type') ?? '', sort: u.get('sort') ?? 'updated', page: Number(u.get('page')) || 1 }
+  return { q: u.get('q') ?? '', cat, os: u.get('os') ?? '', license: u.get('license') ?? '', type: u.get('type') ?? '', sort: u.get('sort') ?? 'updated', page: Number(u.get('page')) || 1 }
 }
 const toParams = (q: Query) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(q)) if (v && !(k === 'sort' && v === 'updated') && !(k === 'page' && v === 1)) p.set(k, String(v)); return p }
 
-// `initial` is the first page read on the server (app/software-library/page.tsx), so the HTML already lists the software.
-export default function SoftwareLibrary({ initial }: { initial?: LibraryData | null }) {
+// Used by /scripts and /extensions. `initial` is the first page read on the server (lib/library-page.ts), so the HTML already lists the software.
+export default function SoftwareLibrary({ initial, cat }: { initial?: LibraryData | null; cat: 'scripts' | 'extensions' }) {
   const [query, setQuery] = useState<Query | null>(null)
   const [typed, setTyped] = useState('')
   const [data, setData] = useState<LibraryData | null>(initial ?? null)
@@ -28,7 +28,7 @@ export default function SoftwareLibrary({ initial }: { initial?: LibraryData | n
   const top = useRef<HTMLDivElement>(null)
 
   const showAll = useRef(false)
-  useEffect(() => { const q = fromUrl(); showAll.current = new URLSearchParams(window.location.search).has('all'); setQuery(q); setTyped(q.q) }, [])
+  useEffect(() => { const q = fromUrl(cat); showAll.current = new URLSearchParams(window.location.search).has('all'); setQuery(q); setTyped(q.q) }, [cat])
   // While there is only one extension, the Extensions tab opens its store page straight away.
   useEffect(() => {
     if (data && query?.cat === 'extensions' && !query.q && data.total === 1 && data.items[0] && !showAll.current)
@@ -37,24 +37,25 @@ export default function SoftwareLibrary({ initial }: { initial?: LibraryData | n
   useEffect(() => {
     if (!query) return
     const params = toParams(query)
-    window.history.replaceState(null, '', `/software-library${params.size ? `?${params}` : ''}`)
+    const shown = new URLSearchParams(params); shown.delete('cat')
+    window.history.replaceState(null, '', `/${cat}${shown.size ? `?${shown}` : ''}`)
     let live = true
     fetch(`/api/software?${params}`).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); if (live) { setData(d); setError('') } })
       .catch(() => { if (live) setError('The library could not be loaded. Refresh the page to try again.') })
     return () => { live = false }
-  }, [query])
+  }, [query, cat])
   // Search as you type, after a short pause.
   useEffect(() => { if (!query || typed === query.q) return; const t = setTimeout(() => setQuery(q => q && { ...q, q: typed, page: 1 }), 300); return () => clearTimeout(t) }, [typed, query])
 
   const set = (patch: Partial<Query>) => setQuery(q => q && { ...q, page: 1, ...patch })
   const catName = useMemo(() => new Map((data?.categories ?? []).map(c => [c.id, c.name])), [data])
   // Scripts and Extensions are tabs of their own, so being on one of them is not a filter.
-  const ownTab = query?.cat === 'scripts' || query?.cat === 'extensions'
+  const ownTab = true
   const filtered = !!query && (query.q || (query.cat && !ownTab) || query.os || query.license || query.type)
-  const clear = () => { setTyped(''); setQuery({ ...EMPTY, cat: ownTab ? query?.cat ?? '' : '' }) }
+  const clear = () => { setTyped(''); setQuery({ ...EMPTY, cat }) }
   const total = (data?.categories ?? []).reduce((n, c) => n + (c.count ?? 0), 0)
-  const scripts = query?.cat === 'scripts'
-  const extensions = query?.cat === 'extensions'
+  const scripts = cat === 'scripts'
+  const extensions = cat === 'extensions'
   const goPage = (page: number) => { set({ page }); top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
 
   return <main className="home">

@@ -93,3 +93,10 @@
 @media (max-width: 860px) { .tu-drop { min-height: 280px; } }
 .tu-working .admin-table-wrap { position: relative; }
 .tu-box.locked { opacity: .6; } .tu-box.locked .tu-controls { padding-top: 4px; }
+
+/* guide pictures and the author */
+.site-prose figure { margin: 22px 0 24px; } .site-prose figure img { display: block; width: 100%; height: auto; border-radius: 14px; }
+.site-prose figcaption { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.guide-author { display: flex; align-items: center; gap: 16px; margin: 36px 0 8px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; }
+.guide-author img { flex: none; width: 64px; height: 64px; border-radius: 50%; object-fit: cover; } .guide-author p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; } .guide-author strong { display: block; color: var(--head); font-size: 16px; }
+article.site-prose ul:not(.guide-list) { list-style: disc; } article.site-prose ol { list-style: decimal; }

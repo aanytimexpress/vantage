@@ -22,8 +22,8 @@ import { useTools } from './useTools'
 
 const BW = '/tools/black-and-white-converter'
 const META = '/metadata'
-const SCRIPTS = '/software-library?cat=scripts'
-const EXTENSIONS = '/software-library?cat=extensions'
+const SCRIPTS = '/scripts'
+const EXTENSIONS = '/extensions'
 const label = (status: string) => status === 'coming_soon' ? 'Soon' : status === 'maintenance' ? 'Paused' : ''
 
 // One header for the whole site. Menus are built from the tool registry.
@@ -36,9 +36,9 @@ export default function GlobalNav() {
   const data = useTools()
   const path = usePathname()
   const [drawer, setDrawer] = useState(false)
-  // usePathname has no query string, so the Scripts tab reads it from the address bar after each page load.
+  // A details page says itself which of the two tabs it belongs to (nav-tab).
   const [libCat, setLibCat] = useState('')
-  useEffect(() => { setLibCat(path === '/software-library' ? new URLSearchParams(window.location.search).get('cat') ?? '' : '') }, [path])
+  useEffect(() => { setLibCat(path === '/scripts' ? 'scripts' : path === '/extensions' ? 'extensions' : '') }, [path])
   useEffect(() => { const on = (e: Event) => setLibCat(String((e as CustomEvent).detail ?? '')); window.addEventListener('nav-tab', on); return () => window.removeEventListener('nav-tab', on) }, [])
   const scriptsOn = libCat === 'scripts', extensionsOn = libCat === 'extensions'
 
@@ -68,8 +68,7 @@ export default function GlobalNav() {
         <Link href={META} className={`gnav-all${path?.startsWith(META) ? ' on' : ''}`}>Metadata</Link>
         <Link href="/batch" className={`gnav-all${path?.startsWith('/batch') ? ' on' : ''}`}>Batch</Link>
         <Link href="/file-review" className={`gnav-all${path?.startsWith('/file-review') ? ' on' : ''}`}>File review</Link>
-        {/* Plain links: the library reads its filter from the address when it loads, so switching between
-            Scripts and Extensions must load the page again. */}
+        {/* Plain links, so each list starts fresh when you switch between them. */}
         <a href={SCRIPTS} className={`gnav-all${scriptsOn ? ' on' : ''}`}>Scripts</a>
         <a href={EXTENSIONS} className={`gnav-all${extensionsOn ? ' on' : ''}`}>Extensions</a>
         {data?.signedIn && <Link href="/work-hours" className={`gnav-all${path?.startsWith('/work-hours') ? ' on' : ''}`}>Team hours</Link>}

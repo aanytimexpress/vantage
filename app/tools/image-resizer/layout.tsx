@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
-import { toolMeta } from '@/lib/page-meta'
+import StructuredData from '@/components/StructuredData'
+import { toolPageMeta } from '@/lib/page-meta'
+import { toolData } from '@/lib/structured-data'
 import ToolGuide from '@/components/ToolGuide'
 
-export const metadata: Metadata = toolMeta('image-resizer')
+export const metadata: Metadata = toolPageMeta('image-resizer')
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <>{children}<ToolGuide id="image-resizer" /></>
+  return <>{children}<ToolGuide id="image-resizer" /><StructuredData data={toolData('image-resizer')} /></>
 }

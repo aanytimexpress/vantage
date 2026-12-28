@@ -42,8 +42,8 @@ const TILES: Tile[] = [
   { id: 'adobe-stock-template-csv', name: 'Batch CSV', text: 'The Adobe Stock form from a folder', href: '/batch', color: '#f6b24a', icon: <Table2 size={22} /> },
   { id: 'black-and-white-converter', name: 'Black & White', text: 'Many images at once', href: '/tools/black-and-white-converter', color: '#cfd3f5', icon: <Contrast size={22} /> },
   { id: 'image-format-converter', name: 'Change format', text: 'JPG, PNG and WebP', href: '/tools/image-format-converter', color: '#5fd0ee', icon: <RefreshCcw size={22} /> },
-  { name: 'Illustrator script', text: 'Fixes and cleanup in one panel', href: '/software-library?cat=scripts', color: '#5fdca6', icon: <FileCode2 size={22} />, plain: true },
-  { name: 'ReelFly', text: 'A floating video player for Chrome', href: '/software-library?cat=extensions', color: '#ee9bf2', icon: <PictureInPicture2 size={22} />, plain: true },
+  { name: 'Illustrator script', text: 'Fixes and cleanup in one panel', href: '/scripts', color: '#5fdca6', icon: <FileCode2 size={22} />, plain: true },
+  { name: 'ReelFly', text: 'A floating video player for Chrome', href: '/extensions', color: '#ee9bf2', icon: <PictureInPicture2 size={22} />, plain: true },
 ]
 
 // A demo video: the picture until it is clicked, then it plays in place.
@@ -61,7 +61,7 @@ function Demo({ file, name, note, href }: { file: string; name: string; note?: s
 
 // Rendered on the server with the tools, site text and numbers already filled in (app/page.tsx),
 // then refreshed in the browser.
-export default function Home({ initialTools, initialSite, initialStats, guideCount = 0 }: { initialTools?: ToolsData | null; initialSite?: HomeSite | null; initialStats?: HomeStats | null; guideCount?: number }) {
+export default function Home({ initialTools, initialSite, initialStats, guideCount = 0, guides = [] }: { initialTools?: ToolsData | null; initialSite?: HomeSite | null; initialStats?: HomeStats | null; guideCount?: number; guides?: { slug: string; title: string; text: string }[] }) {
   const data = useTools(initialTools)
   const [site, setSite] = useState<HomeSite | null>(initialSite ?? null)
   const [hidden, setHidden] = useState(true)
@@ -144,6 +144,11 @@ export default function Home({ initialTools, initialSite, initialStats, guideCou
           <Link href="/guides"><span className="ht-ic" style={{ '--c': '#c5c9ea' } as React.CSSProperties} aria-hidden="true"><BookOpen size={22} /></span><span><strong>Guides</strong>{guideCount || ''} short, practical guides</span></Link>
         </div>
       </section>
+
+      {guides.length > 0 && <section className="lp2-sec" aria-labelledby="home-guides">
+        <h2 className="hv-title" id="home-guides">Guides from our own work</h2>
+        <div className="hg-grid">{guides.map(g => <Link key={g.slug} href={`/guides/${g.slug}`}><strong>{g.title}</strong><span>{g.text}</span></Link>)}</div>
+      </section>}
 
       {!!team.length && <section className="lp2-sec lp-team">
         <h2 className="hv-title">For the team</h2>

@@ -389,3 +389,9 @@ a.lp2-news-item:hover .lp2-news-go { opacity: 1; transform: translateX(2px); }
 }
 @media (prefers-reduced-motion: reduce) { .hf-i { animation: none; transition: none; } }
 @media (max-width: 480px) { .hf { max-width: 230px; gap: 16px; } .hf .hf-i { --s: 58px; } }
+
+/* guides on the home page */
+.hg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.hg-grid a { display: grid; align-content: start; gap: 6px; padding: 18px 20px; border-radius: 16px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: 14.5px; line-height: 1.5; text-decoration: none; transition: box-shadow .15s; }
+.hg-grid a:hover { box-shadow: inset 0 0 0 1.5px #6d78ff; }
+.hg-grid strong { color: var(--head); font-size: 16px; line-height: 1.35; }
