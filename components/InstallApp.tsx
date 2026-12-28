@@ -14,6 +14,19 @@ const APK = '/download/bappi.apk', DONE = 'bappi-app-installed'
 
 const standalone = () => typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: minimal-ui)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true || document.referrer.startsWith('android-app://'))
 const isIOS = () => typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+// The installed app (PC, phone, Android APK) asks for one permission when it is first opened: location (owner's
+// rule). The position itself is not used, kept or sent anywhere. Everything else (notifications, camera and microphone
+// for ALPHA 12 calls, folders for Metadata, files) is asked only when that part is used. Asked once per device.
+const LOC = 'bappi-app-location-asked'
+function askLocationOnce() {
+  try { if (localStorage.getItem(LOC)) return; localStorage.setItem(LOC, '1') } catch { return }
+  if (!('geolocation' in navigator)) return
+  const ask = () => navigator.geolocation.getCurrentPosition(() => {}, () => {}, { timeout: 20000, maximumAge: 3600_000 })
+  setTimeout(() => {
+    if (navigator.permissions?.query) void navigator.permissions.query({ name: 'geolocation' }).then(s => { if (s.state === 'prompt') ask() }).catch(ask)
+    else ask()
+  }, 1200)
+}
 const isAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 
 export default function InstallApp() {
@@ -23,11 +36,11 @@ export default function InstallApp() {
   const [apk, setApk] = useState(false)
 
   useEffect(() => {
-    if (standalone()) { document.documentElement.classList.add('pwa'); return }
     if ('serviceWorker' in navigator) {
       const reg = () => { void navigator.serviceWorker.register('/push-sw.js', { scope: '/' }).catch(() => {}) }
       if (document.readyState === 'complete') setTimeout(reg, 1500); else window.addEventListener('load', () => setTimeout(reg, 1500), { once: true })
     }
+    if (standalone()) { document.documentElement.classList.add('pwa'); askLocationOnce(); return }
     const onPrompt = (e: Event) => { e.preventDefault(); ev.current = e as BIPEvent; try { localStorage.removeItem(DONE) } catch {} setMode('prompt') }
     // already installed on this device (the browser stops offering the box): no button, until it offers it again
     const installed = (() => { try { return localStorage.getItem(DONE) === '1' } catch { return false } })()
