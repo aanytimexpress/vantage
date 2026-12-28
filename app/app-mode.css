@@ -74,8 +74,8 @@ html.pwa .gnav-right .acct-login { width: 40px; height: 40px !important; padding
 html.pwa .gnav-right .acct-login svg { width: 18px; height: 18px; }
 
 /* menu sheet: solid, not see-through */
-html.pwa .gnav-drawer { background: #0d0c1d; }
-:root[data-theme="light"].pwa .gnav-drawer { background: #f6f5fb; }
+html.pwa.pwa .gnav-drawer { background: #0d0c1d !important; backdrop-filter: none; }
+:root[data-theme="light"].pwa.pwa .gnav-drawer { background: #f6f5fb !important; }
 /* app home: straight to the numbers and tools, no website hero or demo videos */
 html.pwa .lp2-hero, html.pwa .lp2-sec:has(.hv-grid) { display: none !important; }
 html.pwa .home-wrap { padding-top: 14px; }
