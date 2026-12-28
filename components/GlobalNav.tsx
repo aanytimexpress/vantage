@@ -18,6 +18,7 @@ import AccountButton from './AccountButton'
 import NotificationBell from './Notifications'
 import { Presence } from './LiveUsers'
 import MessagesLink from './MessagesLink'
+import InstallApp from './InstallApp'
 import ToolIcon from './ToolIcon'
 import { useTools } from './useTools'
 
@@ -67,7 +68,7 @@ export default function GlobalNav() {
         {data?.signedIn && <Link href="/work-hours" className={`gnav-all${path?.startsWith('/work-hours') ? ' on' : ''}`}>Team hours</Link>}
         <Link href="/about-me" className={`gnav-all${path === '/about-me' ? ' on' : ''}`}>About me</Link>
       </nav>
-      <div className="gnav-right"><Presence /><MessagesLink active={!!path?.startsWith('/messages')} signedIn={!!data?.signedIn} /><NotificationBell /><AccountButton /></div>
+      <div className="gnav-right"><InstallApp /><Presence /><MessagesLink active={!!path?.startsWith('/messages')} signedIn={!!data?.signedIn} /><NotificationBell /><AccountButton /></div>
     </div>
     {drawer && <div className="gnav-drawer">
       <Link href="/tools" className="gnav-all"><LayoutGrid size={15} aria-hidden="true" /> All tools</Link>
