@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { finishGoogle, finishGoogleToken, GOOGLE_COOKIE, type GoogleProfile } from '@/lib/google'
 import { startSession } from '@/lib/session'
+import { APP_COOKIE, createHandoff, validChallenge } from '@/lib/app-handoff'
 import { getProfileExtras, logActivity, setAvatar } from '@/lib/extras'
 import { getSite } from '@/lib/site'
 import { AuthError, findUserByEmail, linkSupabaseUser } from '@/lib/users'
@@ -37,6 +38,8 @@ async function complete(request: Request, { error: problem, detail, finish }: An
   jar.delete({ name: GOOGLE_COOKIE, path: '/api/auth/google' })
   const next = jar.get('dx_next')?.value ?? ''
   jar.delete({ name: 'dx_next', path: '/api/auth/google' })
+  const app = jar.get(APP_COOKIE)?.value
+  if (app) jar.delete({ name: APP_COOKIE, path: '/api/auth/google' })
   if (!finish || !pending) return back('expired')
 
   try {
@@ -45,9 +48,15 @@ async function complete(request: Request, { error: problem, detail, finish }: An
     const user = await linkSupabaseUser(profile.email, profile.name, profile.id)
     // The Google photo is only a start: a photo someone already has here stays.
     if (profile.avatarUrl && !(await getProfileExtras(user.id).catch(() => null))?.avatarUrl) await setAvatar(user.id, profile.avatarUrl).catch(() => {})
+    const target = next.startsWith('/') && !next.startsWith('//') ? next : '/'
+    if (validChallenge(app)) {
+      // The Android app: hand the sign-in back to it instead of signing in this browser tab.
+      const code = await createHandoff(user.id, app, target)
+      await logActivity(user, 'Signed in with Google (app)')
+      return NextResponse.redirect(`${origin}/api/auth/app-return?code=${code}`, 303)
+    }
     await startSession(user)
     await logActivity(user, 'Signed in with Google')
-    const target = next.startsWith('/') && !next.startsWith('//') ? next : '/'
     return NextResponse.redirect(`${origin}${target}`, 303)
   } catch (error) {
     if (error instanceof AuthError && error.status === 403) return back('blocked')

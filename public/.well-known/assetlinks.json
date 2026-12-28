@@ -1,8 +1,15 @@
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "online.bappi.app",
-    "sha256_cert_fingerprints": ["61:7D:E3:80:31:1E:D5:24:13:E2:59:A5:25:BA:D6:30:CB:A8:C1:91:CD:0C:6E:41:88:4A:5E:F4:91:56:94:F2"]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "online.bappi.app",
+      "sha256_cert_fingerprints": [
+        "61:7D:E3:80:31:1E:D5:24:13:E2:59:A5:25:BA:D6:30:CB:A8:C1:91:CD:0C:6E:41:88:4A:5E:F4:91:56:94:F2"
+      ]
+    }
   }
-}]
+]
