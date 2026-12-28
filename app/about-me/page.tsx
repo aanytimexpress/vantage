@@ -130,8 +130,8 @@ export default async function Page() {
     </section>
 
     <section className="me-in me-end">
-      <h2>Want to work together?</h2>
-      <p>Write to me from the contact page or send a message on Facebook.</p>
+      <h2>Need any help?</h2>
+      <p>If you are stuck with a tool or a template, write to me from the contact page or send a message on Facebook.</p>
       <div className="me-links"><Link href="/contact"><Mail size={20} aria-hidden="true" /> Contact</Link>{fbLink}</div>
     </section>
     <StructuredData data={profileData()} />
