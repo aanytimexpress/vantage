@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 type Online = { id: number; name: string; role: string; avatarUrl: string | null; page: string | null }
 // The page someone is on, in the words of the menu.
@@ -17,14 +17,12 @@ export function Face({ name, avatarUrl, size = 28, color }: { name: string; avat
     : <span className="face" style={{ width: size, height: size, fontSize: size * 0.4, background: color }} aria-hidden="true">{initialsOf(name)}</span>
 }
 
-// Who is on the site right now, in the header. Every tab pings every 25 seconds. Signed-in people see faces and can
-// open the list; visitors only see how many are online (the server never sends them names).
-export default function LiveUsers() {
-  const [users, setUsers] = useState<Online[]>([])
-  const [guests, setGuests] = useState(0)
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
+type Now = { users: Online[]; guests: number }
+const NOW = 'bappi-online'
+let latest: Now = { users: [], guests: 0 }
 
+// Tells the site this person is here (every tab, every 25 seconds) and passes on who else is. Sits in the header, shows nothing.
+export function Presence() {
   useEffect(() => {
     let guestId = ''
     try {
@@ -34,33 +32,29 @@ export default function LiveUsers() {
     const ping = () => {
       if (document.visibilityState === 'hidden') return
       fetch('/api/presence', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guestId, page: window.location.pathname }) })
-        .then(r => r.json()).then(d => { setUsers(d.users ?? []); setGuests(d.guests ?? 0) }).catch(() => {})
+        .then(r => r.json()).then(d => { latest = { users: d.users ?? [], guests: d.guests ?? 0 }; window.dispatchEvent(new Event(NOW)) }).catch(() => {})
     }
     ping()
     const timer = window.setInterval(ping, 25000)
     document.addEventListener('visibilitychange', ping)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', ping) }
   }, [])
-  useEffect(() => {
-    if (!open) return
-    const close = (event: MouseEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false) }
-    const esc = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
-  }, [open])
+  return null
+}
 
-  if (!users.length) return guests ? <span className="live-btn live-plain"><span className="live-dot" aria-hidden="true" /><span className="live-count">{guests}<span className="live-word"> online</span></span></span> : null
-  const color = (id: number) => COLORS[id % COLORS.length]
-  return <div className="live" ref={box}>
-    <button className="live-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-haspopup="dialog" aria-label={`${users.length} online now. Show who.`}>
-      <span className="live-dot" aria-hidden="true" />
-      <span className="live-faces" aria-hidden="true">{users.slice(0, 3).map(u => <Face key={u.id} name={u.name} avatarUrl={u.avatarUrl} size={26} color={color(u.id)} />)}</span>
-      <span className="live-count">{users.length}<span className="live-word"> online</span></span>
-    </button>
-    {open && <div className="live-menu" role="dialog" aria-label="Online now">
-      <p className="live-title"><span className="live-dot" aria-hidden="true" /> Online now</p>
-      <ul>{users.map(u => <li key={u.id}><span className="live-face"><Face name={u.name} avatarUrl={u.avatarUrl} size={36} color={color(u.id)} /></span><div><strong>{u.name}</strong><span>{pageName(u.page)}</span></div></li>)}</ul>
-      {guests > 0 && <p className="live-guests">{guests} {guests === 1 ? 'guest' : 'guests'}</p>}
-    </div>}
-  </div>
+// "Online now" on the home page: faces, names and the page each one is on. Only for signed-in people
+// (the server sends names to nobody else), so a visitor sees no section at all.
+export default function OnlineNow() {
+  const [{ users, guests }, setNow] = useState<Now>(latest)
+  useEffect(() => {
+    const on = () => setNow(latest)
+    on()
+    window.addEventListener(NOW, on)
+    return () => window.removeEventListener(NOW, on)
+  }, [])
+  if (!users.length) return null
+  return <section className="lp2-sec online" aria-labelledby="home-online">
+    <div className="online-head"><h2 className="hv-title" id="home-online">Online now</h2><p>{users.length} {users.length === 1 ? 'member' : 'members'}{guests > 0 && ` and ${guests} ${guests === 1 ? 'guest' : 'guests'}`}</p></div>
+    <ul className="online-list">{users.map(u => <li key={u.id}><span className="online-face"><Face name={u.name} avatarUrl={u.avatarUrl} size={42} color={COLORS[u.id % COLORS.length]} /></span><div><strong>{u.name}</strong><span>{pageName(u.page)}</span></div></li>)}</ul>
+  </section>
 }

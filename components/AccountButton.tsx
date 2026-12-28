@@ -7,14 +7,14 @@ import { LayoutGrid } from '@/components/icons/LayoutGrid'
 import { LogOut } from '@/components/icons/LogOut'
 import { Shield } from '@/components/icons/Shield'
 import { UserRound } from '@/components/icons/UserRound'
-import LiveUsers, { Face } from './LiveUsers'
+import { Face } from './LiveUsers'
 import ThemeToggle from './ThemeToggle'
 
 type Me = { id: number; name: string; email: string; role: 'super_admin' | 'admin' | 'user'; avatarUrl?: string | null }
 export const roleLabel = { super_admin: 'Super admin', admin: 'Admin', user: 'Member' } as const
 
 export default function AccountButton() {
-  return <><LiveUsers /><ThemeToggle /><Account /></>
+  return <><ThemeToggle /><Account /></>
 }
 
 function Account() {

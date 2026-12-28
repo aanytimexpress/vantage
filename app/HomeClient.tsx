@@ -18,6 +18,7 @@ import { Tags } from '@/components/icons/Tags'
 import { Wand2 } from '@/components/icons/Wand2'
 import { X } from '@/components/icons/X'
 import { Zap } from '@/components/icons/Zap'
+import OnlineNow from '@/components/LiveUsers'
 import ToolIcon from '@/components/ToolIcon'
 import { useTools, type ToolsData } from '@/components/useTools'
 import NewYearGreeting from '@/components/NewYear'
@@ -154,6 +155,8 @@ export default function Home({ initialTools, initialSite, initialStats, guideCou
         <h2 className="hv-title">For the team</h2>
         <div className="lp-team-grid">{team.map(t => card(t, 'sm'))}</div>
       </section>}
+
+      <OnlineNow />
 
       {site?.developer.show && <section className="lp-sec lp-dev lp2-dev" id="developer">
         <img src={site.developer.photoUrl || '/developer.jpg'} alt={site.developer.name} />
