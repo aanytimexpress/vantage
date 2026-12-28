@@ -9,6 +9,7 @@ import './polish.css'
 import './site.css'
 import './theme-aurora.css'
 import './header.css'
+import './app-mode.css'
 import { getSite } from '@/lib/site'
 import GlobalNav from '@/components/GlobalNav'
 import { VisitBeacon } from '@/components/VisitCounter'
@@ -20,6 +21,7 @@ import AdSenseScript from '@/components/AdSenseScript'
 import MessagesDock from '@/components/MessagesDock'
 import NotInEmbed from '@/components/NotInEmbed'
 import PushPrompt from '@/components/PushPrompt'
+import AppShell from '@/components/AppShell'
 
 const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap' })
 const figtree = Figtree({ subsets: ['latin'], variable: '--font-figtree', display: 'swap' })
@@ -56,6 +58,10 @@ export default function RootLayout({
     <html lang="en" className={`${bricolage.variable} ${figtree.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('jb-theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}" }} />
+        {/* Installed app (PC/phone install, Android APK): marked before the first paint so the app look (components/AppShell.tsx,
+            html.pwa in platform.css) shows at once; no ads inside the app; a short splash on the first open of a session;
+            no accidental zoom. The normal website is not touched by any of this. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{var m=function(q){return window.matchMedia(q).matches},s=m('(display-mode: standalone)')||m('(display-mode: minimal-ui)')||navigator.standalone===true||document.referrer.indexOf('android-app://')===0||sessionStorage.getItem('bappi-app')==='1'||/[?&]app=1(&|$)/.test(location.search);if(s){sessionStorage.setItem('bappi-app','1');var d=document.documentElement;d.classList.add('pwa');(window.adsbygoogle=window.adsbygoogle||[]).pauseAdRequests=1;if(!sessionStorage.getItem('bappi-splash')){sessionStorage.setItem('bappi-splash','1');d.classList.add('pwa-splash')}var z=function(){var v=document.querySelector('meta[name=viewport]');if(v&&v.content.indexOf('maximum-scale')<0)v.content+=',maximum-scale=1'};z();document.addEventListener('DOMContentLoaded',z)}}catch(e){}" }} />
         {/* Google AdSense (site verification and ads), left off the encrypted Messages page */}
         <AdSenseScript />
       </head>
@@ -72,6 +78,7 @@ export default function RootLayout({
           <SiteFooter />
           <MessagesDock />
           <PushPrompt />
+          <AppShell />
         </NotInEmbed>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
