@@ -57,13 +57,13 @@ export default function GlobalNav() {
 
   return <header className="gnav">
     <div className="gnav-in">
-      <button className="gnav-burger" onClick={() => setDrawer(d => !d)} aria-label={drawer ? 'Close menu' : 'Open menu'} aria-expanded={drawer}>{drawer ? <X size={20} /> : <Menu size={20} />}</button>
-      <Link href="/" className="gnav-brand"><img src="/logo-112.webp" alt="" width={34} height={34} /><span><strong>BAPPI</strong></span></Link>
+      <div className="gnav-left"><button className="gnav-burger" onClick={() => setDrawer(d => !d)} aria-label={drawer ? 'Close menu' : 'Open menu'} aria-expanded={drawer}>{drawer ? <X size={20} /> : <Menu size={20} />}</button>
+      <Link href="/" className="gnav-brand"><img src="/logo-112.webp" alt="" width={34} height={34} /><span><strong>BAPPI</strong></span></Link></div>
       {/* Black & White (the image converter; every other tool is on the All tools page, linked in the footer), Metadata (the Adobe Stock generator), Batch (Template CSV, approved accounts only), Scripts and Extensions (two lists of the same library), and Team hours (signed-in members only). */}
       <nav className="gnav-links" aria-label="Main">
         {/* ALPHA 12, the encrypted messenger, for everyone (a visitor who isn't signed in is sent to sign in first).
             A plain link (full page load) on purpose: see components/AdSenseScript.tsx. */}
-        <a href="/messages" onClick={openAlpha} className={`gnav-all gnav-alpha${path?.startsWith('/messages') ? ' on' : ''}`}><MessageCircle size={15} aria-hidden="true" /> ALPHA 12<i className="gnav-new">NEW</i></a>
+        <a href="/messages" onClick={openAlpha} className={`gnav-all gnav-alpha${path?.startsWith('/messages') ? ' on' : ''}`}><MessageCircle size={15} aria-hidden="true" /> ALPHA 12</a>
         <Link href={BW} className={`gnav-all${path?.startsWith(BW) ? ' on' : ''}`}>Black &amp; White</Link>
         <Link href={META} className={`gnav-all${path?.startsWith(META) ? ' on' : ''}`}>Metadata</Link>
         <Link href="/batch" className={`gnav-all${path?.startsWith('/batch') ? ' on' : ''}`}>Batch</Link>

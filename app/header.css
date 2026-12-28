@@ -1,0 +1,67 @@
+/* ===== Header: three floating pills (logo, menu, account) and who is online. Loaded after theme-aurora.css. =====
+   The bar stays 66px tall (10 + 56), because Metadata, Batch, File review and the admin side bar stick right under it.
+   The frosted glass sits on ::before, not on the pill, so menus that open from a pill can still be placed on the screen. */
+:root { --island: rgba(255, 255, 255, .94); --island-shadow: 0 14px 30px -18px rgba(30, 34, 80, .5); --on-bg: #0e1030; --on-text: #fff; --live-bg: #e3f5ea; --live-text: #11693a; }
+:root:not([data-theme="light"]) { --island: rgba(24, 28, 60, .9); --island-shadow: 0 14px 30px -18px rgba(0, 0, 0, .8), inset 0 0 0 1px rgba(255, 255, 255, .08); --on-bg: #f5f6ff; --on-text: #0e1030; --live-bg: rgba(47, 191, 113, .16); --live-text: #7be3a6; }
+:root:root .gnav { pointer-events: none; }
+:root:root .gnav-in { justify-content: space-between; gap: 12px; max-width: 1400px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.gnav-left, .gnav-in .gnav-links, .gnav-in .gnav-right { position: relative; flex: none; display: flex; align-items: center; height: 56px; border-radius: 99px; pointer-events: auto; }
+.gnav-left::before, .gnav-in .gnav-links::before, .gnav-in .gnav-right::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--island); box-shadow: var(--island-shadow); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.gnav-left, .gnav-in .gnav-links, .gnav-in .gnav-right { isolation: isolate; }
+.gnav-left { padding: 0 20px 0 11px; }
+.gnav-in .gnav-links { gap: 0; padding: 0 10px; }
+.gnav-in .gnav-links .gnav-all { height: 38px; padding: 0 13px; border-radius: 99px; font-size: 14.5px; }
+.gnav-in .gnav-links > .gnav-alpha { height: 38px; font-weight: 700; margin: 0 6px 0 0; }
+:root:root .gnav-in .gnav-links .gnav-all.on:not(.gnav-alpha) { background: var(--on-bg); color: var(--on-text); }
+.gnav-in .gnav-right { gap: 4px; margin: 0; padding: 0 10px; }
+.gnav-right .gnav-msg, .gnav-right .nb-bell, .gnav-right .theme-btn { background: none; }
+.gnav-right .gnav-msg:hover, .gnav-right .gnav-msg.on, .gnav-right .nb-bell:hover, .gnav-right .nb-bell[aria-expanded="true"], .gnav-right .theme-btn:hover { background: var(--hover); }
+.gnav-right .acct, .gnav-right .acct-skel { margin-left: 4px; }
+:root:root .gnav-right .acct-login { height: 38px; margin-left: 4px; padding: 0 16px; border-radius: 99px; }
+.gnav-drawer { pointer-events: auto; }
+
+/* Who is online */
+.gnav-right .live-btn { order: 0; height: 38px; margin-right: 4px; padding: 0 14px 0 7px; border-radius: 99px; background: var(--live-bg); color: var(--live-text); font-size: 14px; white-space: nowrap; }
+.gnav-right .live { order: -1; }
+.gnav-right .live-plain { order: -1; padding-left: 13px; }
+.gnav-right button.live-btn:hover { filter: brightness(.97); }
+.gnav-right .live-faces .face { margin-left: -8px; box-shadow: 0 0 0 2px var(--island); }
+.gnav-right .live-faces .face:first-child { margin-left: 0; }
+.gnav-right button.live-btn > .live-dot { display: none; }
+/* The list hangs from the whole pill, and an open menu lies over the chat popup. */
+.gnav-right .live { position: static; }
+.gnav:has(.gnav-right [aria-expanded="true"]) { z-index: 950; }
+:root:root .live-menu { top: calc(100% + 8px); width: 290px; max-height: min(480px, calc(100dvh - 100px)); padding: 14px; border-radius: 20px; }
+.live-title { gap: 11px; margin: 2px 6px 8px; color: var(--head); font-size: 15px; letter-spacing: 0; text-transform: none; }
+.live-menu li { gap: 12px; padding: 6px; border-radius: 12px; }
+.live-menu li > div { min-width: 0; }
+.live-menu li strong { overflow: hidden; font-size: 15px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.live-menu li div > span { font-size: 13px !important; }
+.live-menu li > .live-face { position: relative; display: block; flex: none; line-height: 0; }
+.live-face .face { line-height: 1; }
+.live-face::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border: 2px solid var(--glass-solid); border-radius: 50%; background: var(--green); box-sizing: content-box; }
+.live-guests { margin: 8px 6px 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+
+/* Not enough room for three pills with the whole menu: tighter first, then the menu goes behind the button. */
+@media (max-width: 1400px) { .gnav-in .gnav-links .gnav-all { padding: 0 10px; font-size: 14px; } .gnav-left { padding-right: 16px; } }
+@media (max-width: 1240px) {
+  .gnav-in .gnav-links { display: none; }
+  .gnav-burger { display: grid; margin-right: 8px; border-radius: 50%; background: none; }
+  .gnav-left { padding-left: 8px; }
+  :root:root .gnav-drawer { max-width: 1400px; margin: 8px auto 0; border: 0; border-radius: 20px; max-height: calc(100dvh - 90px); }
+}
+@media (max-width: 640px) {
+  :root:root .gnav { padding: 10px 10px 0; }
+  .gnav-in .gnav-right { gap: 0; padding: 0 8px; }
+  .gnav-left { padding-right: 14px; }
+  .gnav-burger { margin-right: 2px; }
+  .gnav-right .live-btn { height: 32px; margin-right: 2px; padding: 0 10px; gap: 6px; font-size: 13px; }
+  .gnav-right button.live-btn > .live-dot { display: block; }
+  .live-word { display: none; }
+  :root:root .live-menu { position: fixed; top: 74px; left: 10px; right: 10px; width: auto; }
+}
+@media (max-width: 480px) { .gnav-brand span { display: none; } .gnav-left { padding: 0 11px 0 4px; } }
+
+/* Home: the first screen's background runs up behind the pills, so no edge shows under them. */
+:root:root .lp2 .lp2-hero { margin-top: -66px; min-height: 656px; padding-top: 106px; }
+@media (max-width: 900px) { :root:root .lp2 .lp2-hero { min-height: 0; padding-top: 138px; } }
