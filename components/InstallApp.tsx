@@ -3,19 +3,13 @@
 import { useEffect, useState } from 'react'
 import { Download } from '@/components/icons/Download'
 import { X } from '@/components/icons/X'
+import AppDownloads from '@/components/AppDownloads'
 
 // "App" in the header. Hidden inside the installed app. Also registers the site's one service worker (public/push-sw.js,
 // the same file and scope ALPHA 12 notifications use) so the app has an offline screen.
-// Owner's ask (28 Dec 2026): the App button downloads the BAPPI app straight away: the Windows installer (.exe) on
-// Windows, the Android app (APK) on every other device but iPhone/iPad (which can't install an APK and get the Add to Home Screen steps). The file name carries the version, so
-// no browser or cache hands out an older APK; bump it together with versionCode in the Android project.
-const APK = '/download/bappi-v2.apk'
-// Windows gets the BAPPI desktop app installer instead (same rule: the version is in the file name).
-const EXE = '/download/BAPPI-Setup-1.0.0.exe'
-const isWindows = () => typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
+// App opens a small menu with both apps, Desktop app and Mobile app (components/AppDownloads.tsx).
 
 const standalone = () => typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: minimal-ui)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true || document.referrer.startsWith('android-app://') || /BappiApp\//.test(navigator.userAgent))
-const isIOS = () => typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
 // The installed app (PC, phone, Android APK) asks for one permission when it is first opened: location (owner's
 // rule). The position itself is not used, kept or sent anywhere. Everything else (notifications, camera and microphone
 // for ALPHA 12 calls, folders for Metadata, files) is asked only when that part is used. Asked once per device.
@@ -31,7 +25,7 @@ function askLocationOnce() {
 }
 
 export default function InstallApp() {
-  const [mode, setMode] = useState<'' | 'ios' | 'apk' | 'exe'>('')
+  const [mode, setMode] = useState<'' | 'on'>('')
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
@@ -40,7 +34,7 @@ export default function InstallApp() {
       if (document.readyState === 'complete') setTimeout(reg, 1500); else window.addEventListener('load', () => setTimeout(reg, 1500), { once: true })
     }
     if (standalone()) { document.documentElement.classList.add('pwa'); askLocationOnce(); return }
-    setMode(isIOS() ? 'ios' : isWindows() ? 'exe' : 'apk')
+    setMode('on')
   }, [])
 
   useEffect(() => {
@@ -51,19 +45,12 @@ export default function InstallApp() {
   }, [open])
 
   if (!mode) return null
-  if (mode === 'exe') return <div className="app-inst">
-    <a className="app-inst-btn" href={EXE} download="BAPPI-Setup.exe" aria-label="Download the BAPPI app for Windows" title="Download the BAPPI app for Windows"><Download size={16} aria-hidden="true" /><span>App</span></a>
-  </div>
-  if (mode === 'apk') return <div className="app-inst">
-    <a className="app-inst-btn" href={APK} download="BAPPI.apk" aria-label="Download the BAPPI Android app" title="Download the BAPPI Android app (APK)"><Download size={16} aria-hidden="true" /><span>App</span></a>
-  </div>
-
   return <div className="app-inst">
-    <button className="app-inst-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label="Install the BAPPI app" title="Install the BAPPI app"><Download size={16} aria-hidden="true" /><span>App</span></button>
-    {open && <div className="app-inst-pop" role="dialog" aria-label="Install the BAPPI app">
+    <button className="app-inst-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label="Get the BAPPI app" title="Get the BAPPI app"><Download size={16} aria-hidden="true" /><span>App</span></button>
+    {open && <div className="app-inst-pop wide" role="dialog" aria-label="Get the BAPPI app">
       <button className="app-inst-x" aria-label="Close" onClick={() => setOpen(false)}><X size={14} /></button>
-      <strong>BAPPI অ্যাপ ইনস্টল করুন</strong>
-      <ol><li>Safari-তে নিচের <b>Share</b> বাটনে চাপুন</li><li><b>Add to Home Screen</b> বেছে নিন, তারপর <b>Add</b></li></ol>
+      <strong>BAPPI অ্যাপ</strong>
+      <AppDownloads compact onPick={() => setOpen(false)} />
     </div>}
   </div>
 }

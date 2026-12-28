@@ -18,6 +18,7 @@ import { Tags } from '@/components/icons/Tags'
 import { Wand2 } from '@/components/icons/Wand2'
 import { X } from '@/components/icons/X'
 import { Zap } from '@/components/icons/Zap'
+import AppDownloads from '@/components/AppDownloads'
 import OnlineNow from '@/components/LiveUsers'
 import ToolIcon from '@/components/ToolIcon'
 import { useTools, type ToolsData } from '@/components/useTools'
@@ -119,6 +120,12 @@ export default function Home({ initialTools, initialSite, initialStats, guideCou
     </section>
 
     <div className="home-wrap lp-wrap">
+      {/* BAPPI apps for PC and phone, right under the headline (owner's ask, 28 Dec 2026); hidden inside the apps */}
+      <section className="lp2-apps" aria-labelledby="home-apps">
+        <h2 id="home-apps">BAPPI app download korun</h2>
+        <AppDownloads />
+      </section>
+
       <section className="lp2-numbers" aria-label="BAPPI in numbers">
         {numbers.map(([value, label, icon]) => <div key={label} className="lp2-num"><span className="lp2-num-ic" aria-hidden="true">{icon}</span><strong>{value}</strong><span>{label}</span></div>)}
       </section>
