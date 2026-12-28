@@ -72,7 +72,7 @@ export default function InstallApp() {
       {mode === 'ios'
         ? <ol><li>Safari-তে নিচের <b>Share</b> বাটনে চাপুন</li><li><b>Add to Home Screen</b> বেছে নিন, তারপর <b>Add</b></li></ol>
         : <>
-          <span>নিজের উইন্ডোতে খুলবে, ব্রাউজারের ঠিকানা-বার ছাড়া। হোম স্ক্রিন থেকে সরাসরি।</span>
+          <span>নিজের উইন্ডোতে খুলবে, ব্রাউজারের ঠিকানা-বার ছাড়া। ডেস্কটপ বা হোম স্ক্রিন থেকে সরাসরি।</span>
           <div className="app-inst-btns">
             {ev.current && <button className="app-inst-go" onClick={installNow}>এখনই ইনস্টল</button>}
             {apk && <a className="app-inst-apk" href={APK} download>Android APK</a>}
