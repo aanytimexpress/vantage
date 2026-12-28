@@ -87,5 +87,5 @@ html.pwa .home-wrap { padding-top: 14px; }
   html.pwa .ht-grid > a strong { font-size: 16px; }
 }
 /* the top bar always stays at the top, solid like an app bar */
-html.pwa .gnav, :root:root html.pwa .gnav { position: sticky; top: 0; z-index: 860; padding-top: 0; background: color-mix(in srgb, #0d0c1d 94%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 1px 0 rgba(139, 92, 246, .22); }
+html.pwa.pwa .gnav { position: sticky; top: 0; z-index: 860; padding-top: 0; background: color-mix(in srgb, #0d0c1d 94%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 1px 0 rgba(139, 92, 246, .22); }
 :root[data-theme="light"].pwa .gnav { background: color-mix(in srgb, #ffffff 94%, transparent); box-shadow: 0 1px 0 rgba(20, 18, 31, .1); }
