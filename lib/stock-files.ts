@@ -5,7 +5,7 @@
 export const TEMPLATE_EXT = /\.(ait|ai|indt|indd|psdt|psd|psb)$/i
 import { Decompress as Zstd } from 'fzstd' // Illustrator 2024+ keeps its document data Zstandard-compressed
 import { fromPoints, isA4, sizeText, unitForPoints } from './print-size'
-import { indesignPages, indesignPageSize, isIndesignFile } from './indesign'
+import { adler32, indesignPages, indesignPageSize, indesignXmp, isIndesignFile } from './indesign'
 
 const enc = new TextEncoder()
 const utf8 = new TextDecoder('utf-8')
@@ -20,19 +20,28 @@ function indexOf(hay: Uint8Array, needle: Uint8Array, from = 0) {
   return -1
 }
 
-// Every XMP packet in the file, with its byte range.
+// Every XMP packet in the file, with its byte range. A database or a compressed part of a file can hold the
+// beginning of a packet without its end: such a beginning is skipped, so a packet never spans binary data (the end
+// is always matched with the nearest beginning before it), and a packet that isn't clean text is not one at all.
+const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 function packets(bytes: Uint8Array) {
   const begin = enc.encode('<?xpacket begin='), endTag = enc.encode('<?xpacket end=')
   const out: { start: number; end: number; text: string }[] = []
-  for (let i = indexOf(bytes, begin); i !== -1; i = indexOf(bytes, begin, i + 1)) {
+  for (let i = indexOf(bytes, begin); i !== -1;) {
     const e = indexOf(bytes, endTag, i)
     if (e === -1) break
+    for (let next = indexOf(bytes, begin, i + 1); next !== -1 && next < e; next = indexOf(bytes, begin, i + 1)) i = next
     const close = bytes.indexOf(0x3e, e) // the ">" of <?xpacket end="w"?>
     if (close === -1) break
-    out.push({ start: i, end: close + 1, text: utf8.decode(bytes.subarray(i, close + 1)) })
-    i = close
+    const text = close - e < 40 ? cleanText(bytes.subarray(i, close + 1)) : null
+    if (text !== null) out.push({ start: i, end: close + 1, text })
+    i = indexOf(bytes, begin, close)
   }
   return out
+}
+// The bytes as text, or null when they are not plain UTF-8 text (writing them back would then change them).
+function cleanText(b: Uint8Array): string | null {
+  try { const t = strict.decode(b); return /[\0-\x08\x0b\x0c\x0e-\x1f]/.test(t) ? null : t } catch { return null }
 }
 // The app that made each kind of template file, as it appears in xmp:CreatorTool.
 const APP: [RegExp, RegExp][] = [[/\.(ait|ai)$/i, /illustrator/i], [/\.(indt|indd)$/i, /indesign/i], [/\.(psdt|psd|psb)$/i, /photoshop/i]]
@@ -48,11 +57,14 @@ const dateOf = (t: string) => Date.parse(t.match(/xmp:MetadataDate(?:>|=")\s*([^
 const docId = (t: string) => t.match(/xmpMM:DocumentID(?:>|=")\s*([^<"]+)/)?.[1]?.trim() ?? ''
 const listedIds = (t: string) => new Set([...t.matchAll(/stRef:documentID(?:>|=")\s*([^<"]+)/g)].map(m => m[1].trim()))
 const mainPacket = (bytes: Uint8Array, name = '') => {
+  // InDesign says itself where the document's packet is.
+  const own = indesignXmp(bytes), ownText = own && cleanText(bytes.subarray(own.start, own.end))
+  if (own && ownText) return { start: own.start, end: own.end, text: ownText }
   let all = packets(bytes).filter(p => /<x:xmpmeta/.test(p.text))
   if (!all.length) return null
   const lists = all.map(p => ({ id: docId(p.text), refs: listedIds(p.text) }))
-  const own = all.filter((p, i) => { const id = lists[i].id; return !id || !lists.some((o, j) => j !== i && o.id !== id && o.refs.has(id)) })
-  if (own.length) all = own
+  const notPlaced = all.filter((p, i) => { const id = lists[i].id; return !id || !lists.some((o, j) => j !== i && o.id !== id && o.refs.has(id)) })
+  if (notPlaced.length) all = notPlaced
   const app = APP.find(([ext]) => ext.test(name))?.[1]
   const creator = (t: string) => t.match(/xmp:CreatorTool(?:>|=")\s*([^<"]+)/)?.[1] ?? ''
   const score = (t: string) => (app && app.test(creator(t)) ? 4 : 0) + (hasPages(t) ? 2 : 0) + (/xmpTPg:MaxPageSize/.test(t) ? 1 : 0)
@@ -358,25 +370,20 @@ const dcBlock = (title: string, keywords: string[], comment?: string) =>
   `</rdf:Description>`
 
 export type TemplateResult = { bytes: Uint8Array; keywords: number }
-// Old keyword lists in any other readable XMP of the file (a second packet, an embedded image's metadata) are
-// overwritten with spaces of the same length, so no app can add them to the new list. Byte length stays the same.
-function blankOtherTags(out: Uint8Array, keepFrom: number, keepTo: number) {
-  const text = new TextDecoder('latin1').decode(out)
-  const re = /<dc:subject\b[^>]*\/>|<dc:subject\b[\s\S]{0,200000}?<\/dc:subject>/g
-  for (let m = re.exec(text); m; m = re.exec(text)) {
-    if (m.index >= keepFrom && m.index < keepTo) continue
-    out.fill(0x20, m.index, m.index + m[0].length)
-  }
-}
 // Title and keywords into the template's own XMP, in place. The packet keeps its exact byte length
 // (Adobe apps leave padding for this), so the rest of the file is untouched: every length and offset
 // a PDF, InDesign or Photoshop file records about itself stays correct. If the padding is too small for
-// every keyword, fewer keywords are written, but the title always goes in. Returns null only when the
-// file has no XMP packet at all.
+// every keyword, fewer keywords are written, but the title always goes in.
+// Only the bytes of that one packet change (and, in InDesign files, the packet's checksum). Other packets in the file belong to
+// placed graphics inside the design's own data and are never touched. Returns null when the packet can't be
+// written safely: the template is then left exactly as it is.
 export function writeTemplateMeta(bytes: Uint8Array, title: string, keywords: string[], name = ''): TemplateResult | null {
   keywords = finalTags(keywords)
+  title = title.replace(/[\0-\x1f]+/g, ' ').trim()
+  const ind = isIndesignFile(bytes) || /\.ind[td]$/i.test(name) ? indesignXmp(bytes) : undefined
+  if (ind === null) return null // InDesign, but not built as expected
   const p = mainPacket(bytes, name)
-  if (!p) return null
+  if (!p || (ind && p.start !== ind.start)) return null
   const closeMeta = p.text.lastIndexOf('</x:xmpmeta>')
   const endMarker = p.text.slice(p.text.lastIndexOf('<?xpacket end'))
   if (closeMeta === -1 || !p.text.includes('</rdf:RDF>')) return null
@@ -402,7 +409,7 @@ export function writeTemplateMeta(bytes: Uint8Array, title: string, keywords: st
       if (packet.length !== p.end - p.start) continue
       const out = bytes.slice()
       out.set(packet, p.start)
-      blankOtherTags(out, p.start, p.end)
+      if (ind) new DataView(out.buffer).setUint32(ind.checksumAt, adler32(out, ind.dataStart, ind.end), true)
       return { bytes: out, keywords: n }
     }
   }
@@ -418,8 +425,30 @@ const ucs2 = (s: string) => { const b = new Uint8Array(s.length * 2 + 2); for (l
 const short = (n: number) => new Uint8Array([n & 255, n >> 8])
 export const JPEG_RATING = 5
 
-function exifSegment(keywords: string[], comment: string) {
-  const entries: [number, number, number, Uint8Array][] = [ // tag, type (1 = BYTE, 3 = SHORT), count, value; sorted by tag
+// How the photo is turned and its print resolution, kept from the old EXIF: without them a phone photo would show
+// on its side and a 300 dpi picture would turn into 72 dpi.
+type ExifEntry = [number, number, number, Uint8Array]
+function keptExif(body: Uint8Array): ExifEntry[] {
+  try {
+    const t = body.subarray(6), dv = new DataView(t.buffer, t.byteOffset, t.byteLength)
+    const le = t[0] === 0x49
+    if (dv.getUint16(2, le) !== 42) return []
+    const out: ExifEntry[] = [], ifd = dv.getUint32(4, le), n = dv.getUint16(ifd, le)
+    for (let k = 0; k < n; k++) {
+      const at = ifd + 2 + k * 12, tag = dv.getUint16(at, le), type = dv.getUint16(at + 2, le)
+      if ((tag === 0x112 || tag === 0x128) && type === 3) out.push([tag, 3, 1, short(dv.getUint16(at + 8, le))])
+      if ((tag === 0x11a || tag === 0x11b) && type === 5) {
+        const v = new Uint8Array(8), o = dv.getUint32(at + 8, le), w = new DataView(v.buffer)
+        w.setUint32(0, dv.getUint32(o, le), true); w.setUint32(4, dv.getUint32(o + 4, le), true)
+        out.push([tag, 5, 1, v])
+      }
+    }
+    return out.sort((a, b) => a[0] - b[0])
+  } catch { return [] }
+}
+function exifSegment(keywords: string[], comment: string, kept: ExifEntry[] = []) {
+  const entries: ExifEntry[] = [ // tag, type (1 = BYTE, 3 = SHORT, 5 = RATIONAL), count, value; sorted by tag
+    ...kept,
     [0x4746, 3, 1, short(JPEG_RATING)], // Rating → 5 stars
     [0x4749, 3, 1, short(99)], // RatingPercent: Windows' value for 5 stars
     ...(comment ? [[0x9c9c, 1, 0, ucs2(comment)] as [number, number, number, Uint8Array]] : []), // XPComment → Comments
@@ -484,7 +513,7 @@ export function writeJpegMeta(src: Uint8Array, keywords: string[], comment: stri
   keywords = finalTags(keywords)
   if (src[0] !== 0xff || src[1] !== 0xd8) throw new Error('Not a JPEG file.')
   const keep: Uint8Array[] = []
-  let i = 2, jfif: Uint8Array | null = null
+  let i = 2, jfif: Uint8Array | null = null, kept: ExifEntry[] = []
   while (i < src.length) {
     if (src[i] !== 0xff) throw new Error('This JPEG could not be read.')
     const marker = src[i + 1]
@@ -492,18 +521,28 @@ export function writeJpegMeta(src: Uint8Array, keywords: string[], comment: stri
     if (marker === 0xda || marker === 0xd9) break // image data starts
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue }
     const len = (src[i + 2] << 8) | src[i + 3]
+    if (len < 2 || i + 2 + len > src.length) throw new Error('This JPEG could not be read.')
     const seg = src.subarray(i, i + 2 + len), body = seg.subarray(4)
+    if (marker === 0xe1 && !kept.length && startsWith(body, 'Exif')) kept = keptExif(body)
     const drop = marker === 0xe1 || marker === 0xed
       || (marker === 0xe2 && (startsWith(body, 'FPXR') || startsWith(body, 'MPF')))
     if (marker === 0xe0 && !jfif && startsWith(body, 'JFIF')) jfif = seg
     else if (!drop) keep.push(seg)
     i += 2 + len
   }
-  // The image data runs to the first end-of-image marker (inside it, 0xFF is always followed by 0x00 or a
-  // restart marker); whatever a camera or editor appended after that is left out.
+  if (src[i] !== 0xff || src[i + 1] !== 0xda) throw new Error('This JPEG has no image data.')
+  // The image data runs to the end-of-image marker; whatever a camera or editor appended after that is left out.
+  // Inside the data 0xFF is always followed by 0x00 or a restart marker. A progressive JPEG has tables between its
+  // scans, stepped over by their length so that nothing inside a table is taken for the end.
   let end = src.length
-  for (let j = i; j < src.length - 1; j++) if (src[j] === 0xff && src[j + 1] === 0xd9) { end = j + 2; break }
-  return concat(new Uint8Array([0xff, 0xd8]), ...(jfif ? [jfif] : []), exifSegment(keywords, comment), xmpSegment(keywords, comment), ...keep, src.subarray(i, end))
+  for (let j = i; j < src.length - 1;) {
+    const m = src[j + 1]
+    if (src[j] !== 0xff || m === 0xff) { j++; continue }
+    if (m === 0x00 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { j += 2; continue }
+    if (m === 0xd9) { end = j + 2; break }
+    j += 2 + Math.max(2, (src[j + 2] << 8) | src[j + 3])
+  }
+  return concat(new Uint8Array([0xff, 0xd8]), ...(jfif ? [jfif] : []), exifSegment(keywords, comment, kept), xmpSegment(keywords, comment), ...keep, src.subarray(i, end))
 }
 
 // Width and height of a JPEG, from its frame header (no decoding).
