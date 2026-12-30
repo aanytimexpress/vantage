@@ -100,3 +100,43 @@ function looseSize(b: Uint8Array): [number, number] | null {
   for (const v of votes.values()) if (!best || v.n > best.n) best = v
   return best ? best.size : null
 }
+
+// ---- The document's own XMP (title, keywords). An InDesign file is a database of 4096-byte pages, followed by
+// "contiguous objects": header GUID (16 bytes), object id, class id, data length, Adler-32 of the data, the data,
+// trailer GUID (16) and a copy of the four numbers. The document's XMP is one of those objects, its data being a 4-byte length
+// and the packet. The database before it is binary and checksummed page by page, so nothing there may ever be
+// changed, and the object's own checksum has to be written again whenever its packet changes: InDesign treats a
+// file whose checksum doesn't match as damaged and refuses to open it.
+const OBJ_HEAD = [0xde, 0x39, 0x39, 0x79, 0x51, 0x88, 0x4b, 0x6c, 0x8e, 0x63, 0xee, 0xf8, 0xae, 0xe0, 0xdd, 0x38]
+const OBJ_TAIL = [0xfd, 0xce, 0xdb, 0x70, 0xf7, 0x86, 0x4b, 0x4f, 0xa4, 0xd3, 0xc7, 0x28, 0xb3, 0x41, 0x71, 0x06]
+const PAGE = 4096
+export type IndesignXmp = { checksumAt: number; dataStart: number; start: number; end: number } // start/end: the packet itself
+
+export function adler32(b: Uint8Array, from = 0, to = b.length) {
+  let a = 1, c = 0
+  for (let i = from; i < to;) {
+    for (const stop = Math.min(to, i + 3800); i < stop; i++) { a += b[i]; c += a }
+    a %= 65521; c %= 65521
+  }
+  return ((c << 16) | a) >>> 0
+}
+
+/** Where the document's own XMP packet is, or null when the file isn't built as expected (then it must not be written). */
+export function indesignXmp(b: Uint8Array): IndesignXmp | null {
+  if (!isIndesignFile(b) || b.length < PAGE * 2) return null
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
+  // Two master pages: the one with the higher sequence number is current. Both start with the file GUID.
+  const seq = (at: number) => MAGIC.every((v, i) => b[at + i] === v) ? dv.getBigUint64(at + 264, true) : BigInt(-1)
+  const master = seq(PAGE) > seq(0) ? PAGE : 0
+  if (b[master + 24] !== 1) return null // 1 = little endian, what every current InDesign writes
+  let at = dv.getUint32(master + 280, true) * PAGE
+  const is = (guid: number[], o: number) => guid.every((v, i) => b[o + i] === v)
+  while (at > 0 && at + 64 <= b.length && is(OBJ_HEAD, at)) {
+    const len = dv.getUint32(at + 24, true), data = at + 32, end = data + len
+    if (end + 32 > b.length || !is(OBJ_TAIL, end)) return null
+    const inner = len > 64 ? dv.getUint32(data, true) : 0
+    if (inner === len - 4 && String.fromCharCode(...b.subarray(data + 4, data + 20)) === '<?xpacket begin=') return { checksumAt: at + 28, dataStart: data, start: data + 4, end }
+    at = end + 32
+  }
+  return null
+}

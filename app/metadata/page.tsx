@@ -40,6 +40,7 @@ import { addKeywords, AI_TAGS, categoryName, cleanKeywords, findBrand, MAX_KEYWO
 import { readJpegMeta } from '@/lib/template-csv/jpeg-meta'
 import { shortenA4 } from '@/lib/print-size'
 import { ADOBE, describeArt, jpegSize, readArtInfo, TEMPLATE_EXT, writeJpegMeta, writeTemplateMeta } from '@/lib/stock-files'
+import { indesignXmp, isIndesignFile } from '@/lib/indesign'
 import type JSZip from 'jszip'
 import '../tools/tools.css'
 import './metadata.css'
@@ -53,7 +54,7 @@ type Status = 'pending' | 'processing' | 'done' | 'failed'
 // A template folder from a ZIP: the template file, its JPG previews, and the size/pages line for Comments.
 // fileMb, thumb and prev feed the Adobe Stock checks: template size, and the Thumbnail.jpg / Preview1.jpg sizes (null = missing).
 // dir: where Thumbnail.jpg / Preview1.jpg belong (the template's folder). autoComment: what was read from the file.
-type Bundle = { zipId: string; folder: string; dir: string; ait: string | null; images: string[]; comment: string; autoComment: string; pagesUnsure?: boolean; written?: string; fileMb?: number; thumb?: [number, number] | null; prev?: [number, number] | null; thumbPath?: string; prevPath?: string }
+type Bundle = { zipId: string; folder: string; dir: string; ait: string | null; images: string[]; comment: string; autoComment: string; pagesUnsure?: boolean; damaged?: boolean; written?: string; fileMb?: number; thumb?: [number, number] | null; prev?: [number, number] | null; thumbPath?: string; prevPath?: string }
 type Item = { id: string; file: File; thumb: string; image?: string; hash?: string; category?: number; reused?: 'server' | 'local'; manual?: boolean; status: Status; title: string; keywords: string[]; templateType: string; error?: string; note?: string; busy?: '' | 'all' | 'title' | 'keywords'; selected: boolean; bundle?: Bundle; savedSig?: string }
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const dirOf = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
@@ -139,6 +140,14 @@ async function writeFile(root: Dir, path: string, bytes: Uint8Array) {
   const { dir, name } = await dirFor(root, path, true)
   const w = await (await dir.getFileHandle(name, { create: true })).createWritable()
   try { await w.write(new Blob([bytes as BlobPart])); await w.close() } catch (e) { await w.abort().catch(() => {}); throw e }
+  // Checked before the old file of a renamed template is removed.
+  if ((await (await dir.getFileHandle(name)).getFile()).size !== bytes.length) throw new Error(`${name} was not written completely`)
+}
+// The file as it is in the folder right now: a template edited in its own app after it was dropped here is never
+// replaced by the older copy this page has in memory. A file that can't be read is not written either.
+async function readFresh(root: Dir, path: string) {
+  const { dir, name } = await dirFor(root, path, false)
+  return new Uint8Array(await (await (await dir.getFileHandle(name)).getFile()).arrayBuffer())
 }
 async function removeFile(root: Dir, path: string) {
   try { const { dir, name } = await dirFor(root, path, false); await dir.removeEntry(name) } catch { /* already gone */ }
@@ -503,9 +512,10 @@ export default function AdobeMetadataGenerator() {
       // Prefer the template formats Adobe Stock asks for (.ait, .indt, .psdt) over a working copy of the same design.
       const ait = unit.templates.find(p => /\.(ait|indt|psdt)$/i.test(p)) ?? unit.templates[0] ?? null
       setZipBusy(`Reading ${folder}…`)
-      let comment = '', fileMb: number | undefined, pagesUnsure = false
+      let comment = '', fileMb: number | undefined, pagesUnsure = false, damaged = false
       if (ait) {
         const bytes = await zip.file(ait)!.async('uint8array')
+        damaged = /\.ind[td]$/i.test(ait) && (!isIndesignFile(bytes) || !indesignXmp(bytes))
         fileMb = bytes.length / 1048576
         const info = await readArtInfo(bytes, ait).catch(() => null)
         comment = info ? describeArt(info) : ''
@@ -528,7 +538,7 @@ export default function AdobeMetadataGenerator() {
       const blob = await zip.file(preview)!.async('blob')
       const img = new File([blob], baseName(preview), { type: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg' })
       accepted.push({ id: crypto.randomUUID(), file: img, thumb: URL.createObjectURL(img), status: 'pending', title: '', keywords: [], templateType: '', selected: true,
-        bundle: { zipId, folder, dir: dirOf(ait ?? preview), ait, images: pics.filter(p => /\.jpe?g$/i.test(p)), comment, autoComment: comment, pagesUnsure, fileMb, thumb, prev, thumbPath: pics.find(x => baseName(x) === ADOBE.thumbnail.name), prevPath: pics.find(x => baseName(x) === ADOBE.preview.name) } })
+        bundle: { zipId, folder, dir: dirOf(ait ?? preview), ait, images: pics.filter(p => /\.jpe?g$/i.test(p)), comment, autoComment: comment, pagesUnsure, damaged, fileMb, thumb, prev, thumbPath: pics.find(x => baseName(x) === ADOBE.thumbnail.name), prevPath: pics.find(x => baseName(x) === ADOBE.preview.name) } })
     }
     setItems(c => [...c, ...accepted])
     void identify(accepted)
@@ -698,7 +708,7 @@ export default function AdobeMetadataGenerator() {
   // keywords and is renamed to the title, and missing or wrong-size Thumbnail.jpg / Preview1.jpg are made.
   // emit sends each file to its destination. In place, only files that belong to a template are touched, and
   // the item's paths are updated so a second save finds the renamed and newly made files.
-  const writeSource = async (src: { zip: JSZip; name: string }, list: Item[], emit: Emit, stats: Stats, onDisk: boolean) => {
+  const writeSource = async (src: { zip: JSZip; name: string }, list: Item[], emit: Emit, stats: Stats, onDisk: boolean, fresh?: (path: string) => Promise<Uint8Array>) => {
     const byPath = new Map<string, Item>()
     for (const i of list) { i.bundle!.images.forEach(p => byPath.set(p, i)); if (i.bundle!.ait) byPath.set(i.bundle!.ait, i) }
     // On disk, files of templates from the same folder that aren't being saved now (not generated or not
@@ -715,7 +725,7 @@ export default function AdobeMetadataGenerator() {
       const owner = byPath.get(entry.name) ?? (/\.jpe?g$/i.test(entry.name) ? (onDisk ? itemsRef.current.filter(i => i.bundle?.zipId === zipId) : list).filter(i => !i.bundle!.dir || entry.name.startsWith(i.bundle!.dir + '/')).sort((a, b) => b.bundle!.dir.length - a.bundle!.dir.length)[0] : undefined)
       const it = owner && list.find(l => l.id === owner.id)
       if (onDisk && (!it || others.has(entry.name))) continue // the rest of the folder is left exactly as it is
-      let bytes: Uint8Array = await entry.async('uint8array')
+      let bytes: Uint8Array = fresh ? await fresh(entry.name) : await entry.async('uint8array')
       let changed = false
       if (it) {
         const b = it.bundle!
@@ -761,7 +771,7 @@ export default function AdobeMetadataGenerator() {
     }))
   }
   const summary = (stats: Stats) => [stats.made ? `${stats.made} Adobe image${stats.made === 1 ? '' : 's'} made` : '',
-    stats.aitSkipped ? `${stats.aitSkipped} template file had no room for metadata inside` : '',
+    stats.aitSkipped ? `${stats.aitSkipped} template file kept exactly as it was (only renamed): metadata could not be written inside safely` : '',
     stats.jpgFailed ? `${stats.jpgFailed} JPG could not be written` : ''].filter(Boolean)
 
   // One ZIP with just the files: everything uploaded goes in side by side, each keeping only its own folders.
@@ -870,7 +880,7 @@ export default function AdobeMetadataGenerator() {
           return path
         }
         try {
-          await writeSource(src, group, emit, stats, true)
+          await writeSource(src, group, emit, stats, true, path => readFresh(root, path))
           group.forEach(i => update(i.id, { savedSig: sigOf(i), error: undefined }))
           const problems = summary(stats).filter(t => !/made$/.test(t))
           if (problems.length) say(problems.join(' · '))
@@ -890,6 +900,7 @@ export default function AdobeMetadataGenerator() {
     if (b) {
       if (!b.ait) out.push({ level: 'warn', text: 'No template file (.ait, .psdt or .indt) in this folder' })
       else if (!ADOBE.formats.test(b.ait)) out.push({ level: 'bad', text: `Adobe Stock only accepts .ait, .psdt or .indt. Save ${baseName(b.ait)} as a template` })
+      if (b.damaged) out.push({ level: 'bad', text: `${baseName(b.ait ?? '')} looks damaged and may not open in InDesign: use your original or backup copy. It will not be written to` })
       if (b.fileMb && b.fileMb > ADOBE.maxFileMb) out.push({ level: 'bad', text: `Template file is ${Math.round(b.fileMb)} MB; the limit is ${ADOBE.maxFileMb} MB` })
       if (b.ait && !b.comment) out.push({ level: 'warn', text: 'Size and page count not found: type them in Comments' })
       else if (b.pagesUnsure && b.comment === b.autoComment) out.push({ level: 'warn', text: 'The page count could not be read for certain: check it in Size & pages' })
