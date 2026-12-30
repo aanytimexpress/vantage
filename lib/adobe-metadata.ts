@@ -1,4 +1,6 @@
 // Adobe Stock title and keyword generation for the user's own design templates.
+import { fixKeywords, fixTitle, type DesignFormat } from './design-format'
+
 export type Mode = 'all' | 'title' | 'keywords'
 export type Metadata = { templateType: string; title: string; keywords: string[]; category: number }
 
@@ -21,8 +23,12 @@ const titleRules = `Title rules: one natural English title in Title Case (every 
 export const MAX_KEYWORDS = 40
 const keywordRules = `Keyword rules: up to 40 unique keywords (never more than 40) (aim for 35-40 when the design supports it). Adobe Stock only accepts SINGLE-WORD keywords: every keyword must be exactly one English word. Never a phrase (write "landing", "page" instead of "landing page"; "design", "template" instead of "design template") and never words glued together (no "designtemplate", "webdesign"). A normal hyphenated word like "e-commerce" counts as one word. The first 10 must be the most important: template type and primary subject first, then niche/industry and intended use. After that: design style, layout, visual elements, colors, typography, themes and audience. Lowercase, no filler words (and, the, for, with, of), no duplicates or near-duplicates (no simple plural/singular pairs), nothing that is not in or clearly conveyed by the design.`
 
-export function buildPrompt(mode: Mode, opts: { hint?: string; aiMade?: boolean; currentTitle?: string; currentKeywords?: string[]; avoid?: string[] }) {
+export function buildPrompt(mode: Mode, opts: { hint?: string; aiMade?: boolean; currentTitle?: string; currentKeywords?: string[]; avoid?: string[]; format?: DesignFormat }) {
+  const f = opts.format
+  if (f) opts = { ...opts, currentKeywords: opts.currentKeywords?.filter(k => !f.banned.has(k.toLowerCase())) }
   const context = [
+    ...(f?.facts ?? []),
+    f?.banned.size ? `Wrong for this design, never use in the title or keywords: ${[...f.banned].join(', ')}.` : '',
     opts.hint ? `Contributor note about this design (use only if it matches the image): ${opts.hint.slice(0, 300)}` : '',
     opts.avoid?.length ? `Never use these words in the title or keywords: ${opts.avoid.slice(0, 60).join(', ')}.` : '',
     opts.aiMade ? 'This asset was made with generative AI tools. The tags "ai" and "generative ai" are added automatically, so leave them out of your list.' : 'The asset was not made with generative AI. Do not use any AI-related keywords.',
@@ -91,14 +97,16 @@ export function titleCase(title: string) {
 }
 
 // Cleans the model's answer: valid JSON, unique keywords, at most 40, no AI words unless allowed.
-export function parseAnswer(text: string, aiMade: boolean, aiLast = false): Partial<Metadata> {
+export function parseAnswer(text: string, aiMade: boolean, aiLast = false, format?: DesignFormat): Partial<Metadata> {
   const start = text.indexOf('{'), end = text.lastIndexOf('}')
   if (start < 0 || end <= start) throw new Error('The AI answer was not in the expected format.')
   const raw = JSON.parse(text.slice(start, end + 1)) as { template_type?: unknown; title?: unknown; keywords?: unknown; category?: unknown }
   const out: Partial<Metadata> = {}
   if (typeof raw.template_type === 'string') out.templateType = raw.template_type.trim().slice(0, 60)
   if (typeof raw.title === 'string') out.title = titleCase(stripBrands(raw.title.replace(/\s+/g, ' ').replace(/[.]+$/, '').trim())).slice(0, 200)
-  if (Array.isArray(raw.keywords)) out.keywords = cleanKeywords(raw.keywords.filter((k): k is string => typeof k === 'string'), aiMade, MAX_KEYWORDS, aiLast)
+  if (format && out.title) out.title = titleCase(fixTitle(out.title, format)).slice(0, 200)
+  if (format?.sure) out.templateType = `${format.label} template`
+  if (Array.isArray(raw.keywords)) out.keywords = cleanKeywords(format ? fixKeywords(raw.keywords.filter((k): k is string => typeof k === 'string' && !findBrand(k)), format) : raw.keywords.filter((k): k is string => typeof k === 'string'), aiMade, MAX_KEYWORDS, aiLast)
   const cat = Number(raw.category)
   if (Number.isInteger(cat) && cat >= 1 && cat <= 21) out.category = cat
   return out
