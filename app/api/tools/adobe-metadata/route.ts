@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { buildPrompt, parseAnswer, SYSTEM, type Mode } from '@/lib/adobe-metadata'
+import { designFormat } from '@/lib/design-format'
 import { AiError, askVision, ensureAiTables, getAiSettings, PROVIDERS, targets } from '@/lib/ai'
 import { sql } from '@/lib/db'
 import { currentUser, isAdmin } from '@/lib/session'
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   if (!me) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
   const tool = (await getTools()).find(t => t.id === TOOL)
   if (tool && tool.status !== 'active') return NextResponse.json({ error: 'This tool is turned off right now.' }, { status: 403 })
-  const body = await request.json().catch(() => ({})) as { filename?: string; image?: string; mime?: string; mode?: Mode; hint?: string; aiMade?: boolean; aiLast?: boolean; avoid?: string[]; imageHash?: string; reuse?: boolean; currentTitle?: string; currentKeywords?: string[] }
+  const body = await request.json().catch(() => ({})) as { filename?: string; image?: string; mime?: string; mode?: Mode; hint?: string; aiMade?: boolean; aiLast?: boolean; avoid?: string[]; imageHash?: string; reuse?: boolean; currentTitle?: string; currentKeywords?: string[]; size?: string; folder?: string; file?: string }
   const filename = String(body.filename ?? 'image').slice(0, 200)
   const mode: Mode = body.mode === 'title' || body.mode === 'keywords' ? body.mode : 'all'
   const mime = MIMES.includes(body.mime ?? '') ? body.mime! : ''
@@ -51,7 +52,9 @@ export async function POST(request: Request) {
   if ((recent[0]?.n as number) >= s.perMinute) return NextResponse.json({ error: 'Too many requests in a minute. Wait a moment and it will continue.', code: 'rate_limited' }, { status: 429 })
 
   const avoid = Array.isArray(body.avoid) ? body.avoid.map(String).map(w => w.trim().toLowerCase()).filter(Boolean).slice(0, 60) : []
-  const prompt = buildPrompt(mode, { hint: body.hint, aiMade, avoid, currentTitle: body.currentTitle, currentKeywords: Array.isArray(body.currentKeywords) ? body.currentKeywords.slice(0, 49).map(String) : [] })
+  const text = (v: unknown) => typeof v === 'string' ? v.slice(0, 300) : ''
+  const format = designFormat({ size: text(body.size), folder: text(body.folder), file: text(body.file) })
+  const prompt = buildPrompt(mode, { format, hint: body.hint, aiMade, avoid, currentTitle: body.currentTitle, currentKeywords: Array.isArray(body.currentKeywords) ? body.currentKeywords.slice(0, 49).map(String) : [] })
   // Try the main provider, then the backup. Without a real backup, a busy Gemini model is retried once
   // with a sister model (same key): "high demand" is usually limited to one model at a time.
   // Everything stays inside the 60 second function limit.
@@ -73,7 +76,7 @@ export async function POST(request: Request) {
     last = target
     try {
       const answer = await askVision(s, target, SYSTEM, prompt, body.image, mime, budget)
-      const meta = parseAnswer(answer.text, aiMade, aiLast)
+      const meta = parseAnswer(answer.text, aiMade, aiLast, format)
       if (meta.keywords && avoid.length) meta.keywords = meta.keywords.filter(k => !avoid.includes(k))
       if ((mode !== 'keywords' && !meta.title) || (mode !== 'title' && !meta.keywords?.length)) throw new Error('The AI answer was incomplete.')
       const rows = await sql()`INSERT INTO metadata_generations (user_id, filename, title, keywords, template_type, status, provider, model, mode, input_tokens, output_tokens, image_hash, category)

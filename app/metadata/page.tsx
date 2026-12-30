@@ -620,7 +620,7 @@ export default function AdobeMetadataGenerator() {
     // failing. The item shows a countdown note meanwhile. A used-up daily limit stops the whole run.
     for (let wait = 0; ; wait++) {
       // A dropped connection or a server that timed out (no JSON answer) is treated like a busy AI: wait, try again.
-      const res = await fetch('/api/tools/adobe-metadata', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: nameOf(item), image, mime: 'image/jpeg', mode, hint, aiMade, aiLast, avoid: wordList(avoid), imageHash: itemsRef.current.find(i => i.id === item.id)?.hash ?? item.hash, reuse: false, currentTitle: item.title, currentKeywords: item.keywords }) })
+      const res = await fetch('/api/tools/adobe-metadata', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: nameOf(item), image, mime: 'image/jpeg', mode, hint, size: item.bundle?.comment ?? '', folder: item.bundle?.folder ?? '', file: item.bundle?.ait ? baseName(item.bundle.ait) : item.file.name, aiMade, aiLast, avoid: wordList(avoid), imageHash: itemsRef.current.find(i => i.id === item.id)?.hash ?? item.hash, reuse: false, currentTitle: item.title, currentKeywords: item.keywords }) })
         .catch(() => new Response('{}', { status: 599 }))
       const body = await res.json().catch(() => ({}))
       if (body.code === 'daily_quota') { stop.current = true; throw new Error(body.error) }
