@@ -2,20 +2,20 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import '../legal.css'
 
-export const metadata: Metadata = { title: 'Privacy policy', description: 'What BAPPI collects and how it is used.' }
+export const metadata: Metadata = { title: 'Privacy policy', description: 'What BAPPI keeps when you sign in, use a tool or write to us, how Google ads use cookies here, and how to have your data removed.' }
 
 export default function Page() {
   return <main className="home">
     <article className="legal">
       <h1>Privacy policy</h1>
-      <p className="legal-date">Last updated: 28 December 2026</p>
+      <p className="legal-date">Last updated: 31 December 2026</p>
       <p>This page explains what BAPPI collects when you use the site, and why.</p>
       <h2>Your account</h2>
       <p>When you sign in with Google or with email, we keep your name, email address, profile picture and the dates you signed in. We use them only to run your account.</p>
       <h2>Files you use in the tools</h2>
       <ul>
         <li>The image, design and file tools work inside your browser. Your files are not uploaded to our server.</li>
-        <li>The Adobe Stock Metadata Generator sends a small preview of each design to an AI provider (for example Google Gemini) so it can write keywords. We do not store the preview. The title, keywords and category it returns are saved in your history, which you can delete at any time.</li>
+        <li>The Adobe Stock Metadata Generator sends a small preview of each design, with its size, page count and the names of its folder and file, to an AI provider (for example Google Gemini) so it can write keywords. We do not store the preview. The title, keywords and category it returns are saved in your history, which you can delete at any time.</li>
         <li>File Review checks your files in your browser. It sends small copies of the preview and pages to the same AI provider to look for logos. The list of problems and a tiny picture of the thumbnail are saved in your account, so the next check can show what you fixed. You can delete each saved check on the File Review page. The template files are not uploaded.</li>
       </ul>
       <h2>Team hours</h2>

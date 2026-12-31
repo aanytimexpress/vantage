@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import StructuredData from '@/components/StructuredData'
+import { softwareData } from '@/lib/structured-data'
 import DetailsClient, { type DetailsData } from './DetailsClient'
 import { GET as readSoftware } from '@/app/api/software/[slug]/route'
 
@@ -12,14 +14,17 @@ async function load(slug: string): Promise<DetailsData | null> {
   } catch { return null }
 }
 
+// The name alone ("SCRIPT_BAPPI_V5_PREMIUM") says little in a search result, so what it is goes with it.
+const titleOf = (d: DetailsData) => d.category?.slug === 'scripts' ? `${d.item.name.replace(/_/g, ' ')}: script for Adobe Illustrator` : d.category?.slug === 'extensions' ? `${d.item.name.replace(/\s+[–-]\s+/, ': ')} (Chrome extension)` : d.item.name
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const data = await load((await params).slug)
-  return data ? { title: data.item.name, description: data.item.shortDesc || undefined } : { title: 'Software', robots: { index: false } }
+  return data ? { title: titleOf(data), description: data.item.shortDesc || undefined, alternates: { canonical: `/software-library/${data.item.slug}` } } : { title: 'Software', robots: { index: false } }
 }
 
 // Rendered on the server with the software's details in the HTML, then the browser takes over.
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const data = await load((await params).slug)
   if (!data) notFound()
-  return <DetailsClient initial={data} />
+  return <><DetailsClient initial={data} /><StructuredData data={softwareData(data.item, data.category?.slug)} /></>
 }
