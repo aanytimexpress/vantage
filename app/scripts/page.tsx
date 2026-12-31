@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import Link from 'next/link'
 import LibraryClient from '../software-library/LibraryClient'
 import { libraryList } from '@/lib/library-page'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Free Illustrator scripts for template designers', description: 'Free scripts we use ourselves to clean up Illustrator templates: whole-number font sizes, text box fixes, layer groups and a font report. For Windows.' }
+export const metadata: Metadata = pageMeta('/scripts', 'Free scripts we use ourselves to clean up Illustrator templates: whole-number font sizes, text box fixes, layer groups and a font report. For Windows.')
 
 export default async function Page() {
   return <>

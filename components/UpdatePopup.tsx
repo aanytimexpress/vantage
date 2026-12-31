@@ -21,7 +21,7 @@ const OLD_UPDATE = {
   button: 'পরে দেখব',
 }
 
-// The Messages launch notice replaces it once approved, and shows to every visitor (signed in or not).
+// The Messages launch notice replaces it once approved, and shows to signed-in users only: a visitor from a search engine sees the page, not a popup.
 const UPDATE = ANNOUNCE.live ? { ...OLD_UPDATE, id: ANNOUNCE.id } : OLD_UPDATE
 
 export default function UpdatePopup() {
@@ -31,7 +31,7 @@ export default function UpdatePopup() {
   useEffect(() => {
     let live = true
     fetch('/api/auth/me').then(r => r.json()).then(d => {
-      const id = d?.user?.id ?? (ANNOUNCE.live ? 'guest' : null)
+      const id = d?.user?.id
       if (!live || !id) return
       const k = `bappi-update-seen:${UPDATE.id}:${id}`
       let seen = false

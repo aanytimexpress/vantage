@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import Link from 'next/link'
 import { getSite } from '@/lib/site'
 import ContactForm from './ContactForm'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Contact', description: 'How to reach BAPPI with questions, feedback, bug reports or ideas for new tools.' }
+export const metadata: Metadata = pageMeta('/contact', 'How to reach BAPPI with questions, feedback, bug reports or ideas for new tools.')
 
 export default async function Page() {
   const { developer } = await getSite()
