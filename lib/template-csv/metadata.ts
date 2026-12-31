@@ -68,8 +68,12 @@ const CATEGORY_RULES: [string, string[]][] = [
   ["24", ["sticker set", "sticker", "label"]],
   ["23", ["invitation card", "gift card", "birthday card", "wedding invitation", "invitation", "greeting card"]],
   ["35", ["business proposal", "company proposal", "project proposal", "proposal"]],
+  // T-shirt designs go under 25 and checklists with the planners, as in the team's batches (Batch482, Dec 2026).
+  ["25", ["t-shirt", "t shirt", "tshirt", "tee shirt", "apparel design", "shirt design"]],
+  ["42", ["email newsletter", "email template"]],
+  ["15", ["checklist", "to do list", "to-do list", "habit tracker", "tracker"]],
   ["36", ["resume with cover letter", "resume", "cv"]],
-  ["34", ["photobook", "photo book", "cook book", "cookbook", "magazine", "portfolio", "newspaper", "annual report"]],
+  ["34", ["photobook", "photo book", "cook book", "cookbook", "magazine", "portfolio", "newspaper", "newsletter", "annual report"]],
   ["32", ["pattern set", "patterns", "pattern", "texture set", "texture", "backgrounds", "background"]],
   ["18", ["proposal presentation", "presentation", "pitch deck"]],
   ["19", ["flyer", "poster"]],

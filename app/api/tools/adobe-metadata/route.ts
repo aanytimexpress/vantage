@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   const avoid = Array.isArray(body.avoid) ? body.avoid.map(String).map(w => w.trim().toLowerCase()).filter(Boolean).slice(0, 60) : []
   const text = (v: unknown) => typeof v === 'string' ? v.slice(0, 300) : ''
   const format = designFormat({ size: text(body.size), folder: text(body.folder), file: text(body.file) })
-  const prompt = buildPrompt(mode, { format, hint: body.hint, aiMade, avoid, currentTitle: body.currentTitle, currentKeywords: Array.isArray(body.currentKeywords) ? body.currentKeywords.slice(0, 49).map(String) : [] })
+  const prompt = buildPrompt(mode, { format, name: [text(body.folder), text(body.file), text(body.filename)].filter(Boolean).join(' '), hint: body.hint, aiMade, avoid, currentTitle: body.currentTitle, currentKeywords: Array.isArray(body.currentKeywords) ? body.currentKeywords.slice(0, 49).map(String) : [] })
   // Try the main provider, then the backup. Without a real backup, a busy Gemini model is retried once
   // with a sister model (same key): "high demand" is usually limited to one model at a time.
   // Everything stays inside the 60 second function limit.

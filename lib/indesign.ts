@@ -24,14 +24,14 @@ export type IndesignPages = { count: number; sizes: [number, number][]; sure: bo
 export function indesignPages(b: Uint8Array): IndesignPages | null {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), end = b.length
   const u32 = (i: number) => i + 4 <= end ? dv.getUint32(i, true) : 0
-  const lists: number[][] = [], owners: number[] = [], bounds: { at: number; w: number; h: number }[] = []
+  const lists: number[][] = [], owners: number[] = [], bounds: { at: number; x: number; y: number; w: number; h: number }[] = []
   const typed = new Set<number>() // ids of every page, master pages too
   for (let i = 0; i + 12 <= end; i++) {
     if (b[i + 2] || b[i + 3]) continue
     const lo = b[i], hi = b[i + 1]
     if (lo === 0xdd && hi === 0x05 && u32(i + 4) === 32 && i + 40 <= end) {
       const x = dv.getFloat64(i + 8, true), y = dv.getFloat64(i + 16, true), w = dv.getFloat64(i + 24, true) - x, h = dv.getFloat64(i + 32, true) - y
-      if (Math.abs(x) < 15552 && Math.abs(y) < 15552 && w >= 9 && w <= 15552 && h >= 9 && h <= 15552) bounds.push({ at: i, w, h })
+      if (Math.abs(x) < 15552 && Math.abs(y) < 15552 && w >= 9 && w <= 15552 && h >= 9 && h <= 15552) bounds.push({ at: i, x, y, w, h })
     } else if (lo === 0x5b && hi === 0x01 && u32(i + 4) === 12) owners.push(i)
     else if (lo === 0x01 && hi === 0x05) {
       const len = u32(i + 4), n = u32(i + 8)
@@ -57,7 +57,25 @@ export function indesignPages(b: Uint8Array): IndesignPages | null {
   }
   const ownerOf = new Map<number, number>()
   for (const o of owners) { const at = follow(o, 0x5dd, 32); if (at > 0) ownerOf.set(at, u32(o + 8)) }
-  const pages = bounds.map(p => { const o = ownerOf.get(p.at) ?? (() => { const at = follow(p.at, 0x15b, 12); return at > 0 ? u32(at + 8) : 0 })(); return { ...p, spread: o } }).filter(p => p.spread)
+  const all = bounds.map(p => { const o = ownerOf.get(p.at) ?? (() => { const at = follow(p.at, 0x15b, 12); return at > 0 ? u32(at + 8) : 0 })(); return { ...p, spread: o } }).filter(p => p.spread)
+  // InDesign keeps old copies of objects it has rewritten (in free database pages), so a page can be found two or
+  // three times, in separate places in the file. The two pages of a facing spread sit side by side in one place.
+  // So for each spread: the most pages found together in one place (copies further than two database pages
+  // apart are another copy, not another page). Checked on Batch482 (30 Dec 2026, 27 INDT files): a 13-page
+  // calendar had read as 22 and a 16-page brochure as 24 before this.
+  const bySpread = new Map<number, typeof all>()
+  for (const p of all) { const l = bySpread.get(p.spread) ?? []; l.push(p); bySpread.set(p.spread, l) }
+  const pages: typeof all = []
+  for (const list of bySpread.values()) {
+    list.sort((a, z) => a.at - z.at)
+    let best: typeof all = [], run: typeof all = []
+    for (const p of list) {
+      if (run.length && p.at - run[run.length - 1].at > 8192) run = []
+      run.push(p)
+      if (run.length > best.length) best = [...run]
+    }
+    pages.push(...best)
+  }
   // A file saved many times may keep an old list too: the one that fits the table of objects is the right one.
   let best: IndesignPages | null = null
   for (const list of lists) {
@@ -66,7 +84,15 @@ export function indesignPages(b: Uint8Array): IndesignPages | null {
     const every = list.every(id => mine.some(p => p.spread === id))
     const order = new Map(list.map((id, n) => [id, n]))
     const sizes = [...mine].sort((a, z) => order.get(a.spread)! - order.get(z.spread)! || a.at - z.at).map(p => [p.w, p.h] as [number, number])
-    const found: IndesignPages = { count: Math.max(mine.length, list.length), sizes, sure: every && mine.length + masters === typed.size }
+    // Pages per spread, in order. In a facing-pages document the inside spreads have two pages; a part that crosses a
+    // database page can't be read, so an inside spread found with one page while most have two counts as two (the
+    // answer is then marked not sure, so the card asks the designer to check it).
+    const per = list.map(id => mine.filter(p => p.spread === id).length || 1)
+    const inside = per.slice(1, -1), facing = inside.length >= 2 && inside.filter(n => n === 2).length > inside.length / 2
+    let filled = false
+    if (facing) for (let k = 1; k < per.length - 1; k++) if (per[k] === 1) { per[k] = 2; filled = true }
+    const count = per.reduce((a, n) => a + n, 0)
+    const found: IndesignPages = { count, sizes, sure: every && !filled && mine.length + masters === typed.size }
     if (!best || (found.sure && !best.sure) || (found.sure === best.sure && found.count > best.count)) best = found
   }
   return best
