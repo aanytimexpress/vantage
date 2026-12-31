@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import StructuredData from '@/components/StructuredData'
 import { softwareData } from '@/lib/structured-data'
+import { pageMeta } from '@/lib/seo'
 import DetailsClient, { type DetailsData } from './DetailsClient'
 import { GET as readSoftware } from '@/app/api/software/[slug]/route'
 
@@ -19,7 +20,7 @@ const titleOf = (d: DetailsData) => d.category?.slug === 'scripts' ? `${d.item.n
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const data = await load((await params).slug)
-  return data ? { title: titleOf(data), description: data.item.shortDesc || undefined, alternates: { canonical: `/software-library/${data.item.slug}` } } : { title: 'Software', robots: { index: false } }
+  return data ? pageMeta(`/software-library/${data.item.slug}`, data.item.shortDesc || data.item.name, { title: titleOf(data), image: '/opengraph-image' }) : { title: 'Software', robots: { index: false } }
 }
 
 // Rendered on the server with the software's details in the HTML, then the browser takes over.

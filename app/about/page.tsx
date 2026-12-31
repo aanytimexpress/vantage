@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import Link from 'next/link'
 import { getSite } from '@/lib/site'
 import StructuredData from '@/components/StructuredData'
 import { aboutData } from '@/lib/structured-data'
 import '../legal.css'
 
-export const metadata: Metadata = { title: 'About', description: 'BAPPI is run by Shahadat Hossain Bappi, a senior graphic designer. Who makes the tools and guides on this site, and how.' }
+export const metadata: Metadata = pageMeta('/about', 'BAPPI is run by Shahadat Hossain Bappi, a senior graphic designer. Who makes the tools and guides on this site, and how.')
 
 export default async function Page() {
   const { developer } = await getSite()

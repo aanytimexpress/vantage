@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import { Noto_Sans_Bengali } from 'next/font/google'
 import Link from 'next/link'
 import { Briefcase } from '@/components/icons/Briefcase'
@@ -23,10 +24,7 @@ import './about-me.css'
 // checked them (28 Dec 2026). Always dark, in both themes (about-me.css sets the colours, the header's too).
 const bangla = Noto_Sans_Bengali({ subsets: ['bengali'], weight: ['600'], display: 'swap', variable: '--font-bn' })
 
-export const metadata: Metadata = {
-  title: 'About me: Shahadat Hossain Bappi',
-  description: 'Shahadat Hossain Bappi is a senior graphic designer at DesignXpress in Bogura, Bangladesh. His work since 2017, his education and the design tools he built on BAPPI.',
-}
+export const metadata: Metadata = pageMeta('/about-me', 'Shahadat Hossain Bappi is a senior graphic designer at DesignXpress in Bogura, Bangladesh. His work since 2017, his education and the design tools he built on BAPPI.')
 
 const JOBS = [
   { when: '2017', role: 'Started in graphic design', Icon: Flag, color: '#5b5ef0' },

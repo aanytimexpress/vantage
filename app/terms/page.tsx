@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import Link from 'next/link'
 import '../legal.css'
 
-export const metadata: Metadata = { title: 'Terms of use', description: 'The rules for using the free BAPPI tools, scripts, guides and accounts: what you may do, what we can and can’t promise, and how to reach us.' }
+export const metadata: Metadata = pageMeta('/terms', 'The rules for using the free BAPPI tools, scripts, guides and accounts: what you may do, what we can and can’t promise, and how to reach us.')
 
 export default function Page() {
   return <main className="home">

@@ -1,8 +1,11 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import Link from 'next/link'
 import { GUIDES, GUIDE_AUTHOR } from '@/lib/guides'
 
-export const metadata: Metadata = { title: 'Guides', description: 'Practical guides for designers and Adobe Stock contributors: metadata, templates, image formats, compression, sizes, colour and typography.' }
+const feed = { types: { 'application/rss+xml': '/guides/feed.xml' } }
+const meta = pageMeta('/guides', 'Practical guides for designers and Adobe Stock contributors: metadata, templates, image formats, compression, sizes, colour and typography.')
+export const metadata: Metadata = { ...meta, alternates: { ...meta.alternates, ...feed } }
 
 export default function Page() {
   return <main className="home">
