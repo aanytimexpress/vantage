@@ -39,6 +39,12 @@ const KINDS: Kind[] = [
   { id: 'ebook', label: 'ebook', re: /\be-? ?books?\b/g, own: ['ebook', 'book', 'brochure', 'magazine'] },
   { id: 'landing', label: 'landing page', re: /\b(?:landing pages?|web ?sites?|web ?pages?)\b/g, own: [] },
   { id: 'infographic', label: 'infographic', re: /\binfo ?-?graphics?\b/g, own: ['infographic', 'presentation', 'poster'] },
+  // Added from Batch482 (30 Dec 2026): kinds the team makes that had no type before.
+  { id: 'signature', label: 'email signature', re: /\be-? ?mail signatures?\b/g, own: ['signature'] },
+  { id: 'mobileui', label: 'mobile app ui', re: /\b(?:(?:mobile )?app (?:ui|ux|wireframes?|screens?)|ui ?kits?|mobile (?:ui|ux|wireframes?))\b/g, own: ['wireframe', 'kit'] },
+  { id: 'moodboard', label: 'mood board', re: /\bmood ?boards?\b/g, own: ['moodboard', 'presentation', 'portfolio', 'collage'] },
+  { id: 'newspaper', label: 'newspaper', re: /\bnews ?papers?\b/g, own: ['newspaper', 'newsletter', 'magazine'] },
+  { id: 'tshirt', label: 't-shirt design', re: /\b(?:t-? ?shirts?|tees?|tee shirts?)\b(?: designs?)?/g, own: ['tshirt', 'apparel'] },
 ]
 // The words that name each kind of design.
 const WORDS: Record<string, string[]> = {
@@ -50,6 +56,8 @@ const WORDS: Record<string, string[]> = {
   portfolio: ['portfolio', 'portfolios'], resume: ['resume', 'cv'], certificate: ['certificate', 'diploma'], invitation: ['invitation', 'invite'],
   invoice: ['invoice'], letterhead: ['letterhead'], stationery: ['stationery'], newsletter: ['newsletter'], newspaper: ['newspaper'],
   planner: ['planner'], ebook: ['ebook'], infographic: ['infographic'],
+  signature: ['signature'], wireframe: ['wireframe'], kit: ['kit'], moodboard: ['moodboard'], collage: ['collage'],
+  tshirt: ['tshirt', 't-shirt'], apparel: ['apparel'],
 }
 const byId = (id: string) => KINDS.find(k => k.id === id)!
 const bansFor = (k: Kind) => {
@@ -116,6 +124,15 @@ export function designFormat({ size = '', folder = '', file = '' }: FormatInput)
   if (px && w <= 2400 && (ratio >= 1.7 && ratio <= 1.85 || ratio >= 1.45 && ratio < 1.7 && pages >= 3)) {
     facts.push('At this size it is most likely a social media story template. It is not a presentation, slide, brochure or magazine.')
     return { label: 'social media story', sure: false, facts, banned: new Set(bansFor(byId('story'))) }
+  }
+  // Sizes the team uses for these kinds (Batch482): 600 x 200 px email signatures, 1125 x 2436 px phone screens.
+  if (px && h > 0 && w / h >= 2.5 && w <= 1200 && h <= 400) {
+    facts.push('At this size it is most likely an email signature template. It is not a presentation, banner or brochure.')
+    return { label: 'email signature', sure: false, facts, banned: new Set(bansFor(byId('signature'))) }
+  }
+  if (px && ratio >= 2.1 && ratio <= 2.3 && w >= 1000 && w <= 1300) {
+    facts.push('This is the size of a phone screen, so it is most likely a mobile app screen or UI design. It is not a presentation, poster or story.')
+    return { label: 'mobile app ui', sure: false, facts, banned: new Set(bansFor(byId('mobileui'))) }
   }
   const slides = new Set(WORDS.presentation)
   if (px && w <= 2400 && (Math.abs(ratio - 1) < 0.02 || Math.abs(ratio - 1.25) < 0.02)) {

@@ -63,13 +63,21 @@ export const isA4 = (w: number, h: number, unit: string) => {
   return (A4[unit] ?? []).some(([a, b, tol]) => Math.abs(short - a) <= tol && Math.abs(long - b) <= tol)
 }
 
-/** A size the way it is written in Comments and the CSV: "A4" for an A4 page (either way up), else "1080 x 1350 px". */
+// A3 (297 x 420 mm), written "A3" like the team's CSVs do (Batch482). Print units only: 842 x 1191 px is a screen size.
+const A3: Record<string, [number, number, number][]> = { mm: [[297, 420, 0.8]], cm: [[29.7, 42, 0.08]], in: [[11.69, 16.54, 0.03]] }
+export const isA3 = (w: number, h: number, unit: string) => {
+  const [short, long] = w < h ? [w, h] : [h, w]
+  return (A3[unit] ?? []).some(([a, b, tol]) => Math.abs(short - a) <= tol && Math.abs(long - b) <= tol)
+}
+
+/** A size the way it is written in Comments and the CSV: "A4" or "A3" for those pages (either way up), else "1080 x 1350 px". */
 export function sizeText(w: number, h: number, unit: string): string {
   if (isA4(w, h, unit)) return 'A4'
+  if (isA3(w, h, unit)) return 'A3'
   const n = (v: number) => unit === 'px' ? String(Math.round(v)) : String(Math.round(v * 100) / 100)
   return `${n(w)} x ${n(h)} ${unit}`
 }
 
 /** Older Comments that spell an A4 page out ("210 x 297 mm, 2 Pages") in today's form ("A4, 2 Pages"). */
 export const shortenA4 = (text: string) =>
-  text.replace(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(px|mm|cm|in)\b/gi, (all, w, h, u) => isA4(Number(w), Number(h), u.toLowerCase()) ? 'A4' : all)
+  text.replace(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(px|mm|cm|in)\b/gi, (all, w, h, u) => isA4(Number(w), Number(h), u.toLowerCase()) ? 'A4' : isA3(Number(w), Number(h), u.toLowerCase()) ? 'A3' : all)

@@ -1,5 +1,6 @@
 // Adobe Stock title and keyword generation for the user's own design templates.
 import { fixKeywords, fixTitle, type DesignFormat } from './design-format'
+import { TEAM_EXAMPLES, type MetaExample } from './metadata-examples'
 
 export type Mode = 'all' | 'title' | 'keywords'
 export type Metadata = { templateType: string; title: string; keywords: string[]; category: number }
@@ -23,14 +24,26 @@ const titleRules = `Title rules: one natural English title in Title Case (every 
 export const MAX_KEYWORDS = 40
 const keywordRules = `Keyword rules: up to 40 unique keywords (never more than 40) (aim for 35-40 when the design supports it). Adobe Stock only accepts SINGLE-WORD keywords: every keyword must be exactly one English word. Never a phrase (write "landing", "page" instead of "landing page"; "design", "template" instead of "design template") and never words glued together (no "designtemplate", "webdesign"). A normal hyphenated word like "e-commerce" counts as one word. The first 10 must be the most important: template type and primary subject first, then niche/industry and intended use. After that: design style, layout, visual elements, colors, typography, themes and audience. Lowercase, no filler words (and, the, for, with, of), no duplicates or near-duplicates (no simple plural/singular pairs), nothing that is not in or clearly conveyed by the design.`
 
-export function buildPrompt(mode: Mode, opts: { hint?: string; aiMade?: boolean; currentTitle?: string; currentKeywords?: string[]; avoid?: string[]; format?: DesignFormat }) {
+// The team's own metadata for the most similar designs: the same kind first, then the most title words in common
+// with what is known about this design (the designer's folder/file name and note). A style reference for the AI.
+export function closestExamples(format: DesignFormat | undefined, text: string, n = 2): MetaExample[] {
+  const words = new Set(text.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 3 && w !== 'template'))
+  const score = (e: MetaExample) => (format?.label && e.kind === format.label ? 10 : 0) + e.title.toLowerCase().split(/[^a-z]+/).filter(w => words.has(w)).length
+  // When the kind is known, only examples of that kind: another kind's words would pull the AI the wrong way.
+  const pool = format?.label && TEAM_EXAMPLES.some(e => e.kind === format.label) ? TEAM_EXAMPLES.filter(e => e.kind === format.label) : TEAM_EXAMPLES
+  return pool.map(e => ({ e, s: score(e) })).filter(x => x.s > 0).sort((a, z) => z.s - a.s).slice(0, n).map(x => x.e)
+}
+
+export function buildPrompt(mode: Mode, opts: { hint?: string; aiMade?: boolean; currentTitle?: string; currentKeywords?: string[]; avoid?: string[]; format?: DesignFormat; name?: string }) {
   const f = opts.format
+  const examples = closestExamples(f, [opts.name, opts.hint].filter(Boolean).join(' '))
   if (f) opts = { ...opts, currentKeywords: opts.currentKeywords?.filter(k => !f.banned.has(k.toLowerCase())) }
   const context = [
     ...(f?.facts ?? []),
     f?.banned.size ? `Wrong for this design, never use in the title or keywords: ${[...f.banned].join(', ')}.` : '',
     opts.hint ? `Contributor note about this design (use only if it matches the image): ${opts.hint.slice(0, 300)}` : '',
     opts.avoid?.length ? `Never use these words in the title or keywords: ${opts.avoid.slice(0, 60).join(', ')}.` : '',
+    examples.length ? `How the contributor's team writes metadata for similar designs (style reference only: follow the title pattern, the order of the keywords and their kind of words, but describe THIS design and never copy a word that does not fit it):\n${examples.map(e => `- Title: ${e.title}\n  Keywords: ${e.keywords.slice(0, 25).join(', ')}`).join('\n')}` : '',
     opts.aiMade ? 'This asset was made with generative AI tools. The tags "ai" and "generative ai" are added automatically, so leave them out of your list.' : 'The asset was not made with generative AI. Do not use any AI-related keywords.',
   ].filter(Boolean).join('\n')
   if (mode === 'title') return `${context}\n${titleRules}\nThe current keywords are: ${(opts.currentKeywords ?? []).join(', ')}.\nWrite a fresh, better title that differs from "${opts.currentTitle ?? ''}".\nReturn {"template_type": string, "title": string}.`
@@ -59,7 +72,7 @@ const BRANDS = [
 // Design software and its file formats (owner's rule, and Adobe's: no product names in titles or keywords). SOFTWARE
 // is found inside a word too ("photoshoptemplate"), FORMATS only as a whole word. Ordinary design words that are also
 // a program's name (sketch, word, publisher, illustration, canvas) stay.
-const SOFTWARE = /photo-?shop|illustrators?\b|in-?design(?!e)|adobe|light-?room|after-?effects|premiere-?pro|dreamweaver|corel-?draw|\bcorel\b|\bcanva\b|canva-?(?:template|pro|design)|figma|power-?point|procreate|inkscape|\bgimp\b|quark-?xpress|scribus|microsoft|ms-?(?:word|office|excel)\b|\bexcel\b|google-?(?:docs?|slides?|sheets?)|libre-?office|open-?office|cap-?cut|cinema-?4d|autocad|sketch-?up|affinity-?(?:designer|photo|publisher)|vista-?create|\bcrello\b|adobe-?express|photopea|pixlr|elementor|webflow|\bframer\b|filmora|davinci-?resolve|midjourney|chat-?gpt/i
+const SOFTWARE = /photo-?shop|illustrators?\b|in-?design(?!e)|adobe|light-?room|after-?effects|premiere-?pro|dreamweaver|corel-?draw|\bcorel\b|\bcanva\b|canva-?(?:template|pro|design)|figma|power-?point|procreate|inkscape|\bgimp\b|quark-?xpress|scribus|microsoft|ms-?(?:word|office|excel)\b|\bexcel\b|google-?(?:docs?|slides?|sheets?)|libre-?office|open-?office|cap-?cut|cinema-?4d|autocad|sketch-?up|affinity-?(?:designer|photo|publisher)|vista-?create|\bcrello\b|adobe-?express|photopea|pixlr|elementor|webflow|\bframer\b|filmora|davinci-?resolve|midjourney|chat-?gpt|\bkeynote\b/i
 const FORMATS = /^(?:psdt?|psb|ait|indt|indd|idml|pptx?|docx?|xlsx?|cdr|afdesign|afphoto|afpub)$/i
 const softwareIn = (word: string) => SOFTWARE.test(word) || FORMATS.test(word)
 const brandPatterns = BRANDS.map(b => new RegExp(`(^|[^\\p{L}\\p{N}])${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\s-]+/g, '[\\s-]+')}($|[^\\p{L}\\p{N}])`, 'iu'))
