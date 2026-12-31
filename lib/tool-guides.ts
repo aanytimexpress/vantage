@@ -31,7 +31,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideText> = {
     ],
     faq: [
       { q: 'Is it free?', a: 'Yes. You need a free account to generate with AI, so the service can keep a fair daily limit for everyone.' },
-      { q: 'Are my design files uploaded?', a: 'No. Only a small preview image is sent to the AI provider to write the keywords, and it is not stored. Your template files stay on your computer.' },
+      { q: 'Are my design files uploaded?', a: 'No. Only a small preview image, with the size, page count and the folder and file name, is sent to the AI provider to write the keywords. The image is not stored. Your template files stay on your computer.' },
       { q: 'How many keywords does Adobe Stock allow?', a: 'Adobe Stock accepts up to 49 keywords and gives the first ten the most weight. The generator writes up to 40, ordered by importance, so you have room to add your own.' },
       { q: 'Does it work with Illustrator, Photoshop and InDesign templates?', a: 'Yes. The tool reads common template files and their preview images, and it can write the title and keywords into the file metadata.' },
     ],

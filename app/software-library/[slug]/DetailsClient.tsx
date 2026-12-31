@@ -33,7 +33,9 @@ export default function SoftwareDetails({ initial }: { initial?: DetailsData | n
 
   useEffect(() => {
     setNotice(MESSAGES[new URLSearchParams(window.location.search).get('download') ?? ''] ?? '')
-    fetch(`/api/software/${encodeURIComponent(slug)}`).then(r => r.ok ? r.json() : null).then(setData).catch(() => setData(null))
+    fetch(`/api/software/${encodeURIComponent(slug)}`).then(r => r.ok ? r.json() : null).then(d => setData(old => d ?? old ?? null))
+      // Search engines may not call /api/, so what the server put in the page stays when this fails.
+      .catch(() => setData(old => old ?? null))
   }, [slug])
   useEffect(() => { if (shot === null) return; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setShot(null) }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc) }, [shot])
 

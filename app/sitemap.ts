@@ -9,10 +9,11 @@ export const dynamic = 'force-dynamic'
 
 // The day the words on a page last really changed. Google stops trusting dates that always say "today".
 const CHANGED: Record<string, string> = {
-  '/': '2026-12-28', '/tools': '2026-12-28', '/file-review': '2026-12-24', '/scripts': '2026-12-28', '/about': '2026-12-28', '/about-me': '2026-12-28', '/contact': '2026-12-14', '/privacy': '2026-12-28', '/terms': '2026-12-14',
+  '/': '2026-12-28', '/tools': '2026-12-31', '/file-review': '2026-12-24', '/scripts': '2026-12-28', '/about': '2026-12-28', '/about-me': '2026-12-28', '/contact': '2026-12-14', '/privacy': '2026-12-31', '/terms': '2026-12-31',
   '/tools/black-and-white-converter': '2026-12-28', '/tools/image-format-converter': '2026-12-28', '/tools/image-resizer': '2026-12-28', '/tools/image-compressor': '2026-12-28', '/tools/typography-tools': '2026-12-28',
 }
 
+// /extensions is left out: while there is one extension it sends visitors straight to that extension's page.
 // Public pages for search engines: tools, guides, software and the about and legal pages. Team and account pages are
 // left out, and so are tools that are switched off and that no guide sends readers to.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

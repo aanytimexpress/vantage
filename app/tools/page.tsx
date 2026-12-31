@@ -4,7 +4,7 @@ import ToolsClient from './ToolsClient'
 import { publicTools } from '@/lib/public-tools'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'All tools', description: 'Every free BAPPI tool in one place: image compressor, resizer, format converter, black and white converter, color and typography tools, ZIP extractor and the Adobe Stock metadata generator.' }
+export const metadata: Metadata = { title: 'Free tools for designers and stock contributors', description: 'Free tools for template designers: a batch black and white converter, an image format converter and an Adobe Stock title and keyword generator, each with a how-to.' }
 
 // Rendered on the server with the tool list in the HTML; the browser adds search and filters.
 export default async function Page() {

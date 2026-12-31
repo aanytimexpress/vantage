@@ -19,3 +19,7 @@ export function toolData(id: string) {
   const t = TOOLS.find(x => x.id === id)
   return t ? graph({ '@type': 'WebApplication', name: t.name, url: `${SITE}${t.route}`, description: t.description, applicationCategory: 'DesignApplication', operatingSystem: 'Any', browserRequirements: 'A current web browser', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, publisher: org }, crumbs(['All tools', '/tools'], [t.name, t.route])) : null
 }
+export const softwareData = (i: { slug: string; name: string; shortDesc?: string; version?: string }, cat?: string) => graph({
+  '@type': 'SoftwareApplication', name: i.name, url: `${SITE}/software-library/${i.slug}`, description: i.shortDesc, ...(i.version ? { softwareVersion: i.version } : {}),
+  applicationCategory: cat === 'extensions' ? 'BrowserApplication' : 'DesignApplication', operatingSystem: cat === 'extensions' ? 'Chrome' : 'Windows',
+}, crumbs([cat === 'extensions' ? 'Extensions' : 'Scripts', cat === 'extensions' ? '/extensions' : '/scripts'], [i.name, `/software-library/${i.slug}`]))
