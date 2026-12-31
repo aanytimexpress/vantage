@@ -9,8 +9,8 @@ import { Phone } from '@/components/icons/Phone'
 // Mobile app (Android APK, with a QR code a phone can scan to download it). Used in the header App menu and in
 // the download section under the home page headline. The file names carry the version so no cache hands out an
 // old one; the QR code points at /download/bappi.apk, which is always the newest APK (replace it with each release).
-export const EXE = '/download/BAPPI-Setup-1.0.0.exe'
-export const APK = '/download/bappi-v2.apk'
+export const EXE = '/download/BAPPI-Setup-1.1.0.exe'
+export const APK = '/download/bappi-v3.apk'
 export const QR = '/download/android-qr.svg'
 
 export function useDevice() {
