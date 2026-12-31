@@ -19,6 +19,8 @@ const b64urlToBytes = (value: string) => {
   return Uint8Array.from(atob(base64), c => c.charCodeAt(0))
 }
 
+const sessionCookie = (request: NextRequest) => request.cookies.get('dx_s')?.value || request.cookies.get('dx_session')?.value
+
 // Same check as lib/session.ts (HMAC-SHA256 over the payload, not expired), using Web Crypto.
 async function validSession(raw: string | undefined) {
   const secret = process.env.AUTH_SECRET
@@ -52,12 +54,75 @@ const next = (request: NextRequest) => {
   return res
 }
 
+// ALPHA 12 on its own address (NEXT_PUBLIC_CHAT_ORIGIN, e.g. https://chat.bappi.online): that address serves only the
+// chat frame and the APIs, and the chat frame gets a strict script policy with a fresh nonce on every load, so only this
+// site's own scripts can run next to the chat keys. bappi.online itself shows the chat in a frame from there.
+const CHAT_ORIGIN = (process.env.NEXT_PUBLIC_CHAT_ORIGIN || '').replace(/\/+$/, '')
+const CHAT_HOST = CHAT_ORIGIN ? new URL(CHAT_ORIGIN).host : ''
+const FRAMERS = "'self' https://bappi.online https://www.bappi.online"
+const chatPolicy = (nonce: string) => [
+  "default-src 'self'",
+  `script-src 'self' 'nonce-${nonce}'`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data: https:",
+  "font-src 'self' data:",
+  "media-src 'self' blob:",
+  "connect-src 'self' wss://*.supabase.co https://vercel.com https://*.blob.vercel-storage.com https://*.r2.cloudflarestorage.com",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "frame-src 'none'",
+  `frame-ancestors ${FRAMERS}`,
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+function chatPage(request: NextRequest) {
+  const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')
+  const policy = chatPolicy(nonce)
+  const headers = new Headers(request.headers)
+  headers.set('content-security-policy', policy) // Next.js reads the nonce from here and puts it on its own scripts
+  const res = NextResponse.next({ request: { headers } })
+  res.headers.set('Content-Security-Policy', policy)
+  res.headers.set('Cache-Control', 'private, no-store')
+  return res
+}
+// Moves an older bappi.online-only session cookie to the shared one (dx_s) that the chat address can read too.
+function shareSession(request: NextRequest, res: NextResponse) {
+  const old = request.cookies.get('dx_session')?.value
+  if (!CHAT_HOST || !old || request.cookies.get('dx_s')) return res
+  const host = (request.headers.get('host') ?? '').split(':')[0].toLowerCase()
+  if (host !== 'bappi.online' && !host.endsWith('.bappi.online')) return res
+  try {
+    const { exp } = JSON.parse(new TextDecoder().decode(b64urlToBytes(old.split('.')[0]))) as { exp?: number }
+    const maxAge = Math.floor(((exp ?? 0) - Date.now()) / 1000)
+    if (maxAge > 0) res.cookies.set('dx_s', old, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge, domain: 'bappi.online' })
+    res.cookies.delete('dx_session')
+  } catch { /* a broken cookie is left for the sign-in to replace */ }
+  return res
+}
+
 export async function proxy(request: NextRequest) {
+  return shareSession(request, await route(request))
+}
+
+async function route(request: NextRequest) {
   const { pathname, search } = request.nextUrl
+  if (CHAT_HOST) {
+    const host = (request.headers.get('host') ?? '').toLowerCase()
+    if (host === CHAT_HOST) {
+      if (pathname === '/messages/embed') {
+        if (await validSession(sessionCookie(request))) return chatPage(request)
+        return NextResponse.redirect(`https://bappi.online/login?next=${encodeURIComponent('/messages')}`)
+      }
+      // everything else on the chat address belongs to the main site (the APIs are the same on both)
+      if (!pathname.startsWith('/api/')) return NextResponse.redirect(`https://bappi.online${pathname}${search}`)
+    } else if (pathname === '/messages/embed') {
+      return NextResponse.redirect(`${CHAT_ORIGIN}/messages/embed${search}`)
+    }
+  }
   if ((request.method === 'GET' || request.method === 'HEAD') && OPEN_GET.includes(pathname)) return next(request)
   if (OPEN_SELF_CHECKED.includes(pathname)) return next(request)
   if (OPEN_EXACT.includes(pathname) || OPEN_PREFIX.some(p => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return next(request)
-  if (await validSession(request.cookies.get('dx_session')?.value)) return next(request)
+  if (await validSession(sessionCookie(request))) return next(request)
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
   const login = new URL('/login', request.url)
   if (pathname !== '/') login.searchParams.set('next', `${pathname}${search}`)

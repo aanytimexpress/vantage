@@ -225,9 +225,10 @@ export default function Page() {
     let cancelled = false
     setLoadingSaved(true)
     fetch(`/api/discord/team?month=${months.indexOf(month)}&year=${year}`)
-      .then(response => response.json())
-      .then(result => {
+      .then(async response => ({ status: response.status, result: await response.json() }))
+      .then(({ status, result }) => {
         if (cancelled) return
+        if (status === 403 && result.error) setError(result.error)
         const saved = result.saved
         if (saved) {
           setMembers(saved.members); setInspected(saved.inspected); setComplete(saved.complete)

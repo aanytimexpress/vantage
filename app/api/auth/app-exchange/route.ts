@@ -8,6 +8,9 @@ import { findUserById } from '@/lib/users'
 export async function GET(request: Request) {
   const here = new URL(request.url)
   const back = (error: string) => NextResponse.redirect(`${here.origin}/login?error=${error}`, 303)
+  // Only the BAPPI app opens this itself (no referring site). A link on another site can't sign someone into an account.
+  const site = request.headers.get('sec-fetch-site')
+  if (site === 'cross-site') return back('failed')
   const done = await redeemHandoff(here.searchParams.get('code') ?? '', here.searchParams.get('v') ?? '').catch(() => null)
   if (!done) return back('expired')
   const user = await findUserById(done.userId)

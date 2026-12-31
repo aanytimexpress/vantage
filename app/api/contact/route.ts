@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { MailNotConfigured, sendContactEmail } from '@/lib/mail'
+import { allow, clientIp } from '@/lib/rate-limit'
 
-// Public contact form. A hidden field catches simple bots, and each address may send a few messages an hour.
-const recent = new Map<string, number[]>()
-const LIMIT = 5, WINDOW = 60 * 60 * 1000
+// Public contact form. A hidden field catches simple bots, and each address may send a few messages an hour
+// (counted in the database, so it holds on every server).
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({})) as Record<string, unknown>
@@ -12,11 +12,7 @@ export async function POST(request: Request) {
   const name = str('name', 100), email = str('email', 200), subject = str('subject', 150), message = str('message', 5000)
   if (!name || !message || message.length < 10) return NextResponse.json({ error: 'Please write your name and a message of at least 10 characters.' }, { status: 400 })
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: 'Please enter a valid email address so we can reply.' }, { status: 400 })
-  const ip = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown'
-  const now = Date.now()
-  const times = (recent.get(ip) ?? []).filter(t => now - t < WINDOW)
-  if (times.length >= LIMIT) return NextResponse.json({ error: 'You have sent several messages already. Please try again later.' }, { status: 429 })
-  recent.set(ip, [...times, now])
+  if (!(await allow(`contact:${clientIp(request)}`, 5, 3600)) || !(await allow('contact:all', 60, 3600))) return NextResponse.json({ error: 'You have sent several messages already. Please try again later.' }, { status: 429 })
   try {
     await sendContactEmail(name, email, subject, message)
     return NextResponse.json({ ok: true })

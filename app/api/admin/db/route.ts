@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { readBody, str } from '@/lib/auth-route'
 import { DbAdminError, deleteRow, history, insertRow, listTables, readRow, readRows, runSql, undo, updateRow, type Key } from '@/lib/db-admin'
 import { logActivity } from '@/lib/extras'
-import { currentUser } from '@/lib/session'
+import { currentUser, FRESH_MINUTES, sessionAgeMinutes } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,6 +27,7 @@ const parseKey = (value: unknown): Key => {
 // GET ?view=tables | ?table=name&page=&size=&q=&sort=&dir= | ?table=name&key={json} | ?view=history
 export async function GET(request: Request) {
   if (!(await superAdmin())) return NextResponse.json({ error: 'Super admin only.' }, { status: 403 })
+  if (await sessionAgeMinutes() > FRESH_MINUTES) return NextResponse.json({ error: 'For safety, sign out and sign in again to use this (needed every 12 hours).', code: 'reauth' }, { status: 403 })
   const p = new URL(request.url).searchParams
   try {
     if (p.get('view') === 'history') return NextResponse.json({ history: await history(200) })
@@ -44,6 +45,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const me = await superAdmin()
   if (!me) return NextResponse.json({ error: 'Super admin only.' }, { status: 403 })
+  if (await sessionAgeMinutes() > FRESH_MINUTES) return NextResponse.json({ error: 'For safety, sign out and sign in again to use this (needed every 12 hours).', code: 'reauth' }, { status: 403 })
   const body = await readBody(request)
   const table = str(body.table)
   const values = (body.values ?? {}) as Record<string, unknown>

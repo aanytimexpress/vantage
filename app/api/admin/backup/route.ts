@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { NextResponse } from 'next/server'
 import { listBackups, makeBackup, readBackup, storeBackup } from '@/lib/backup'
 import { sql } from '@/lib/db'
-import { currentUser } from '@/lib/session'
+import { currentUser, FRESH_MINUTES, sessionAgeMinutes } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -17,7 +17,8 @@ async function allowed(request: Request) {
   const sent = request.headers.get('x-backup-key') ?? ''
   if (key.length >= 32 && sent.length === key.length && timingSafeEqual(Buffer.from(sent), Buffer.from(key))) return true
   const me = await currentUser().catch(() => null)
-  return me?.role === 'super_admin'
+  // The super admin by session: a full copy of every account and table also needs a sign-in within the last 12 hours.
+  return me?.role === 'super_admin' && await sessionAgeMinutes() <= FRESH_MINUTES
 }
 
 // A download with its SHA-256, so the PC script and the admin page can prove the copy is whole before they replace the
@@ -35,7 +36,7 @@ const codeSha = () => process.env.VERCEL_GIT_COMMIT_SHA ?? 'local'
 // ?list=1 names the stored cloud backups, ?file=<name> downloads one of them, ?info=1 says which code is live and
 // when the PC last saved a copy, ?code=1 downloads that code. from=pc marks a visit by the PC script.
 export async function GET(request: Request) {
-  if (!(await allowed(request))) return NextResponse.json({ error: 'Super admin only.' }, { status: 403 })
+  if (!(await allowed(request))) return NextResponse.json({ error: 'Super admin only. If you are the super admin, sign out and sign in again (needed every 12 hours for backups).' }, { status: 403 })
   const p = new URL(request.url).searchParams
   try {
     if (p.get('list')) return NextResponse.json({ backups: await listBackups() })
@@ -61,7 +62,7 @@ export async function GET(request: Request) {
 
 // Takes a cloud backup right now.
 export async function POST(request: Request) {
-  if (!(await allowed(request))) return NextResponse.json({ error: 'Super admin only.' }, { status: 403 })
+  if (!(await allowed(request))) return NextResponse.json({ error: 'Super admin only. If you are the super admin, sign out and sign in again (needed every 12 hours for backups).' }, { status: 403 })
   try { return NextResponse.json(await storeBackup()) }
   catch (error) {
     console.error('Cloud backup failed', error)

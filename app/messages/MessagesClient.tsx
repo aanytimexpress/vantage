@@ -31,6 +31,7 @@ import { UserMinus } from '@/components/icons/UserMinus'
 import { UserPlus } from '@/components/icons/UserPlus'
 import { Camera } from '@/components/icons/Camera'
 import { turnOnPush } from '@/components/PushPrompt'
+import { CHAT_ORIGIN, fromParent, MAIN_ORIGIN, parentOrigin } from '@/lib/chat-origin'
 import { importIdentity, newIdentity, openBackupRaw, safetyCode, fingerprintOf, type Backup, type PublicKeys } from '@/lib/messages/crypto'
 import { NoPrf, addPasskey, addRecovery, makePin4, newRecoveryKey, openPin4, openWithPasskey, openWithRecovery, passkeysPossible, pin4Auth, pin4Problem, type BackupV2, type Entry } from '@/lib/messages/unlock'
 import { recall, remember } from '@/lib/messages/store'
@@ -240,7 +241,7 @@ export default function MessagesClient({ embed = false, uid = 0 }: { embed?: boo
       if (local && local.fp === keys.fp) return setBoot({ phase: 'ready', keys, engine: new Engine(user, keys.fp, local.identity, keys.pub) })
       setBoot({ phase: 'unlock', me: user, keys })
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { (embed ? window.top ?? window : window).location.href = '/login?next=/messages'; return }
+      if (e instanceof ApiError && e.status === 401) { (embed ? window.top ?? window : window).location.href = `${CHAT_ORIGIN ? MAIN_ORIGIN : ''}/login?next=/messages`; return }
       if (shown) return // offline, or the server is slow: the remembered chats stay open
       setBoot({ phase: 'error', message: e instanceof Error ? e.message : 'Messages could not load.' })
     }
@@ -435,13 +436,13 @@ function Chats({ engine, keys, onLock, embed = false }: { engine: Engine; keys: 
   // Esc in the popup's frame leaves full screen, unless it is closing a window inside the chat.
   useEffect(() => {
     if (!embed) return
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.mx-modal, .mx-lock, .mx-menu, .mx-suggest, .mx-rec, .mx-replying')) window.parent.postMessage({ type: 'alpha12:back' }, window.location.origin) }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.mx-modal, .mx-lock, .mx-menu, .mx-suggest, .mx-rec, .mx-replying')) window.parent.postMessage({ type: 'alpha12:back' }, parentOrigin()) }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [embed])
   // the gear in the chat popup's top bar (outside this frame) opens Settings here; only this site may ask
   useEffect(() => {
-    const onMsg = (e: MessageEvent) => { if (e.origin === window.location.origin && e.source === window.parent && (e.data as { type?: string })?.type === 'alpha12:settings') setDialog('settings') }
+    const onMsg = (e: MessageEvent) => { if (fromParent(e.origin) && e.source === window.parent && (e.data as { type?: string })?.type === 'alpha12:settings') setDialog('settings') }
     window.addEventListener('message', onMsg)
     return () => window.removeEventListener('message', onMsg)
   }, [])
@@ -1260,7 +1261,7 @@ function Settings({ engine, keys, onClose, onLock, pf, savePref, blocked, refres
     <Section icon={<Volume2 size={16} />} title="Notifications and sounds" {...sec('notify')}>
       <Toggle on={p.sound !== false} label="Message sound" hint="A soft chime when a message comes in" onChange={v => { void savePref({ sound: v }); if (v) chime() }} />
       <Toggle on={p.notify !== false} label="Browser notifications" hint="Shows who wrote, never the message" onChange={v => void savePref({ notify: v })} />
-      {p.notify !== false && <button className="btn ghost sm" disabled={perm !== 'default'} onClick={async () => { await turnOnPush(); setPerm(Notification.permission) }}><Bell size={14} /> {perm === 'granted' ? 'On for this PC, also when the site is closed' : perm === 'denied' ? 'Blocked in this browser’s settings' : 'Turn on for this PC'}</button>}
+      {p.notify !== false && <button className="btn ghost sm" disabled={perm !== 'default'} onClick={async () => { if (CHAT_ORIGIN && window.parent !== window) { window.parent.postMessage({ type: 'alpha12:push' }, parentOrigin()); return } await turnOnPush(); setPerm(Notification.permission) }}><Bell size={14} /> {perm === 'granted' ? 'On for this PC, also when the site is closed' : perm === 'denied' ? 'Blocked in this browser’s settings' : 'Turn on for this PC'}</button>}
       <p className="mx-hint">To mute one chat, open it and tap the info button.</p>
     </Section>
     <Section icon={<Shield size={16} />} title="Privacy" {...sec('privacy')}>

@@ -16,6 +16,8 @@ export default function PremiumPage() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [restoreMode, setRestoreMode] = useState(false)
+  const [codeSent, setCodeSent] = useState(false)
+  const [code, setCode] = useState('')
   const [method, setMethod] = useState<Method>('qr')
   const [trx, setTrx] = useState('')
   const [payer, setPayer] = useState('')
@@ -57,7 +59,8 @@ export default function PremiumPage() {
   async function restore() {
     setBusy(true); setMsg('')
     try {
-      await post('/api/reelfly/restore', { iid, trx: email })
+      const d = await post('/api/reelfly/restore', codeSent ? { iid, email, code } : { iid, trx: email })
+      if (d.codeSent) { setCodeSent(true); setMsg(`ok:${d.message}`); setBusy(false); return }
       const live = await pingExtension()
       setMsg(live ? 'ok:Premium restored! ReelFly is unlocked — you can close this tab.' : 'ok:Premium restored! Go back to ReelFly — it unlocks within a few seconds.')
     } catch (e) { setMsg((e as Error).message) }
@@ -89,9 +92,11 @@ export default function PremiumPage() {
         {!iid ? <p className="rf-msg">Open this page from the extension: click the ReelFly icon, then <b>⭐ Go Premium</b>. That is how we know which ReelFly to unlock.</p>
         : restoreMode ? <>
           <label htmlFor="rf-email">Transaction ID (or email)</label>
-          <input id="rf-email" type="text" className="rf-text" placeholder="e.g. 9KJ3HF72LD" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+          <input id="rf-email" type="text" className="rf-text" placeholder="e.g. 9KJ3HF72LD" value={email} onChange={(e) => { setEmail(e.target.value); setCodeSent(false); setCode('') }} autoComplete="off" />
           <p className="rf-hint">The Transaction ID of your payment — or the email, if you gave one. Works on up to 3 computers.</p>
-          <button className="rf-btn" disabled={busy || !email} onClick={restore}>{busy ? 'Checking…' : 'Restore my Premium'}</button>
+          {codeSent && <><label htmlFor="rf-code">6-digit code from the email</label>
+          <input id="rf-code" type="text" inputMode="numeric" className="rf-text" placeholder="123456" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} autoComplete="one-time-code" /></>}
+          <button className="rf-btn" disabled={busy || !email || (codeSent && code.length !== 6)} onClick={restore}>{busy ? 'Checking…' : 'Restore my Premium'}</button>
           <p className="rf-small rf-center" style={{ marginTop: 12 }}><a href="#" onClick={(e) => { e.preventDefault(); setRestoreMode(false); setMsg('') }}>← Back to buying</a></p>
         </> : <>
           {cfg?.mfs && <div className="rf-tabs" role="tablist">

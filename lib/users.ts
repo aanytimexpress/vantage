@@ -7,7 +7,7 @@ const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: n
 
 export const SUPER_ADMIN_EMAIL = 'aanytime.xpress@gmail.com'
 export type Role = 'super_admin' | 'admin' | 'user'
-export type User = { id: number; email: string; name: string; role: Role; status: 'active' | 'blocked'; createdAt: string; lastLoginAt: string | null }
+export type User = { id: number; email: string; name: string; role: Role; status: 'active' | 'blocked'; createdAt: string; lastLoginAt: string | null; sessionVersion?: number }
 type Purpose = 'signup' | 'reset'
 
 const CODE_MINUTES = 10
@@ -41,6 +41,8 @@ export async function ensureUserTables() {
     await sql()`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS failed_logins int NOT NULL DEFAULT 0`
     await sql()`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS locked_until timestamptz`
     await sql()`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS supabase_id text`
+    // Raised to sign an account out everywhere: every session cookie made before stops working.
+    await sql()`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS session_version int NOT NULL DEFAULT 0`
     await sql()`CREATE TABLE IF NOT EXISTS login_codes (
       id serial PRIMARY KEY,
       email text NOT NULL,
@@ -64,6 +66,7 @@ function toUser(row: Record<string, unknown>): User {
     role: row.role as Role, status: row.status as User['status'],
     createdAt: new Date(row.created_at as string).toISOString(),
     lastLoginAt: row.last_login_at ? new Date(row.last_login_at as string).toISOString() : null,
+    sessionVersion: Number(row.session_version ?? 0),
   }
 }
 
@@ -257,7 +260,9 @@ export async function updateUser(id: number, changes: { role?: Role; status?: Us
   if (!target) throw new AuthError(404, 'User not found.')
   if (target.email === SUPER_ADMIN_EMAIL) throw new AuthError(400, 'The main admin can’t be changed.')
   if (changes.role === 'super_admin') throw new AuthError(400, 'There is only one main admin.')
-  const rows = await sql()`UPDATE app_users SET role = ${changes.role ?? target.role}, status = ${changes.status ?? target.status} WHERE id = ${id} RETURNING *`
+  // A block also ends the sessions that account already has.
+  const rows = await sql()`UPDATE app_users SET role = ${changes.role ?? target.role}, status = ${changes.status ?? target.status},
+    session_version = session_version + ${changes.status === 'blocked' && target.status !== 'blocked' ? 1 : 0} WHERE id = ${id} RETURNING *`
   return toUser(rows[0])
 }
 
@@ -266,4 +271,11 @@ export async function deleteUser(id: number) {
   if (!target) throw new AuthError(404, 'User not found.')
   if (target.email === SUPER_ADMIN_EMAIL) throw new AuthError(400, 'The main admin can’t be removed.')
   await sql()`DELETE FROM app_users WHERE id = ${id}`
+}
+
+// Signs an account out on every device (the cookie of this browser too; the caller starts a fresh one if needed).
+export async function endAllSessions(id: number) {
+  await ensureUserTables()
+  const rows = await sql()`UPDATE app_users SET session_version = session_version + 1 WHERE id = ${id} RETURNING *`
+  return rows[0] ? toUser(rows[0]) : null
 }

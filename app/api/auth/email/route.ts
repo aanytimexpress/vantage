@@ -3,8 +3,9 @@ import { logActivity } from '@/lib/extras'
 import { applyVerifyCode, checkResetCode, confirmReset, firebaseReady, FirebaseError, firebaseResendVerification, firebaseSendReset, firebaseSignIn, firebaseSignUp } from '@/lib/firebase-auth'
 import { googleReady, siteBase } from '@/lib/google'
 import { startSession } from '@/lib/session'
+import { allow, clientIp } from '@/lib/rate-limit'
 import { getSite } from '@/lib/site'
-import { AuthError, checkNotBlocked, findUserByEmail, isValidEmail, normalizeEmail, passwordProblem, signInWithGoogle } from '@/lib/users'
+import { AuthError, checkNotBlocked, endAllSessions, findUserByEmail, isValidEmail, normalizeEmail, passwordProblem, signInWithGoogle } from '@/lib/users'
 
 // Email + password sign up / sign in through Firebase. Nobody gets in until their email is verified.
 // One email is one account: people who used Google sign-in before keep their account by signing up with the same email.
@@ -29,9 +30,19 @@ export async function POST(request: Request) {
     if (b.action === 'confirm-reset') {
       const weak = passwordProblem(password)
       if (weak) return NextResponse.json({ error: weak }, { status: 400 })
-      return NextResponse.json({ ok: true, email: await confirmReset(oobCode, password) })
+      const resetEmail = await confirmReset(oobCode, password)
+      // A new password signs the account out on every device (someone may have known the old one).
+      const resetUser = resetEmail ? await findUserByEmail(normalizeEmail(resetEmail)) : null
+      if (resetUser) await endAllSessions(resetUser.id).catch(() => {})
+      return NextResponse.json({ ok: true, email: resetEmail })
     }
     if (!isValidEmail(email)) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 })
+    // Slows down password guessing and mass sign-ups from one address.
+    const ip = clientIp(request)
+    const limited = b.action === 'signin' ? !(await allow(`signin:${ip}`, 30, 600))
+      : b.action === 'signup' ? !(await allow(`signup:${ip}`, 5, 3600))
+      : (b.action === 'reset' || b.action === 'resend') ? !(await allow(`mail:${ip}`, 10, 3600)) : false
+    if (limited) return NextResponse.json({ error: 'Too many tries from this connection. Please wait a little and try again.' }, { status: 429 })
 
     if (b.action === 'reset') {
       const result = await firebaseSendReset(email, site)

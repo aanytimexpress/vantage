@@ -27,6 +27,8 @@ export async function GET() {
 }
 
 // Generates (or regenerates part of) the metadata for one image. The image is not stored.
+const DAILY_LIMIT = Number(process.env.METADATA_DAILY_LIMIT || 2000)
+
 export async function POST(request: Request) {
   const me = await currentUser()
   if (!me) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
@@ -50,6 +52,11 @@ export async function POST(request: Request) {
   if (!order.length) return NextResponse.json({ error: 'The AI provider is not set up yet. An admin needs to add an API key.', code: 'not_configured' }, { status: 503 })
   const recent = await sql()`SELECT count(*)::int AS n FROM metadata_generations WHERE user_id = ${me.id} AND provider IS NOT NULL AND created_at > now() - interval '1 minute'`
   if ((recent[0]?.n as number) >= s.perMinute) return NextResponse.json({ error: 'Too many requests in a minute. Wait a moment and it will continue.', code: 'rate_limited' }, { status: 429 })
+  // A daily ceiling per account (admins have none), so nobody can spend the AI allowance with a pile of new accounts.
+  if (!isAdmin(me.role)) {
+    const day = await sql()`SELECT count(*)::int AS n FROM metadata_generations WHERE user_id = ${me.id} AND provider IS NOT NULL AND created_at > now() - interval '1 day'`
+    if ((day[0]?.n as number) >= DAILY_LIMIT) return NextResponse.json({ error: `You have reached today’s limit of ${DAILY_LIMIT} generations. It resets within 24 hours.`, code: 'daily_limit' }, { status: 429 })
+  }
 
   const avoid = Array.isArray(body.avoid) ? body.avoid.map(String).map(w => w.trim().toLowerCase()).filter(Boolean).slice(0, 60) : []
   const text = (v: unknown) => typeof v === 'string' ? v.slice(0, 300) : ''

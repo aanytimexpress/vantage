@@ -1,4 +1,5 @@
 import { cleanEmail, cleanTrx, createQrOrder, json, cors, validIid } from '@/lib/reelfly'
+import { allow, clientIp } from '@/lib/rate-limit'
 export const dynamic = 'force-dynamic'
 export async function OPTIONS() { return new Response(null, { headers: cors }) }
 // Send Money / Bangla QR: the buyer paid from any bank or MFS app and tells us the Transaction ID.
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
   if (name.length < 2) return json({ error: 'Enter your name.' }, 400)
   if (!/^\+?[0-9]{10,15}$/.test(payer)) return json({ error: 'Enter your phone number (e.g. 017XXXXXXXX).' }, 400)
   if (!email) return json({ error: 'Enter a valid email address.' }, 400)
+  if (!(await allow(`reelfly-qr:${clientIp(request)}`, 10, 3600))) return json({ error: 'Too many tries. Please wait an hour and try again.' }, 429)
   try {
     const r = await createQrOrder(body.iid, email, trx, payer, name)
     return json({ order: r.id, paid: !!r.paid })

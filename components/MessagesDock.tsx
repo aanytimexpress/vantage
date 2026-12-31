@@ -9,6 +9,9 @@ import { MessageCircle } from '@/components/icons/MessageCircle'
 import { Minimize2 } from '@/components/icons/Minimize2'
 import { Phone } from '@/components/icons/Phone'
 import { Minus } from '@/components/icons/Minus'
+import { turnOnPush } from '@/components/PushPrompt'
+import { CHAT_ORIGIN, chatFrameUrl, frameOrigin } from '@/lib/chat-origin'
+import { forgetOldChatKeys } from '@/lib/chat-cleanup'
 
 // ALPHA 12 as a chat popup at the bottom right of every page, like Messenger on Facebook. It opens again each
 // time someone comes to the site (closing it only hides it until the next visit), can be made full screen,
@@ -65,13 +68,21 @@ export default function MessagesDock() {
     if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true })
     return () => { done = true; window.removeEventListener('load', later) }
   }, [view])
+  // With the chat on its own address, this site no longer keeps any chat keys or copies: remove what older visits left.
+  useEffect(() => { if (CHAT_ORIGIN) forgetOldChatKeys() }, [])
+  // The chat frame can't ask for notifications itself (browsers don't let a frame from another address), so it asks here.
+  useEffect(() => {
+    const on = (e: MessageEvent) => { if (CHAT_ORIGIN && e.origin === CHAT_ORIGIN && e.source === frame.current?.contentWindow && (e.data as { type?: string })?.type === 'alpha12:push') void turnOnPush() }
+    window.addEventListener('message', on)
+    return () => window.removeEventListener('message', on)
+  }, [])
   // The chat inside the frame says when it rings (open the popup, say so in the tab's title) and when a call is running.
   useEffect(() => {
     let title = ''
     const back = () => { if (title) { document.title = title; title = '' } }
     const on = (e: MessageEvent) => {
       const d = e.data as { type?: string; state?: string; name?: string } | null
-      if (e.origin !== window.location.origin || !frame.current || e.source !== frame.current.contentWindow || d?.type !== 'alpha12:callstate') return
+      if (e.origin !== frameOrigin() || !frame.current || e.source !== frame.current.contentWindow || d?.type !== 'alpha12:callstate') return
       setInCall(d.state === 'busy')
       if (d.state === 'ringing') { setView(v => v === 'full' ? v : 'open'); if (!title) { title = document.title; document.title = `📞 ${d.name} is calling` } } else back()
     }
@@ -92,7 +103,7 @@ export default function MessagesDock() {
     // frame) and the browser's own back button, which gets one history entry of its own here.
     const leave = () => setView(before.current)
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') leave() }
-    const fromChat = (e: MessageEvent) => { if (e.origin === window.location.origin && e.source === frame.current?.contentWindow && (e.data as { type?: string })?.type === 'alpha12:back') leave() }
+    const fromChat = (e: MessageEvent) => { if (e.origin === frameOrigin() && e.source === frame.current?.contentWindow && (e.data as { type?: string })?.type === 'alpha12:back') leave() }
     let popped = false
     const pop = () => { popped = true; leave() }
     window.history.pushState({ ...window.history.state, alpha12: true }, '')
@@ -124,14 +135,14 @@ export default function MessagesDock() {
     {(showPanel || loaded) && <section className={`md-panel${view === 'full' ? ' full' : ''}${left ? ' left' : ''}`} hidden={!showPanel} aria-label="ALPHA 12">
       <header className="md-head">
         {view === 'full' && <button className="md-back" onClick={() => go(before.current)} title="Back to the site (Esc)"><ArrowLeft size={17} />Back to site</button>}
-        <button className="md-gear" onClick={() => { if (signedIn) { if (!loaded) setLoaded(true); frame.current?.contentWindow?.postMessage({ type: 'alpha12:settings' }, window.location.origin) } else window.location.href = '/login?next=/messages' }} aria-label="ALPHA 12 settings" title="Settings"><Settings2 size={17} /></button>
+        <button className="md-gear" onClick={() => { if (signedIn) { if (!loaded) setLoaded(true); frame.current?.contentWindow?.postMessage({ type: 'alpha12:settings' }, frameOrigin()) } else window.location.href = '/login?next=/messages' }} aria-label="ALPHA 12 settings" title="Settings"><Settings2 size={17} /></button>
         <strong>ALPHA 12</strong>
         <span className="md-lock">encrypted</span>
         <button onClick={() => go(view === 'full' ? 'open' : 'full')} aria-label={view === 'full' ? 'Exit full screen' : 'Full screen'} title={view === 'full' ? 'Exit full screen' : 'Full screen'}>{view === 'full' ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
         <button onClick={() => go('min')} aria-label="Minimise" title="Minimise"><Minus size={17} /></button>
       </header>
       {signedIn
-        ? !loaded ? <div className="md-guest"><span className="md-loading" /></div> : <iframe ref={frame} className="md-frame" src="/messages/embed" title="ALPHA 12 chats" allow="microphone; autoplay; display-capture; fullscreen; publickey-credentials-get; publickey-credentials-create; clipboard-write" />
+        ? !loaded ? <div className="md-guest"><span className="md-loading" /></div> : <iframe ref={frame} className="md-frame" src={CHAT_ORIGIN ? chatFrameUrl() : '/messages/embed'} title="ALPHA 12 chats" allow="microphone; autoplay; display-capture; fullscreen; publickey-credentials-get; publickey-credentials-create; clipboard-write" />
         : <div className="md-guest" lang="bn">
             <MessageCircle size={40} />
             <h3>ALPHA 12</h3>

@@ -6,6 +6,7 @@ import { APP_COOKIE, createHandoff, validChallenge } from '@/lib/app-handoff'
 import { getProfileExtras, logActivity, setAvatar } from '@/lib/extras'
 import { getSite } from '@/lib/site'
 import { AuthError, findUserByEmail, linkSupabaseUser } from '@/lib/users'
+import { allow, clientIp } from '@/lib/rate-limit'
 
 type Answer = { error: string | null; detail: string | null; finish: ((cookie: string, origin: string) => Promise<GoogleProfile>) | null }
 
@@ -44,7 +45,10 @@ async function complete(request: Request, { error: problem, detail, finish }: An
 
   try {
     const profile = await finish(pending, origin)
-    if (!(await getSite()).allowSignup && !(await findUserByEmail(profile.email))) return back('closed')
+    const known = await findUserByEmail(profile.email)
+    if (!(await getSite()).allowSignup && !known) return back('closed')
+    // New accounts: a few an hour from one address, so nobody can make piles of accounts.
+    if (!known && !(await allow(`signup:${clientIp(request)}`, 5, 3600))) return back('busy')
     const user = await linkSupabaseUser(profile.email, profile.name, profile.id)
     // The Google photo is only a start: a photo someone already has here stays.
     if (profile.avatarUrl && !(await getProfileExtras(user.id).catch(() => null))?.avatarUrl) await setAvatar(user.id, profile.avatarUrl).catch(() => {})

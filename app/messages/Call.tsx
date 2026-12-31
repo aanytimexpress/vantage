@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { parentOrigin } from '@/lib/chat-origin'
 import { Lock } from '@/components/icons/Lock'
 import { Mic } from '@/components/icons/Mic'
 import { MicOff } from '@/components/icons/MicOff'
@@ -95,7 +96,7 @@ export function useCalls({ engine, convs, incoming, groups, quiet }: { engine: E
 
   // the popup around this frame opens itself when it rings and shows that a call is running
   const outside = ringId ? 'ringing' : busy ? 'busy' : 'none'
-  useEffect(() => { if (window.parent !== window) window.parent.postMessage({ type: 'alpha12:callstate', state: outside, name: ringName ?? '' }, window.location.origin) }, [outside, ringName])
+  useEffect(() => { if (window.parent !== window) window.parent.postMessage({ type: 'alpha12:callstate', state: outside, name: ringName ?? '' }, parentOrigin()) }, [outside, ringName])
 
   // leaving the page ends the call, so ask first
   useEffect(() => {

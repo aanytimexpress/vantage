@@ -57,11 +57,10 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${bricolage.variable} ${figtree.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('jb-theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}" }} />
-        {/* Installed app (PC/phone install, Android APK): marked before the first paint so the app look (components/AppShell.tsx,
-            html.pwa in platform.css) shows at once; no ads inside the app; a short splash on the first open of a session;
-            no accidental zoom. The normal website is not touched by any of this. */}
-        <script dangerouslySetInnerHTML={{ __html: "try{var m=function(q){return window.matchMedia(q).matches},s=m('(display-mode: standalone)')||m('(display-mode: minimal-ui)')||navigator.standalone===true||/BappiApp\\//.test(navigator.userAgent)||document.referrer.indexOf('android-app://')===0||sessionStorage.getItem('bappi-app')==='1'||/[?&]app=1(&|$)/.test(location.search);if(s){sessionStorage.setItem('bappi-app','1');var d=document.documentElement;d.classList.add('pwa');(window.adsbygoogle=window.adsbygoogle||[]).pauseAdRequests=1;if(/BappiApp\\//.test(navigator.userAgent))d.classList.add('pwa-native');else if(!sessionStorage.getItem('bappi-splash')){sessionStorage.setItem('bappi-splash','1');d.classList.add('pwa-splash')}var z=function(){var v=document.querySelector('meta[name=viewport]');if(v&&v.content.indexOf('maximum-scale')<0)v.content+=',maximum-scale=1'};z();document.addEventListener('DOMContentLoaded',z)}}catch(e){}" }} />
+        {/* Before the first paint: light theme, and the installed-app look (PC/phone install, Android APK: no ads inside the app,
+            a short splash on the first open of a session, no accidental zoom). See public/boot.js. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/boot.js" />
         {/* Google AdSense (site verification and ads), left off the encrypted Messages page */}
         <AdSenseScript />
       </head>

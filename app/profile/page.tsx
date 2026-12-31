@@ -40,6 +40,10 @@ export default function ProfilePage() {
   }
   const saveName = (e: React.FormEvent) => { e.preventDefault(); run('name', async () => { const r = await call('/api/profile', 'PATCH', { name }); setUser(r.user); setDone('Your name is saved.') }) }
   const logout = async () => { await fetch('/api/auth/logout', { method: 'POST' }); window.location.href = '/' }
+  const logoutEverywhere = () => {
+    if (!window.confirm('Log out on every phone, PC and app where this account is signed in? You’ll sign in again here too.')) return
+    run('everywhere', async () => { await call('/api/auth/logout', 'POST', { everywhere: true }); window.location.href = '/login' })
+  }
   const remove = () => {
     if (!window.confirm('Delete your account? You’ll be signed out and this can’t be undone.')) return
     run('delete', async () => { await call('/api/profile', 'DELETE'); window.location.href = '/' })
@@ -84,6 +88,12 @@ export default function ProfilePage() {
             <p className="adm-hint">Your email comes from your Google account and can’t be changed here.</p>
             <div className="adm-actions"><button className="btn primary" disabled={busy === 'name' || name.trim() === user.name}>{busy === 'name' ? <Loader2 className="spin" size={15} /> : <Save size={15} />} Save name</button></div>
           </form>
+
+          <section className="adm-box adm-form">
+            <h2><LogOut size={17} aria-hidden="true" /> Signed-in devices</h2>
+            <p className="adm-hint">Lost a phone, or signed in on someone else’s PC? This signs your account out everywhere at once.</p>
+            <div className="adm-actions"><button className="btn ghost" onClick={logoutEverywhere} disabled={busy === 'everywhere'}>{busy === 'everywhere' ? <Loader2 className="spin" size={15} /> : <LogOut size={15} />} Log out on all devices</button></div>
+          </section>
 
           {user.role !== 'super_admin' && <section className="adm-box adm-form prof-danger">
             <h2><Trash2 size={17} aria-hidden="true" /> Delete account</h2>

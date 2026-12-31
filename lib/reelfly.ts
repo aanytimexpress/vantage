@@ -1,5 +1,5 @@
 // ReelFly (Chrome extension) premium: orders paid through BDGate, and signed licenses the extension checks.
-import { createHmac, createPrivateKey, randomBytes, sign as cryptoSign, timingSafeEqual } from 'node:crypto'
+import { createHmac, createPrivateKey, randomBytes, randomInt, sign as cryptoSign, timingSafeEqual } from 'node:crypto'
 import nodemailer from 'nodemailer'
 import { sql } from './db'
 
@@ -39,6 +39,9 @@ export function ensureTables() {
     await q`ALTER TABLE reelfly_orders ADD COLUMN IF NOT EXISTS buyer_name text`
     await q`ALTER TABLE reelfly_orders ADD COLUMN IF NOT EXISTS admin_note text`
     await q`ALTER TABLE reelfly_licenses ADD COLUMN IF NOT EXISTS label text`
+    await q`CREATE TABLE IF NOT EXISTS reelfly_restore_codes (
+      id serial PRIMARY KEY, email text NOT NULL, iid text NOT NULL, code_hash text NOT NULL, attempts int NOT NULL DEFAULT 0,
+      expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`
     await q`CREATE TABLE IF NOT EXISTS reelfly_installs (
       iid text PRIMARY KEY, first_seen timestamptz NOT NULL DEFAULT now(), last_seen timestamptz NOT NULL DEFAULT now(),
       trial_started_at timestamptz, version text, pings integer NOT NULL DEFAULT 1)`
@@ -186,8 +189,11 @@ async function checkWithBDGate(o: Order, ref: string) {
         const d = await r.json() as Record<string, unknown>
         const p = (d.payment ?? d.data ?? d) as Record<string, unknown>
         const meta = typeof p.metadata === 'string' ? (() => { try { return JSON.parse(p.metadata as string) } catch { return {} } })() : (p.metadata ?? {})
-        const forUs = !meta || !(meta as Record<string, unknown>).order_id || (meta as Record<string, unknown>).order_id === o.id || p.order_id === o.id
-        if (forUs && PAID.test(String(p.status ?? '')) && amountOk(o, p.amount)) return true
+        // Every checkout we create carries our order id, so a payment must name this very order: a paid payment of
+        // someone else (or one with no order id) can't unlock this one.
+        const forUs = (meta as Record<string, unknown>)?.order_id === o.id || p.order_id === o.id
+        const usedElsewhere = (await sql()`SELECT 1 FROM reelfly_orders WHERE payment_ref = ${id} AND id <> ${o.id} AND status = 'paid' LIMIT 1`).length > 0
+        if (forUs && !usedElsewhere && PAID.test(String(p.status ?? '')) && amountOk(o, p.amount)) return true
       }
     } catch {}
   }
@@ -303,7 +309,40 @@ export async function restoreByTrx(trx: string, iid: string) {
 }
 
 // Same purchase on another computer / after reinstalling: the email used at checkout.
-export async function restoreByEmail(email: string, iid: string) {
+// Restoring by email proves the email first: a 6-digit code goes to that inbox, good for 15 minutes and 5 tries.
+// Anyone who only knows a buyer's address gets nothing. The answer is the same whether or not the email bought.
+const restoreHash = (email: string, iid: string, code: string) => createHmac('sha256', process.env.AUTH_SECRET ?? 'reelfly').update(`reelfly-restore|${email}|${iid}|${code}`).digest('hex')
+export async function startEmailRestore(email: string, iid: string) {
+  await ensureTables()
+  const paid = await sql()`SELECT 1 FROM reelfly_orders WHERE email = ${email} AND status = 'paid' LIMIT 1`
+  if (!paid.length) return
+  const recent = await sql()`SELECT count(*)::int AS n FROM reelfly_restore_codes WHERE email = ${email} AND created_at > now() - interval '1 hour'`
+  if ((recent[0]?.n as number) >= 3) return
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
+  await sql()`INSERT INTO reelfly_restore_codes (email, iid, code_hash, expires_at) VALUES (${email}, ${iid}, ${restoreHash(email, iid, code)}, now() + interval '15 minutes')`
+  const { sendMail } = await import('./send-mail')
+  await sendMail({
+    fromName: 'ReelFly', to: email, subject: `Your ReelFly restore code: ${code}`,
+    text: `Your code to restore ReelFly Premium is ${code}. It works for 15 minutes. If you didn't ask for it, you can ignore this email.`,
+    html: `<p>Your code to restore ReelFly Premium is</p><p style="font-size:26px;font-weight:700;letter-spacing:4px">${code}</p><p>It works for 15 minutes. If you didn't ask for it, you can ignore this email.</p>`,
+  })
+  await logEvent(null, 'restore_code_sent', { iid })
+}
+export async function finishEmailRestore(email: string, iid: string, code: string) {
+  await ensureTables()
+  const rows = await sql()`SELECT * FROM reelfly_restore_codes WHERE email = ${email} AND iid = ${iid} AND expires_at > now() ORDER BY id DESC LIMIT 1` as { id: number; code_hash: string; attempts: number }[]
+  const r = rows[0]
+  if (!r || r.attempts >= 5) return { ok: false as const, reason: 'That code has expired. Ask for a new one.' }
+  const given = Buffer.from(restoreHash(email, iid, code)), expected = Buffer.from(r.code_hash)
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+    await sql()`UPDATE reelfly_restore_codes SET attempts = attempts + 1 WHERE id = ${r.id}`
+    return { ok: false as const, reason: 'That code is not right.' }
+  }
+  await sql()`DELETE FROM reelfly_restore_codes WHERE email = ${email}`
+  return restoreByEmail(email, iid)
+}
+
+async function restoreByEmail(email: string, iid: string) {
   await ensureTables()
   const orders = await sql()`SELECT * FROM reelfly_orders WHERE email = ${email} AND status = 'paid' ORDER BY paid_at ASC LIMIT 1` as Order[]
   const o = orders[0]
