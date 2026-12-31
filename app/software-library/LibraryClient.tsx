@@ -41,7 +41,8 @@ export default function SoftwareLibrary({ initial, cat }: { initial?: LibraryDat
     window.history.replaceState(null, '', `/${cat}${shown.size ? `?${shown}` : ''}`)
     let live = true
     fetch(`/api/software?${params}`).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); if (live) { setData(d); setError('') } })
-      .catch(() => { if (live) setError('The library could not be loaded. Refresh the page to try again.') })
+      // The server's list stays when the reload fails (search engines may not call /api/): only an empty page says so.
+      .catch(() => { if (live && !(initial && !shown.size)) setError('The library could not be loaded. Refresh the page to try again.') })
     return () => { live = false }
   }, [query, cat])
   // Search as you type, after a short pause.
