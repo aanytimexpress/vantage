@@ -1,5 +1,6 @@
 'use client'
 
+import { thisMonth, yearFor, yearOptions } from '@/lib/months'
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle } from '@/components/icons/AlertTriangle'
@@ -21,8 +22,10 @@ const day = (iso: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short'
 
 export default function MyHoursPage() {
   const now = new Date()
-  const [month, setMonth] = useState(now.getMonth())
-  const [year, setYear] = useState(now.getFullYear())
+  const [month, pickMonth] = useState(thisMonth().month)
+  const [year, pickYear] = useState(thisMonth().year)
+  const setMonth = (m: number) => { pickMonth(m); pickYear(y => yearFor(m, y)) }
+  const setYear = (y: number) => { pickYear(y); pickMonth(m => yearFor(m, y) === y ? m : thisMonth().month) }
   const [data, setData] = useState<{ member: string | null; scanned?: boolean; savedAt?: string | null; reports?: Report[] } | null | undefined>(undefined)
   const [signedOut, setSignedOut] = useState(false)
 
@@ -61,7 +64,7 @@ export default function MyHoursPage() {
           <div><h1 style={{ display: 'flex', alignItems: 'center', gap: 12 }}>{data?.member && <TeamFace name={data.member} size={40} />}My hours</h1><p>{data?.member ? <>Your reports as <strong>{data.member}</strong>{data.savedAt ? `, from the scan saved ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka' }).format(new Date(data.savedAt))}` : ''}.</> : 'Your own office hours for the month.'}</p></div>
           <div className="controls">
             <label className="select"><select aria-label="Month" value={month} onChange={e => setMonth(Number(e.target.value))}>{months.map((m, i) => <option key={m} value={i}>{m}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label>
-            <label className="select"><select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))}>{[2026, 2025, 2024].map(y => <option key={y}>{y}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label>
+            <label className="select"><select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))}>{yearOptions().map(y => <option key={y}>{y}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label>
           </div>
         </section>
 

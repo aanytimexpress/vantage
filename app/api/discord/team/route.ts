@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { DiscordError } from '@/lib/discord'
 import { logActivity } from '@/lib/extras'
+import { isFuture } from '@/lib/months'
 import { runScan, savedScan } from '@/lib/scan'
 import { currentUser } from '@/lib/session'
 
@@ -13,6 +14,7 @@ export async function GET(request: Request) {
   const month = Number(params.get('month'))
   const year = Number(params.get('year'))
   if (!validPeriod(month, year)) return NextResponse.json({ error: 'Pick a month and year.' }, { status: 400 })
+  if (isFuture(month, year)) return NextResponse.json({ saved: null })
   try { return NextResponse.json({ saved: await savedScan(month, year) }) }
   catch (error) {
     console.error('Loading a saved scan failed', error)
@@ -25,6 +27,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({})) as { month?: number; year?: number }
     if (!validPeriod(body.month, body.year)) return NextResponse.json({ error: 'Pick a month and year.' }, { status: 400 })
+    if (isFuture(body.month, body.year as number)) return NextResponse.json({ error: `${MONTHS[body.month]} ${body.year} hasn’t started yet.` }, { status: 400 })
     const result = await runScan(body.month, body.year as number)
     const me = await currentUser().catch(() => null)
     await logActivity(me, 'Scanned Discord', `${MONTHS[body.month]} ${body.year}, ${result.inspected} messages`)
