@@ -18,6 +18,7 @@ import { Settings2 } from '@/components/icons/Settings2'
 import { X } from '@/components/icons/X'
 import { HeadFace, RankBadge, TargetBadge } from '@/components/HourBadges'
 import { EMPLOYEES, MIN_MONTH_HOURS, meetsTarget, mulaCounts, taglineOf } from '@/lib/employees'
+import { thisMonth, yearFor, yearOptions } from '@/lib/months'
 import AccountButton from '@/components/AccountButton'
 import Charts from '@/components/Charts'
 import TeamFace from '@/components/TeamFace'
@@ -174,9 +175,11 @@ function Detail({ summary, year, month, daysInMonth, onExport, onFix }: { summar
 }
 
 export default function Page() {
-  const now = new Date()
-  const [month, setMonth] = useState(months[now.getMonth()])
-  const [year, setYear] = useState(String(now.getFullYear()))
+  const [month, pickMonth] = useState(months[thisMonth().month])
+  const [year, pickYear] = useState(String(thisMonth().year))
+  // A month that hasn't come yet means the one of last year.
+  const setMonth = (m: string) => { pickMonth(m); pickYear(y => String(yearFor(months.indexOf(m), Number(y)))) }
+  const setYear = (y: string) => { pickYear(y); pickMonth(m => yearFor(months.indexOf(m), Number(y)) === Number(y) ? m : months[thisMonth().month]) }
   const [isAdmin, setIsAdmin] = useState(false)
   // null until known. Guests (no account) can look at saved hours but can't scan Discord.
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
@@ -363,7 +366,7 @@ export default function Page() {
         </div>
         <div className="controls">
           <Select label="Month" value={month} onChange={setMonth} options={months} disabled={scanning} />
-          <Select label="Year" value={year} onChange={setYear} options={['2026', '2025', '2024']} disabled={scanning} />
+          <Select label="Year" value={year} onChange={setYear} options={yearOptions().map(String)} disabled={scanning} />
           {signedIn === false ? <a className="btn primary scan" href="/login?next=%2Fwork-hours">Sign in to scan</a> : <button className="btn primary scan" onClick={scan} disabled={scanning || signedIn === null}>
             {scanning ? <Loader2 className="spin" size={16} aria-hidden="true" /> : <RefreshCw size={16} aria-hidden="true" />}
             {scanning ? `Scanning ${progress}%` : scanned ? 'Scan again' : 'Scan team'}
