@@ -12,7 +12,7 @@ const OPEN_GET = ['/api/batch', '/api/notifications']
 // The data backup checks for the super admin or the backup key itself (see app/api/admin/backup).
 const OPEN_SELF_CHECKED = ['/api/admin/backup']
 // ReelFly (Chrome extension) premium: payment callbacks from BDGate and the extension's license checks.
-const OPEN_PREFIX = ['/login', '/tools/', '/guides/', '/api/auth/', '/api/cron/', '/software-library/', '/api/software/', '/api/downloads/', '/api/reelfly/', '/reelfly/premium', '/reelfly/privacy']
+const OPEN_PREFIX = ['/login', '/tools/', '/guides/', '/og/', '/api/auth/', '/api/cron/', '/software-library/', '/api/software/', '/api/downloads/', '/api/reelfly/', '/reelfly/premium', '/reelfly/privacy']
 
 const b64urlToBytes = (value: string) => {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=')
@@ -48,7 +48,7 @@ const SITE = 'https://bappi.online'
 const next = (request: NextRequest) => {
   const res = NextResponse.next()
   const { pathname } = request.nextUrl
-  if ((request.method === 'GET' || request.method === 'HEAD') && !pathname.startsWith('/api/') && pathname !== '/opengraph-image') {
+  if ((request.method === 'GET' || request.method === 'HEAD') && !pathname.startsWith('/api/') && pathname !== '/opengraph-image' && !pathname.startsWith('/og/')) {
     res.headers.set('Link', `<${SITE}${pathname === '/' ? '/' : pathname.replace(/\/+$/, '')}>; rel="canonical"`)
   }
   return res

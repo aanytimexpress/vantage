@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import Link from 'next/link'
 import ToolsClient from './ToolsClient'
 import { publicTools } from '@/lib/public-tools'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Free tools for designers and stock contributors', description: 'Free tools for template designers: a batch black and white converter, an image format converter and an Adobe Stock title and keyword generator, each with a how-to.' }
+export const metadata: Metadata = pageMeta('/tools', 'Free tools for template designers: a batch black and white converter, an image format converter and an Adobe Stock title and keyword generator, each with a how-to.')
 
 // Rendered on the server with the tool list in the HTML; the browser adds search and filters.
 export default async function Page() {

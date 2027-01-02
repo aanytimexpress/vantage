@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import Link from 'next/link'
 import LibraryClient from '../software-library/LibraryClient'
 import { libraryList } from '@/lib/library-page'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Chrome extensions made by BAPPI', description: 'Chrome extensions we build and use ourselves, such as ReelFly, which keeps a video in a small floating window while you work. Added from the Chrome Web Store.' }
+export const metadata: Metadata = pageMeta('/extensions', 'Chrome extensions we build and use ourselves, such as ReelFly, which keeps a video in a small floating window while you work. Added from the Chrome Web Store.')
 
 export default async function Page() {
   return <>

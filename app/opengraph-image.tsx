@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ImageResponse } from 'next/og'
 
-export const alt = 'BAPPI: free design tools and team hours'
+export const alt = 'BAPPI: free Adobe Stock and design tools'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
@@ -15,8 +15,8 @@ export default async function OpenGraphImage() {
         <img src={logo} width={96} height={96} alt="" style={{ borderRadius: 24 }} />
         <div style={{ fontSize: 56, fontWeight: 800, letterSpacing: -1 }}>BAPPI</div>
       </div>
-      <div style={{ marginTop: 48, fontSize: 64, fontWeight: 800, lineHeight: 1.1, letterSpacing: -2 }}>Free design tools and team hours</div>
-      <div style={{ marginTop: 24, fontSize: 30, color: '#a1a1aa' }}>Image tools · Adobe Stock metadata · Color and type · In your browser</div>
+      <div style={{ marginTop: 48, fontSize: 64, fontWeight: 800, lineHeight: 1.1, letterSpacing: -2 }}>Free Adobe Stock and design tools</div>
+      <div style={{ marginTop: 24, fontSize: 30, color: '#a1a1aa' }}>Image tools · Adobe Stock metadata · Illustrator scripts · In your browser</div>
     </div>,
     size,
   )

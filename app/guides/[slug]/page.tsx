@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import StructuredData from '@/components/StructuredData'
 import { GUIDES, GUIDE_AUTHOR, guideBySlug, parseBody, relatedGuides, wordCount } from '@/lib/guides'
+import { pageMeta } from '@/lib/seo'
 import { guideData } from '@/lib/structured-data'
 import { TOOLS } from '@/lib/tools'
 
@@ -11,7 +12,7 @@ export const generateStaticParams = () => GUIDES.map(g => ({ slug: g.slug }))
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const guide = guideBySlug((await params).slug)
-  return guide ? { title: guide.title, description: guide.description, openGraph: { type: 'article', title: guide.title, description: guide.description } } : {}
+  return guide ? pageMeta(`/guides/${guide.slug}`, guide.description, { type: 'article', published: guide.date, modified: guide.updated ?? guide.date }) : {}
 }
 
 // [text](/address) in a guide becomes a link.

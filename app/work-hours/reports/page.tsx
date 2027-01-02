@@ -1,5 +1,6 @@
 'use client'
 
+import { thisMonth, yearFor, yearOptions } from '@/lib/months'
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown } from '@/components/icons/ChevronDown'
@@ -20,10 +21,11 @@ const pretty = (n: string) => n === n.toUpperCase() ? n.toLowerCase().replace(/\
 
 // Printable monthly team report, built from the saved Discord scan. Admins only.
 export default function MonthlyReports() {
-  const now = new Date()
   const [role, setRole] = useState<string | null | undefined>(undefined)
-  const [month, setMonth] = useState(now.getMonth())
-  const [year, setYear] = useState(now.getFullYear())
+  const [month, pickMonth] = useState(thisMonth().month)
+  const [year, pickYear] = useState(thisMonth().year)
+  const setMonth = (m: number) => { pickMonth(m); pickYear(y => yearFor(m, y)) }
+  const setYear = (y: number) => { pickYear(y); pickMonth(m => yearFor(m, y) === y ? m : thisMonth().month) }
   const [data, setData] = useState<{ members: Member[]; savedAt: string; inspected: number } | null | undefined>(undefined)
 
   useEffect(() => { fetch('/api/auth/me').then(r => r.json()).then(d => setRole(d.user?.role ?? null)).catch(() => setRole(null)); track('monthly-reports', 'open') }, [])
@@ -59,7 +61,7 @@ export default function MonthlyReports() {
       <section className="head"><div><p className="crumb">Work Management</p><h1><FileBarChart size={26} aria-hidden="true" /> Monthly Report</h1><p>{months[month]} {year} · DesignXpress team hours from Discord reports{data?.savedAt ? ` · scanned ${new Date(data.savedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka' })}` : ''}</p></div>
         <div className="controls mr-noprint">
           <label className="select"><select aria-label="Month" value={month} onChange={e => setMonth(Number(e.target.value))}>{months.map((m, i) => <option key={m} value={i}>{m}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label>
-          <label className="select"><select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))}>{[2026, 2025, 2024].map(y => <option key={y}>{y}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label>
+          <label className="select"><select aria-label="Year" value={year} onChange={e => setYear(Number(e.target.value))}>{yearOptions().map(y => <option key={y}>{y}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label>
           <button className="btn ghost" onClick={csv} disabled={!rows.length}><Download size={15} aria-hidden="true" /> CSV</button>
           <button className="btn primary" onClick={print} disabled={!rows.length}><Printer size={15} aria-hidden="true" /> Print / PDF</button>
         </div>

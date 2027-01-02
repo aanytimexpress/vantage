@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/seo'
 import Link from 'next/link'
 import '../legal.css'
 
-export const metadata: Metadata = { title: 'Privacy policy', description: 'What BAPPI keeps when you sign in, use a tool or write to us, how Google ads use cookies here, and how to have your data removed.' }
+export const metadata: Metadata = pageMeta('/privacy', 'What BAPPI keeps when you sign in, use a tool or write to us, how Google ads use cookies here, and how to have your data removed.')
 
 export default function Page() {
   return <main className="home">
